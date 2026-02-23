@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog"
 import { useClinic } from "@/lib/store"
 import { format } from "date-fns"
+import { toast } from "sonner"
 
 const sessionSchema = z.object({
   patientId: z.string().min(1, "Selecciona un paciente"),
@@ -35,6 +36,20 @@ interface SessionFormProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSubmit: (data: SessionFormData) => void
+}
+
+const SESSION_TYPE_OPTIONS = [
+  "Sesion de tratamiento",
+  "Evaluacion inicial",
+  "Control",
+  "Alta",
+] as const
+
+const mapTemplateToSessionType = (name: string): SessionFormData["type"] => {
+  const normalized = name.toLowerCase()
+  if (normalized.includes("evaluacion")) return "Evaluacion inicial"
+  if (normalized.includes("alta")) return "Alta"
+  return "Sesion de tratamiento"
 }
 
 export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) {
@@ -65,21 +80,22 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
 
   const patientId = watch("patientId")
   const templateUsed = watch("templateUsed")
+  const sessionType = watch("type")
 
   const handleTemplateChange = (templateId: string) => {
     if (templateId === "none") {
-      setValue("templateUsed", "")
+      setValue("templateUsed", "", { shouldDirty: true, shouldValidate: true })
       return
     }
 
-    setValue("templateUsed", templateId)
+    setValue("templateUsed", templateId, { shouldDirty: true, shouldValidate: true })
     if (templateId) {
       const template = templates.find((t) => t.id === templateId)
       if (template) {
-        setValue("objectives", template.objectives)
-        setValue("techniques", template.techniques)
-        setValue("notes", template.notes)
-        setValue("type", template.name)
+        setValue("objectives", template.objectives, { shouldDirty: true })
+        setValue("techniques", template.techniques, { shouldDirty: true })
+        setValue("notes", template.notes, { shouldDirty: true })
+        setValue("type", mapTemplateToSessionType(template.name), { shouldDirty: true, shouldValidate: true })
       }
     }
   }
@@ -90,16 +106,20 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
     onOpenChange(false)
   }
 
+  const handleFormError = () => {
+    toast.error("Revisa los campos obligatorios antes de registrar la sesion")
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Nueva sesion</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit(handleFormSubmit)} className="flex flex-col gap-4">
+        <form onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label>Paciente *</Label>
-            <Select value={patientId} onValueChange={(v) => setValue("patientId", v)}>
+            <Select value={patientId} onValueChange={(v) => setValue("patientId", v, { shouldDirty: true, shouldValidate: true })}>
               <SelectTrigger>
                 <SelectValue placeholder="Seleccionar paciente" />
               </SelectTrigger>
@@ -118,24 +138,26 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
             <div className="flex flex-col gap-1.5">
               <Label>Fecha *</Label>
               <Input type="date" {...register("date")} />
+              {errors.date && <p className="text-xs text-destructive">{errors.date.message}</p>}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label>Duracion (min) *</Label>
               <Input type="number" {...register("duration")} />
+              {errors.duration && <p className="text-xs text-destructive">{errors.duration.message}</p>}
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label>Tipo</Label>
-              <Select value={watch("type")} onValueChange={(v) => setValue("type", v)}>
+              <Label>Tipo *</Label>
+              <Select value={sessionType} onValueChange={(v) => setValue("type", v, { shouldDirty: true, shouldValidate: true })}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Sesion de tratamiento">Sesion de tratamiento</SelectItem>
-                  <SelectItem value="Evaluacion inicial">Evaluacion inicial</SelectItem>
-                  <SelectItem value="Control">Control</SelectItem>
-                  <SelectItem value="Alta">Alta</SelectItem>
+                  {SESSION_TYPE_OPTIONS.map((type) => (
+                    <SelectItem key={type} value={type}>{type}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
+              {errors.type && <p className="text-xs text-destructive">{errors.type.message}</p>}
             </div>
           </div>
 
