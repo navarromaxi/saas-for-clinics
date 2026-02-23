@@ -1,0 +1,222 @@
+"use client"
+
+import { useState } from "react"
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { StatusBadge } from "@/components/shared/status-badge"
+import { useClinic } from "@/lib/store"
+import {
+  format,
+  addDays,
+  startOfWeek,
+  addWeeks,
+  subWeeks,
+  isSameDay,
+  parseISO,
+  startOfMonth,
+  endOfMonth,
+  eachDayOfInterval,
+  getDay,
+  addMonths,
+  subMonths,
+} from "date-fns"
+import { es } from "date-fns/locale"
+import type { Appointment } from "@/lib/types"
+
+interface CalendarViewProps {
+  onSelectSlot?: (date: string, time: string) => void
+  onSelectAppointment?: (appointment: Appointment) => void
+}
+
+const HOURS = Array.from({ length: 11 }, (_, i) => `${String(8 + i).padStart(2, "0")}:00`)
+
+const statusColors: Record<string, string> = {
+  programado: "bg-primary/10 border-primary/30 text-primary",
+  realizado: "bg-emerald-50 border-emerald-200 text-emerald-700",
+  cancelado: "bg-rose-50 border-rose-200 text-rose-600 line-through",
+  no_asistio: "bg-gray-50 border-gray-200 text-gray-500",
+}
+
+export function CalendarView({ onSelectSlot, onSelectAppointment }: CalendarViewProps) {
+  const { appointments, patients } = useClinic()
+  const [currentDate, setCurrentDate] = useState(new Date())
+  const [view, setView] = useState<"week" | "month">("week")
+
+  const weekStart = startOfWeek(currentDate, { weekStartsOn: 1 })
+  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
+
+  const monthStart = startOfMonth(currentDate)
+  const monthEnd = endOfMonth(currentDate)
+  const monthDays = eachDayOfInterval({ start: monthStart, end: monthEnd })
+  const startPadding = (getDay(monthStart) + 6) % 7
+
+  const getPatientName = (patientId: string) => {
+    const patient = patients.find((p) => p.id === patientId)
+    return patient ? `${patient.firstName} ${patient.lastName}` : "Paciente"
+  }
+
+  const getAppointmentsForDate = (date: Date) => {
+    const dateStr = format(date, "yyyy-MM-dd")
+    return appointments
+      .filter((a) => a.date === dateStr)
+      .sort((a, b) => a.startTime.localeCompare(b.startTime))
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Controls */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => setCurrentDate(view === "week" ? subWeeks(currentDate, 1) : subMonths(currentDate, 1))}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <h2 className="text-lg font-semibold min-w-[180px] text-center">
+            {view === "week"
+              ? `${format(weekStart, "d MMM", { locale: es })} - ${format(addDays(weekStart, 6), "d MMM yyyy", { locale: es })}`
+              : format(currentDate, "MMMM yyyy", { locale: es })
+            }
+          </h2>
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => setCurrentDate(view === "week" ? addWeeks(currentDate, 1) : addMonths(currentDate, 1))}
+          >
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setCurrentDate(new Date())}>
+            Hoy
+          </Button>
+        </div>
+        <div className="flex items-center gap-1 rounded-lg border p-0.5">
+          <Button
+            variant={view === "week" ? "default" : "ghost"}
+            size="sm"
+            onClick={() => setView("week")}
+          >
+            Semana
+          </Button>
+          <Button
+            variant={view === "month" ? "default" : "ghost"}
+            size="sm"
+            onClick={() => setView("month")}
+          >
+            Mes
+          </Button>
+        </div>
+      </div>
+
+      {/* Weekly View */}
+      {view === "week" && (
+        <div className="overflow-auto rounded-lg border">
+          <div className="min-w-[700px]">
+            {/* Header */}
+            <div className="grid grid-cols-[60px_repeat(7,1fr)] border-b bg-muted/50">
+              <div className="p-2" />
+              {weekDays.map((day) => (
+                <div
+                  key={day.toISOString()}
+                  className={`p-2 text-center ${
+                    isSameDay(day, new Date())
+                      ? "bg-primary/5"
+                      : ""
+                  }`}
+                >
+                  <p className="text-xs text-muted-foreground">{format(day, "EEE", { locale: es })}</p>
+                  <p className={`text-sm font-semibold ${
+                    isSameDay(day, new Date()) ? "text-primary" : "text-foreground"
+                  }`}>
+                    {format(day, "d")}
+                  </p>
+                </div>
+              ))}
+            </div>
+            {/* Time Grid */}
+            {HOURS.map((hour) => (
+              <div key={hour} className="grid grid-cols-[60px_repeat(7,1fr)] border-b last:border-b-0">
+                <div className="p-2 text-xs text-muted-foreground text-right pr-3 pt-1">{hour}</div>
+                {weekDays.map((day) => {
+                  const dateStr = format(day, "yyyy-MM-dd")
+                  const dayAppts = appointments.filter(
+                    (a) => a.date === dateStr && a.startTime.startsWith(hour.split(":")[0])
+                  )
+                  return (
+                    <div
+                      key={`${dateStr}-${hour}`}
+                      className="min-h-[52px] border-l p-0.5 cursor-pointer hover:bg-muted/30 transition-colors"
+                      onClick={() => !dayAppts.length && onSelectSlot?.(dateStr, hour)}
+                    >
+                      {dayAppts.map((apt) => (
+                        <button
+                          key={apt.id}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onSelectAppointment?.(apt)
+                          }}
+                          className={`w-full rounded-md border px-1.5 py-1 text-left text-xs mb-0.5 ${statusColors[apt.status]}`}
+                        >
+                          <p className="font-medium truncate">{getPatientName(apt.patientId)}</p>
+                          <p className="opacity-70">{apt.startTime}-{apt.endTime}</p>
+                        </button>
+                      ))}
+                    </div>
+                  )
+                })}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Monthly View */}
+      {view === "month" && (
+        <div className="rounded-lg border">
+          <div className="grid grid-cols-7 border-b bg-muted/50">
+            {["Lun", "Mar", "Mie", "Jue", "Vie", "Sab", "Dom"].map((d) => (
+              <div key={d} className="p-2 text-center text-xs font-medium text-muted-foreground">{d}</div>
+            ))}
+          </div>
+          <div className="grid grid-cols-7">
+            {Array.from({ length: startPadding }).map((_, i) => (
+              <div key={`pad-${i}`} className="min-h-[80px] border-b border-r p-1.5" />
+            ))}
+            {monthDays.map((day) => {
+              const dayAppts = getAppointmentsForDate(day)
+              const isToday = isSameDay(day, new Date())
+              return (
+                <div
+                  key={day.toISOString()}
+                  className={`min-h-[80px] border-b border-r p-1.5 ${isToday ? "bg-primary/5" : ""}`}
+                >
+                  <p className={`text-xs font-medium mb-1 ${
+                    isToday ? "text-primary font-bold" : "text-foreground"
+                  }`}>
+                    {format(day, "d")}
+                  </p>
+                  <div className="flex flex-col gap-0.5">
+                    {dayAppts.slice(0, 3).map((apt) => (
+                      <button
+                        key={apt.id}
+                        onClick={() => onSelectAppointment?.(apt)}
+                        className={`rounded px-1 py-0.5 text-[10px] truncate text-left ${statusColors[apt.status]}`}
+                      >
+                        {apt.startTime} {getPatientName(apt.patientId).split(" ")[0]}
+                      </button>
+                    ))}
+                    {dayAppts.length > 3 && (
+                      <span className="text-[10px] text-muted-foreground pl-1">+{dayAppts.length - 3} mas</span>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

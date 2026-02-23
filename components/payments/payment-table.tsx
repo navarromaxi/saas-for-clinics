@@ -1,0 +1,131 @@
+"use client"
+
+import { format } from "date-fns"
+import { es } from "date-fns/locale"
+import { MoreHorizontal, Trash2, Eye } from "lucide-react"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { StatusBadge } from "@/components/shared/status-badge"
+import { EmptyState } from "@/components/shared/empty-state"
+import { useClinic } from "@/lib/store"
+import type { Payment } from "@/lib/types"
+import { CreditCard } from "lucide-react"
+
+const methodLabels: Record<string, string> = {
+  efectivo: "Efectivo",
+  tarjeta: "Tarjeta",
+  transferencia: "Transferencia",
+  seguro: "Seguro",
+}
+
+interface PaymentTableProps {
+  payments: Payment[]
+  onDelete: (id: string) => void
+  onViewPatient?: (patientId: string) => void
+}
+
+export function PaymentTable({ payments, onDelete, onViewPatient }: PaymentTableProps) {
+  const { patients } = useClinic()
+
+  if (payments.length === 0) {
+    return (
+      <EmptyState
+        icon={CreditCard}
+        title="Sin pagos registrados"
+        description="No se encontraron pagos con los filtros aplicados."
+      />
+    )
+  }
+
+  return (
+    <div className="rounded-lg border bg-card">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Fecha</TableHead>
+            <TableHead>Paciente</TableHead>
+            <TableHead>Descripcion</TableHead>
+            <TableHead className="text-right">Monto</TableHead>
+            <TableHead>Metodo</TableHead>
+            <TableHead>Estado</TableHead>
+            <TableHead className="w-10">
+              <span className="sr-only">Acciones</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {payments.map((payment) => {
+            const patient = patients.find((p) => p.id === payment.patientId)
+            return (
+              <TableRow key={payment.id}>
+                <TableCell className="font-medium">
+                  {format(new Date(payment.date + "T12:00:00"), "dd MMM yyyy", { locale: es })}
+                </TableCell>
+                <TableCell>
+                  {patient ? (
+                    <button
+                      onClick={() => onViewPatient?.(patient.id)}
+                      className="text-primary hover:underline font-medium"
+                    >
+                      {patient.firstName} {patient.lastName}
+                    </button>
+                  ) : (
+                    <span className="text-muted-foreground">Paciente no encontrado</span>
+                  )}
+                </TableCell>
+                <TableCell className="max-w-[200px] truncate text-muted-foreground">
+                  {payment.description}
+                </TableCell>
+                <TableCell className="text-right font-semibold tabular-nums">
+                  ${payment.amount.toLocaleString("es-AR")}
+                </TableCell>
+                <TableCell>{methodLabels[payment.method] || payment.method}</TableCell>
+                <TableCell>
+                  <StatusBadge status={payment.status} />
+                </TableCell>
+                <TableCell>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" className="h-8 w-8">
+                        <MoreHorizontal className="h-4 w-4" />
+                        <span className="sr-only">Acciones</span>
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {patient && (
+                        <DropdownMenuItem onClick={() => onViewPatient?.(patient.id)}>
+                          <Eye className="mr-2 h-4 w-4" />
+                          Ver paciente
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem
+                        className="text-destructive"
+                        onClick={() => onDelete(payment.id)}
+                      >
+                        <Trash2 className="mr-2 h-4 w-4" />
+                        Eliminar
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </Table>
+    </div>
+  )
+}

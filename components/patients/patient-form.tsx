@@ -1,0 +1,208 @@
+"use client"
+
+import { useForm } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { z } from "zod"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import type { Patient } from "@/lib/types"
+
+const patientSchema = z.object({
+  cedula: z.string().min(1, "La cedula es requerida"),
+  firstName: z.string().min(1, "El nombre es requerido"),
+  lastName: z.string().min(1, "El apellido es requerido"),
+  email: z.string().email("Email invalido").or(z.literal("")),
+  phone: z.string().min(1, "El telefono es requerido"),
+  dateOfBirth: z.string().min(1, "La fecha de nacimiento es requerida"),
+  gender: z.enum(["masculino", "femenino", "otro"]),
+  address: z.string(),
+  occupation: z.string(),
+  emergencyContactName: z.string(),
+  emergencyContactPhone: z.string(),
+  emergencyContactRelationship: z.string(),
+  medicalHistory: z.string(),
+  allergies: z.string(),
+  currentMedications: z.string(),
+  diagnosis: z.string(),
+  referredBy: z.string(),
+  notes: z.string(),
+  status: z.enum(["activo", "inactivo", "alta"]),
+})
+
+type PatientFormData = z.infer<typeof patientSchema>
+
+interface PatientFormProps {
+  patient?: Patient
+  onSubmit: (data: PatientFormData) => void
+  onCancel: () => void
+  isLoading?: boolean
+}
+
+export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientFormProps) {
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    watch,
+    formState: { errors },
+  } = useForm<PatientFormData>({
+    resolver: zodResolver(patientSchema),
+    defaultValues: {
+      cedula: patient?.cedula ?? "",
+      firstName: patient?.firstName ?? "",
+      lastName: patient?.lastName ?? "",
+      email: patient?.email ?? "",
+      phone: patient?.phone ?? "",
+      dateOfBirth: patient?.dateOfBirth ?? "",
+      gender: patient?.gender ?? "masculino",
+      address: patient?.address ?? "",
+      occupation: patient?.occupation ?? "",
+      emergencyContactName: patient?.emergencyContact?.name ?? "",
+      emergencyContactPhone: patient?.emergencyContact?.phone ?? "",
+      emergencyContactRelationship: patient?.emergencyContact?.relationship ?? "",
+      medicalHistory: patient?.medicalHistory ?? "",
+      allergies: patient?.allergies ?? "",
+      currentMedications: patient?.currentMedications ?? "",
+      diagnosis: patient?.diagnosis ?? "",
+      referredBy: patient?.referredBy ?? "",
+      notes: patient?.notes ?? "",
+      status: patient?.status ?? "activo",
+    },
+  })
+
+  const gender = watch("gender")
+  const status = watch("status")
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
+      <Card>
+        <CardHeader><CardTitle className="text-base">Datos personales</CardTitle></CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="cedula">Cedula *</Label>
+            <Input id="cedula" {...register("cedula")} placeholder="XX.XXX.XXX" />
+            {errors.cedula && <p className="text-xs text-destructive">{errors.cedula.message}</p>}
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="firstName">Nombre *</Label>
+            <Input id="firstName" {...register("firstName")} />
+            {errors.firstName && <p className="text-xs text-destructive">{errors.firstName.message}</p>}
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="lastName">Apellido *</Label>
+            <Input id="lastName" {...register("lastName")} />
+            {errors.lastName && <p className="text-xs text-destructive">{errors.lastName.message}</p>}
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="email">Email</Label>
+            <Input id="email" type="email" {...register("email")} />
+            {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="phone">Telefono *</Label>
+            <Input id="phone" {...register("phone")} />
+            {errors.phone && <p className="text-xs text-destructive">{errors.phone.message}</p>}
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="dateOfBirth">Fecha de nacimiento *</Label>
+            <Input id="dateOfBirth" type="date" {...register("dateOfBirth")} />
+            {errors.dateOfBirth && <p className="text-xs text-destructive">{errors.dateOfBirth.message}</p>}
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label>Genero</Label>
+            <Select value={gender} onValueChange={(v) => setValue("gender", v as PatientFormData["gender"])}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="masculino">Masculino</SelectItem>
+                <SelectItem value="femenino">Femenino</SelectItem>
+                <SelectItem value="otro">Otro</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label>Estado</Label>
+            <Select value={status} onValueChange={(v) => setValue("status", v as PatientFormData["status"])}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="activo">Activo</SelectItem>
+                <SelectItem value="inactivo">Inactivo</SelectItem>
+                <SelectItem value="alta">Alta</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1.5 sm:col-span-2">
+            <Label htmlFor="address">Direccion</Label>
+            <Input id="address" {...register("address")} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="occupation">Ocupacion</Label>
+            <Input id="occupation" {...register("occupation")} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="referredBy">Derivado por</Label>
+            <Input id="referredBy" {...register("referredBy")} />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Contacto de emergencia</CardTitle></CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-3">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="emergencyContactName">Nombre</Label>
+            <Input id="emergencyContactName" {...register("emergencyContactName")} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="emergencyContactPhone">Telefono</Label>
+            <Input id="emergencyContactPhone" {...register("emergencyContactPhone")} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="emergencyContactRelationship">Relacion</Label>
+            <Input id="emergencyContactRelationship" {...register("emergencyContactRelationship")} />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Informacion clinica</CardTitle></CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="diagnosis">Diagnostico</Label>
+            <Input id="diagnosis" {...register("diagnosis")} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="medicalHistory">Antecedentes medicos</Label>
+            <Textarea id="medicalHistory" {...register("medicalHistory")} rows={3} />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="allergies">Alergias</Label>
+              <Input id="allergies" {...register("allergies")} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="currentMedications">Medicacion actual</Label>
+              <Input id="currentMedications" {...register("currentMedications")} />
+            </div>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="notes">Notas adicionales</Label>
+            <Textarea id="notes" {...register("notes")} rows={2} />
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="flex justify-end gap-3">
+        <Button type="button" variant="outline" onClick={onCancel}>Cancelar</Button>
+        <Button type="submit" disabled={isLoading}>
+          {isLoading ? "Guardando..." : patient ? "Guardar cambios" : "Crear paciente"}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+export type { PatientFormData }

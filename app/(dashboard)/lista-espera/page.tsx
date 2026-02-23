@@ -1,0 +1,87 @@
+"use client"
+
+import { useState, useCallback } from "react"
+import { useRouter } from "next/navigation"
+import { Plus } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { PageHeader } from "@/components/shared/page-header"
+import { WaitingListTable } from "@/components/waiting-list/waiting-list-table"
+import { WaitingListForm } from "@/components/waiting-list/waiting-list-form"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { useClinic } from "@/lib/store"
+import { toast } from "sonner"
+
+export default function ListaEsperaPage() {
+  const router = useRouter()
+  const { waitingList, addToWaitingList, updateWaitingListEntry, removeFromWaitingList } = useClinic()
+  const [formOpen, setFormOpen] = useState(false)
+  const [deleteId, setDeleteId] = useState<string | null>(null)
+
+  const sortedEntries = [...waitingList].sort((a, b) => {
+    const priorityOrder = { alta: 0, media: 1, baja: 2 }
+    return priorityOrder[a.priority] - priorityOrder[b.priority]
+  })
+
+  const handleContact = useCallback(
+    (id: string) => {
+      updateWaitingListEntry(id, { status: "contactado" })
+      toast.success("Paciente marcado como contactado")
+    },
+    [updateWaitingListEntry]
+  )
+
+  const handleAssign = useCallback(
+    (id: string) => {
+      updateWaitingListEntry(id, { status: "asignado" })
+      toast.success("Paciente asignado. Redirigiendo a la agenda...")
+      router.push("/agenda")
+    },
+    [updateWaitingListEntry, router]
+  )
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Lista de espera"
+        description="Pacientes esperando turno o cambio de horario"
+      >
+        <Button onClick={() => setFormOpen(true)}>
+          <Plus className="mr-2 h-4 w-4" />
+          Agregar paciente
+        </Button>
+      </PageHeader>
+
+      <WaitingListTable
+        entries={sortedEntries}
+        onDelete={(id) => setDeleteId(id)}
+        onContact={handleContact}
+        onAssign={handleAssign}
+      />
+
+      <WaitingListForm
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        onSubmit={(data) => {
+          addToWaitingList({ ...data, status: "esperando" })
+          toast.success("Paciente agregado a la lista de espera")
+        }}
+      />
+
+      <ConfirmDialog
+        open={!!deleteId}
+        onOpenChange={(open) => !open && setDeleteId(null)}
+        title="Eliminar de la lista"
+        description="Se eliminara al paciente de la lista de espera."
+        confirmLabel="Eliminar"
+        onConfirm={() => {
+          if (deleteId) {
+            removeFromWaitingList(deleteId)
+            toast.success("Paciente eliminado de la lista de espera")
+            setDeleteId(null)
+          }
+        }}
+        variant="destructive"
+      />
+    </div>
+  )
+}

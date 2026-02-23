@@ -1,0 +1,212 @@
+"use client"
+
+import { useState } from "react"
+import { useRouter } from "next/navigation"
+import { ArrowLeft, Phone, Mail, MapPin, Calendar } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { StatusBadge } from "@/components/shared/status-badge"
+import { ClinicalHistory } from "./clinical-history"
+import { PatientForm } from "./patient-form"
+import type { PatientFormData } from "./patient-form"
+import { useClinic } from "@/lib/store"
+import { format, parseISO, differenceInYears } from "date-fns"
+import { es } from "date-fns/locale"
+import { toast } from "sonner"
+import type { Patient } from "@/lib/types"
+import Link from "next/link"
+
+interface PatientProfileProps {
+  patient: Patient
+}
+
+export function PatientProfile({ patient }: PatientProfileProps) {
+  const router = useRouter()
+  const { updatePatient, getPatientSessions, getPatientPayments } = useClinic()
+  const [activeTab, setActiveTab] = useState("historia")
+
+  const sessions = getPatientSessions(patient.id)
+  const payments = getPatientPayments(patient.id)
+  const age = differenceInYears(new Date(), parseISO(patient.dateOfBirth))
+
+  const handleEditSubmit = (data: PatientFormData) => {
+    updatePatient(patient.id, {
+      ...data,
+      emergencyContact: {
+        name: data.emergencyContactName,
+        phone: data.emergencyContactPhone,
+        relationship: data.emergencyContactRelationship,
+      },
+    })
+    toast.success("Paciente actualizado correctamente")
+    setActiveTab("historia")
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      {/* Header */}
+      <div className="flex items-center gap-3">
+        <Button variant="ghost" size="icon" onClick={() => router.push("/pacientes")}>
+          <ArrowLeft className="h-4 w-4" />
+        </Button>
+        <div className="flex flex-1 flex-wrap items-center gap-4">
+          <Avatar className="h-14 w-14">
+            <AvatarFallback className="bg-primary/10 text-primary text-lg font-semibold">
+              {patient.firstName[0]}{patient.lastName[0]}
+            </AvatarFallback>
+          </Avatar>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-bold text-foreground">
+                {patient.firstName} {patient.lastName}
+              </h1>
+              <StatusBadge status={patient.status} />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Cedula: {patient.cedula} | {age} anos | {patient.gender}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Quick Info Cards */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <CardContent className="flex items-center gap-3 p-4">
+            <Phone className="h-4 w-4 text-muted-foreground" />
+            <div>
+              <p className="text-xs text-muted-foreground">Telefono</p>
+              <p className="text-sm font-medium">{patient.phone}</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="flex items-center gap-3 p-4">
+            <Mail className="h-4 w-4 text-muted-foreground" />
+            <div>
+              <p className="text-xs text-muted-foreground">Email</p>
+              <p className="text-sm font-medium truncate">{patient.email || "No registrado"}</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="flex items-center gap-3 p-4">
+            <MapPin className="h-4 w-4 text-muted-foreground" />
+            <div>
+              <p className="text-xs text-muted-foreground">Direccion</p>
+              <p className="text-sm font-medium truncate">{patient.address || "No registrada"}</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="flex items-center gap-3 p-4">
+            <Calendar className="h-4 w-4 text-muted-foreground" />
+            <div>
+              <p className="text-xs text-muted-foreground">Paciente desde</p>
+              <p className="text-sm font-medium">
+                {format(parseISO(patient.createdAt), "d MMM yyyy", { locale: es })}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Diagnosis Card */}
+      <Card>
+        <CardContent className="p-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Diagnostico</p>
+              <p className="text-sm">{patient.diagnosis || "Sin diagnostico registrado"}</p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Derivado por</p>
+              <p className="text-sm">{patient.referredBy || "No especificado"}</p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Alergias</p>
+              <p className="text-sm">{patient.allergies || "Ninguna conocida"}</p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Medicacion actual</p>
+              <p className="text-sm">{patient.currentMedications || "Ninguna"}</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Tabs */}
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <TabsList>
+          <TabsTrigger value="historia">Historia clinica</TabsTrigger>
+          <TabsTrigger value="sesiones">Sesiones ({sessions.length})</TabsTrigger>
+          <TabsTrigger value="pagos">Pagos ({payments.length})</TabsTrigger>
+          <TabsTrigger value="datos">Editar datos</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="historia" className="mt-4">
+          <ClinicalHistory patientId={patient.id} />
+        </TabsContent>
+
+        <TabsContent value="sesiones" className="mt-4">
+          <div className="flex flex-col gap-3">
+            {sessions.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">No hay sesiones registradas</p>
+            ) : (
+              sessions.map((session) => (
+                <Card key={session.id}>
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium">
+                          {format(parseISO(session.date), "d MMM yyyy", { locale: es })} - {session.type}
+                        </p>
+                        <p className="text-xs text-muted-foreground mt-0.5">{session.duration} minutos</p>
+                      </div>
+                    </div>
+                    {session.notes && <p className="mt-2 text-sm text-muted-foreground">{session.notes}</p>}
+                  </CardContent>
+                </Card>
+              ))
+            )}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="pagos" className="mt-4">
+          <div className="flex flex-col gap-3">
+            {payments.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">No hay pagos registrados</p>
+            ) : (
+              payments.map((payment) => (
+                <Card key={payment.id}>
+                  <CardContent className="flex items-center justify-between p-4">
+                    <div>
+                      <p className="text-sm font-medium">{payment.description}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {format(parseISO(payment.date), "d MMM yyyy", { locale: es })} | {payment.method}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <StatusBadge status={payment.status} />
+                      <span className="text-sm font-semibold">${payment.amount.toLocaleString("es-AR")}</span>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))
+            )}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="datos" className="mt-4">
+          <PatientForm
+            patient={patient}
+            onSubmit={handleEditSubmit}
+            onCancel={() => setActiveTab("historia")}
+          />
+        </TabsContent>
+      </Tabs>
+    </div>
+  )
+}
