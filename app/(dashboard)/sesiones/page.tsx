@@ -1,0 +1,96 @@
+"use client"
+
+import { useState, useCallback } from "react"
+import { Plus } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { PageHeader } from "@/components/shared/page-header"
+import { SearchInput } from "@/components/shared/search-input"
+import { SessionList } from "@/components/sessions/session-list"
+import { SessionForm } from "@/components/sessions/session-form"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { useClinic } from "@/lib/store"
+import { toast } from "sonner"
+
+export default function SesionesPage() {
+  const { sessions, patients, addSession, deleteSession } = useClinic()
+  const [formOpen, setFormOpen] = useState(false)
+  const [search, setSearch] = useState("")
+  const [deleteId, setDeleteId] = useState<string | null>(null)
+
+  const handleSearch = useCallback((value: string) => {
+    setSearch(value)
+  }, [])
+
+  const filtered = search
+    ? sessions.filter((s) => {
+        const patient = patients.find((p) => p.id === s.patientId)
+        const name = patient ? `${patient.firstName} ${patient.lastName}` : ""
+        return (
+          name.toLowerCase().includes(search.toLowerCase()) ||
+          s.type.toLowerCase().includes(search.toLowerCase()) ||
+          s.notes.toLowerCase().includes(search.toLowerCase())
+        )
+      })
+    : sessions
+
+  const sortedSessions = [...filtered].sort((a, b) => b.date.localeCompare(a.date))
+
+  const handleSubmit = (data: {
+    patientId: string
+    date: string
+    duration: number
+    type: string
+    objectives: string
+    techniques: string
+    evolution: string
+    notes: string
+    templateUsed?: string
+  }) => {
+    addSession({
+      ...data,
+      attachments: [],
+    })
+    toast.success("Sesion registrada correctamente")
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader title="Sesiones" description="Registro de sesiones clinicas">
+        <Button onClick={() => setFormOpen(true)}>
+          <Plus className="mr-2 h-4 w-4" />
+          Nueva sesion
+        </Button>
+      </PageHeader>
+
+      <SearchInput
+        placeholder="Buscar por paciente, tipo o notas..."
+        onSearch={handleSearch}
+        className="max-w-sm"
+      />
+
+      <SessionList sessions={sortedSessions} onDelete={(id) => setDeleteId(id)} />
+
+      <SessionForm
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        onSubmit={handleSubmit}
+      />
+
+      <ConfirmDialog
+        open={!!deleteId}
+        onOpenChange={(open) => !open && setDeleteId(null)}
+        title="Eliminar sesion"
+        description="Esta accion no se puede deshacer. Se eliminara el registro de la sesion."
+        confirmLabel="Eliminar"
+        onConfirm={() => {
+          if (deleteId) {
+            deleteSession(deleteId)
+            toast.success("Sesion eliminada")
+            setDeleteId(null)
+          }
+        }}
+        variant="destructive"
+      />
+    </div>
+  )
+}

@@ -1,0 +1,127 @@
+export interface Clinic {
+  id: string
+  name: string
+  address: string
+  phone: string
+  email: string
+  logo?: string
+  schedule: WeekSchedule
+}
+
+export interface WeekSchedule {
+  [day: string]: { start: string; end: string; enabled: boolean }
+}
+
+export interface Patient {
+  id: string
+  clinicId: string
+  cedula: string
+  firstName: string
+  lastName: string
+  email: string
+  phone: string
+  dateOfBirth: string
+  gender: "masculino" | "femenino" | "otro"
+  address: string
+  occupation: string
+  emergencyContact: { name: string; phone: string; relationship: string }
+  medicalHistory: string
+  allergies: string
+  currentMedications: string
+  diagnosis: string
+  referredBy: string
+  notes: string
+  createdAt: string
+  updatedAt: string
+  status: "activo" | "inactivo" | "alta"
+}
+
+export interface Session {
+  id: string
+  patientId: string
+  clinicId: string
+  date: string
+  duration: number
+  type: string
+  notes: string
+  templateUsed?: string
+  objectives: string
+  techniques: string
+  evolution: string
+  attachments: Attachment[]
+  createdAt: string
+}
+
+export interface Appointment {
+  id: string
+  patientId: string
+  clinicId: string
+  date: string
+  startTime: string
+  endTime: string
+  status: "programado" | "realizado" | "cancelado" | "no_asistio"
+  type: string
+  notes: string
+}
+
+export interface Payment {
+  id: string
+  patientId: string
+  sessionId?: string
+  clinicId: string
+  amount: number
+  method: "efectivo" | "tarjeta" | "transferencia" | "seguro"
+  status: "pendiente" | "pagado" | "anulado"
+  date: string
+  description: string
+}
+
+export interface WaitingListEntry {
+  id: string
+  patientId: string
+  clinicId: string
+  reason: string
+  priority: "alta" | "media" | "baja"
+  preferredDays: string[]
+  preferredTime: string
+  addedAt: string
+  status: "esperando" | "contactado" | "asignado"
+  notes: string
+}
+
+export interface Exercise {
+  id: string
+  clinicId: string
+  name: string
+  description: string
+  category: string
+  muscleGroup: string
+  difficulty: "basico" | "intermedio" | "avanzado"
+  instructions: string
+  repetitions: string
+  imageUrl?: string
+}
+
+export interface Attachment {
+  id: string
+  name: string
+  type: "pdf" | "image"
+  url: string
+  uploadedAt: string
+}
+
+export interface SessionTemplate {
+  id: string
+  name: string
+  objectives: string
+  techniques: string
+  notes: string
+}
+
+export type AppointmentStatus = Appointment["status"]
+export type PaymentStatus = Payment["status"]
+export type PaymentMethod = Payment["method"]
+export type PatientStatus = Patient["status"]
+export type WaitingListStatus = WaitingListEntry["status"]
+export type Priority = WaitingListEntry["priority"]
+export type Difficulty = Exercise["difficulty"]
