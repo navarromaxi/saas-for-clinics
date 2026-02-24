@@ -34,6 +34,31 @@ import {
   fetchSessionsFromSupabase,
   updateSessionInSupabase,
 } from "./supabase/sessions"
+import {
+  createAppointmentInSupabase,
+  deleteAppointmentInSupabase,
+  fetchAppointmentsFromSupabase,
+  updateAppointmentInSupabase,
+} from "./supabase/appointments"
+import {
+  createPaymentInSupabase,
+  deletePaymentInSupabase,
+  fetchPaymentsFromSupabase,
+  updatePaymentInSupabase,
+} from "./supabase/payments"
+import {
+  createWaitingListEntryInSupabase,
+  deleteWaitingListEntryInSupabase,
+  fetchWaitingListFromSupabase,
+  updateWaitingListEntryInSupabase,
+} from "./supabase/waiting-list"
+import {
+  createExerciseInSupabase,
+  deleteExerciseInSupabase,
+  fetchExercisesFromSupabase,
+  updateExerciseInSupabase,
+} from "./supabase/exercises"
+import { ensureDefaultSessionTemplatesInSupabase } from "./supabase/session-templates"
 import { getCurrentClinicContext } from "./supabase/context"
 
 interface ClinicState {
@@ -127,7 +152,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const [payments, setPayments] = useState<Payment[]>(() => (supabaseEnabled ? [] : loadFromStorage("payments", mockPayments)))
   const [waitingList, setWaitingList] = useState<WaitingListEntry[]>(() => (supabaseEnabled ? [] : loadFromStorage("waitingList", mockWaitingList)))
   const [exercises, setExercises] = useState<Exercise[]>(() => (supabaseEnabled ? [] : loadFromStorage("exercises", mockExercises)))
-  const [templates] = useState<SessionTemplate[]>(defaultTemplates)
+  const [templates, setTemplates] = useState<SessionTemplate[]>(() => (supabaseEnabled ? [] : defaultTemplates))
   const [authReady, setAuthReady] = useState(() => !supabaseEnabled)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [currentUser, setCurrentUser] = useState({ name: "Dra. Laura Mendez", email: "laura@fisiointegral.com", role: "Fisioterapeuta" })
@@ -140,6 +165,11 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { saveToStorage("payments", payments) }, [payments])
   useEffect(() => { saveToStorage("waitingList", waitingList) }, [waitingList])
   useEffect(() => { saveToStorage("exercises", exercises) }, [exercises])
+  useEffect(() => {
+    if (!supabaseEnabled) {
+      saveToStorage("templates", templates)
+    }
+  }, [supabaseEnabled, templates])
   useEffect(() => {
     if (!supabaseEnabled) {
       saveToStorage("isAuthenticated", isAuthenticated)
@@ -198,13 +228,31 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         if (cancelled) return
         setClinic((prev) => ({ ...prev, id: clinicContext.clinicId, name: clinicContext.clinicName }))
 
-        const [remotePatients, remoteSessions] = await Promise.all([
+        const [
+          remotePatients,
+          remoteSessions,
+          remoteAppointments,
+          remotePayments,
+          remoteWaitingList,
+          remoteExercises,
+          remoteTemplates,
+        ] = await Promise.all([
           fetchPatientsFromSupabase(clinicContext.clinicId),
           fetchSessionsFromSupabase(clinicContext.clinicId),
+          fetchAppointmentsFromSupabase(clinicContext.clinicId),
+          fetchPaymentsFromSupabase(clinicContext.clinicId),
+          fetchWaitingListFromSupabase(clinicContext.clinicId),
+          fetchExercisesFromSupabase(clinicContext.clinicId),
+          ensureDefaultSessionTemplatesInSupabase(clinicContext.clinicId, defaultTemplates),
         ])
         if (cancelled) return
         setPatients(remotePatients)
         setSessions(remoteSessions)
+        setAppointments(remoteAppointments)
+        setPayments(remotePayments)
+        setWaitingList(remoteWaitingList)
+        setExercises(remoteExercises)
+        setTemplates(remoteTemplates)
       } catch (error) {
         console.error("No se pudo sincronizar desde Supabase", error)
       }
@@ -356,16 +404,39 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const addAppointment = useCallback((data: Omit<Appointment, "id" | "clinicId">) => {
     const appointment: Appointment = { ...data, id: generateId("apt"), clinicId: clinic.id }
     setAppointments(prev => [...prev, appointment])
+
+    if (supabaseEnabled) {
+      void createAppointmentInSupabase(clinic.id, data)
+        .then((remoteAppointment) => {
+          setAppointments((prev) => prev.map((item) => (item.id === appointment.id ? remoteAppointment : item)))
+        })
+        .catch((error) => {
+          console.error("No se pudo crear cita en Supabase", error)
+        })
+    }
+
     return appointment
-  }, [clinic.id])
+  }, [clinic.id, supabaseEnabled])
 
   const updateAppointment = useCallback((id: string, data: Partial<Appointment>) => {
     setAppointments(prev => prev.map(a => a.id === id ? { ...a, ...data } : a))
-  }, [])
+
+    if (supabaseEnabled && isUuid(id)) {
+      void updateAppointmentInSupabase(id, data).catch((error) => {
+        console.error("No se pudo actualizar cita en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
 
   const deleteAppointment = useCallback((id: string) => {
     setAppointments(prev => prev.filter(a => a.id !== id))
-  }, [])
+
+    if (supabaseEnabled && isUuid(id)) {
+      void deleteAppointmentInSupabase(id).catch((error) => {
+        console.error("No se pudo eliminar cita en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
 
   const getAppointmentsByDate = useCallback((date: string) => {
     return appointments.filter(a => a.date === date).sort((a, b) => a.startTime.localeCompare(b.startTime))
@@ -375,16 +446,39 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const addPayment = useCallback((data: Omit<Payment, "id" | "clinicId">) => {
     const payment: Payment = { ...data, id: generateId("pay"), clinicId: clinic.id }
     setPayments(prev => [...prev, payment])
+
+    if (supabaseEnabled) {
+      void createPaymentInSupabase(clinic.id, data)
+        .then((remotePayment) => {
+          setPayments((prev) => prev.map((item) => (item.id === payment.id ? remotePayment : item)))
+        })
+        .catch((error) => {
+          console.error("No se pudo crear pago en Supabase", error)
+        })
+    }
+
     return payment
-  }, [clinic.id])
+  }, [clinic.id, supabaseEnabled])
 
   const updatePayment = useCallback((id: string, data: Partial<Payment>) => {
     setPayments(prev => prev.map(p => p.id === id ? { ...p, ...data } : p))
-  }, [])
+
+    if (supabaseEnabled && isUuid(id)) {
+      void updatePaymentInSupabase(id, data).catch((error) => {
+        console.error("No se pudo actualizar pago en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
 
   const deletePayment = useCallback((id: string) => {
     setPayments(prev => prev.filter(p => p.id !== id))
-  }, [])
+
+    if (supabaseEnabled && isUuid(id)) {
+      void deletePaymentInSupabase(id).catch((error) => {
+        console.error("No se pudo eliminar pago en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
 
   const getPatientPayments = useCallback((patientId: string) => {
     return payments.filter(p => p.patientId === patientId).sort((a, b) => b.date.localeCompare(a.date))
@@ -394,31 +488,77 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const addToWaitingList = useCallback((data: Omit<WaitingListEntry, "id" | "clinicId" | "addedAt">) => {
     const entry: WaitingListEntry = { ...data, id: generateId("wl"), clinicId: clinic.id, addedAt: new Date().toISOString().split("T")[0] }
     setWaitingList(prev => [...prev, entry])
+
+    if (supabaseEnabled) {
+      void createWaitingListEntryInSupabase(clinic.id, data)
+        .then((remoteEntry) => {
+          setWaitingList((prev) => prev.map((item) => (item.id === entry.id ? remoteEntry : item)))
+        })
+        .catch((error) => {
+          console.error("No se pudo crear entrada en lista de espera en Supabase", error)
+        })
+    }
+
     return entry
-  }, [clinic.id])
+  }, [clinic.id, supabaseEnabled])
 
   const updateWaitingListEntry = useCallback((id: string, data: Partial<WaitingListEntry>) => {
     setWaitingList(prev => prev.map(e => e.id === id ? { ...e, ...data } : e))
-  }, [])
+
+    if (supabaseEnabled && isUuid(id)) {
+      void updateWaitingListEntryInSupabase(id, data).catch((error) => {
+        console.error("No se pudo actualizar entrada de lista de espera en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
 
   const removeFromWaitingList = useCallback((id: string) => {
     setWaitingList(prev => prev.filter(e => e.id !== id))
-  }, [])
+
+    if (supabaseEnabled && isUuid(id)) {
+      void deleteWaitingListEntryInSupabase(id).catch((error) => {
+        console.error("No se pudo eliminar entrada de lista de espera en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
 
   // Exercises
   const addExercise = useCallback((data: Omit<Exercise, "id" | "clinicId">) => {
     const exercise: Exercise = { ...data, id: generateId("ex"), clinicId: clinic.id }
     setExercises(prev => [...prev, exercise])
+
+    if (supabaseEnabled) {
+      void createExerciseInSupabase(clinic.id, data)
+        .then((remoteExercise) => {
+          setExercises((prev) => prev.map((item) => (item.id === exercise.id ? remoteExercise : item)))
+        })
+        .catch((error) => {
+          console.error("No se pudo crear ejercicio en Supabase", error)
+        })
+    }
+
     return exercise
-  }, [clinic.id])
+  }, [clinic.id, supabaseEnabled])
 
   const updateExercise = useCallback((id: string, data: Partial<Exercise>) => {
     setExercises(prev => prev.map(e => e.id === id ? { ...e, ...data } : e))
-  }, [])
+
+    if (supabaseEnabled && isUuid(id)) {
+      void updateExerciseInSupabase(id, data).catch((error) => {
+        console.error("No se pudo actualizar ejercicio en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
 
   const deleteExercise = useCallback((id: string) => {
     setExercises(prev => prev.filter(e => e.id !== id))
-  }, [])
+
+    if (supabaseEnabled && isUuid(id)) {
+      void deleteExerciseInSupabase(id).catch((error) => {
+        console.error("No se pudo eliminar ejercicio en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
 
   // Clinic
   const updateClinic = useCallback((data: Partial<Clinic>) => {

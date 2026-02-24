@@ -1,0 +1,93 @@
+import type { Exercise } from "@/lib/types"
+import { getSupabaseClient } from "./client"
+
+type ExerciseRow = {
+  id: string
+  clinic_id: string
+  name: string
+  description: string
+  category: string
+  muscle_group: string
+  difficulty: Exercise["difficulty"]
+  instructions: string
+  repetitions: string
+}
+
+function mapExerciseRow(row: ExerciseRow): Exercise {
+  return {
+    id: row.id,
+    clinicId: row.clinic_id,
+    name: row.name,
+    description: row.description,
+    category: row.category,
+    muscleGroup: row.muscle_group,
+    difficulty: row.difficulty,
+    instructions: row.instructions,
+    repetitions: row.repetitions,
+  }
+}
+
+function mapExerciseToInsert(clinicId: string, exercise: Omit<Exercise, "id" | "clinicId">) {
+  return {
+    clinic_id: clinicId,
+    name: exercise.name,
+    description: exercise.description,
+    category: exercise.category,
+    muscle_group: exercise.muscleGroup,
+    difficulty: exercise.difficulty,
+    instructions: exercise.instructions,
+    repetitions: exercise.repetitions,
+  }
+}
+
+export async function fetchExercisesFromSupabase(clinicId: string): Promise<Exercise[]> {
+  const supabase = getSupabaseClient() as any
+  const { data, error } = await supabase
+    .from("exercises")
+    .select("*")
+    .eq("clinic_id", clinicId)
+    .order("name", { ascending: true })
+
+  if (error) throw error
+  return (data ?? []).map((row: ExerciseRow) => mapExerciseRow(row))
+}
+
+export async function createExerciseInSupabase(
+  clinicId: string,
+  exercise: Omit<Exercise, "id" | "clinicId">,
+): Promise<Exercise> {
+  const supabase = getSupabaseClient() as any
+  const { data, error } = await supabase
+    .from("exercises")
+    .insert(mapExerciseToInsert(clinicId, exercise))
+    .select("*")
+    .single()
+
+  if (error || !data) throw error ?? new Error("No se pudo crear ejercicio")
+  return mapExerciseRow(data as ExerciseRow)
+}
+
+export async function updateExerciseInSupabase(id: string, data: Partial<Exercise>): Promise<void> {
+  const supabase = getSupabaseClient() as any
+  const payload: Record<string, unknown> = {}
+
+  if (data.name !== undefined) payload.name = data.name
+  if (data.description !== undefined) payload.description = data.description
+  if (data.category !== undefined) payload.category = data.category
+  if (data.muscleGroup !== undefined) payload.muscle_group = data.muscleGroup
+  if (data.difficulty !== undefined) payload.difficulty = data.difficulty
+  if (data.instructions !== undefined) payload.instructions = data.instructions
+  if (data.repetitions !== undefined) payload.repetitions = data.repetitions
+
+  if (Object.keys(payload).length === 0) return
+
+  const { error } = await supabase.from("exercises").update(payload).eq("id", id)
+  if (error) throw error
+}
+
+export async function deleteExerciseInSupabase(id: string): Promise<void> {
+  const supabase = getSupabaseClient() as any
+  const { error } = await supabase.from("exercises").delete().eq("id", id)
+  if (error) throw error
+}
+
