@@ -119,16 +119,16 @@ function isUuid(value: string): boolean {
 
 export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const supabaseEnabled = isSupabaseConfigured()
-  const [clinic, setClinic] = useState<Clinic>(() => loadFromStorage("clinic", mockClinic))
-  const [patients, setPatients] = useState<Patient[]>(() => loadFromStorage("patients", mockPatients))
-  const [sessions, setSessions] = useState<Session[]>(() => loadFromStorage("sessions", mockSessions))
-  const [appointments, setAppointments] = useState<Appointment[]>(() => loadFromStorage("appointments", mockAppointments))
-  const [payments, setPayments] = useState<Payment[]>(() => loadFromStorage("payments", mockPayments))
-  const [waitingList, setWaitingList] = useState<WaitingListEntry[]>(() => loadFromStorage("waitingList", mockWaitingList))
-  const [exercises, setExercises] = useState<Exercise[]>(() => loadFromStorage("exercises", mockExercises))
+  const [clinic, setClinic] = useState<Clinic>(() => (supabaseEnabled ? mockClinic : loadFromStorage("clinic", mockClinic)))
+  const [patients, setPatients] = useState<Patient[]>(() => (supabaseEnabled ? [] : loadFromStorage("patients", mockPatients)))
+  const [sessions, setSessions] = useState<Session[]>(() => (supabaseEnabled ? [] : loadFromStorage("sessions", mockSessions)))
+  const [appointments, setAppointments] = useState<Appointment[]>(() => (supabaseEnabled ? [] : loadFromStorage("appointments", mockAppointments)))
+  const [payments, setPayments] = useState<Payment[]>(() => (supabaseEnabled ? [] : loadFromStorage("payments", mockPayments)))
+  const [waitingList, setWaitingList] = useState<WaitingListEntry[]>(() => (supabaseEnabled ? [] : loadFromStorage("waitingList", mockWaitingList)))
+  const [exercises, setExercises] = useState<Exercise[]>(() => (supabaseEnabled ? [] : loadFromStorage("exercises", mockExercises)))
   const [templates] = useState<SessionTemplate[]>(defaultTemplates)
   const [authReady, setAuthReady] = useState(() => !supabaseEnabled)
-  const [isAuthenticated, setIsAuthenticated] = useState(() => (supabaseEnabled ? false : loadFromStorage("isAuthenticated", false)))
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [currentUser, setCurrentUser] = useState({ name: "Dra. Laura Mendez", email: "laura@fisiointegral.com", role: "Fisioterapeuta" })
 
   // Persist to localStorage
@@ -198,8 +198,8 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
           fetchSessionsFromSupabase(),
         ])
         if (cancelled) return
-        if (remotePatients.length > 0) setPatients(remotePatients)
-        if (remoteSessions.length > 0) setSessions(remoteSessions)
+        setPatients(remotePatients)
+        setSessions(remoteSessions)
       } catch (error) {
         console.error("No se pudo sincronizar desde Supabase", error)
       }
@@ -213,8 +213,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     if (!supabaseEnabled) {
-      setIsAuthenticated(true)
-      return { ok: true }
+      return { ok: false, error: "Supabase no esta configurado. Revisa NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY." }
     }
 
     try {
