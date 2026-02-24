@@ -22,6 +22,8 @@ import { format } from "date-fns"
 import { toast } from "sonner"
 import type { Attachment } from "@/lib/types"
 import { filesToAttachments } from "@/lib/attachments"
+import { isSupabaseConfigured } from "@/lib/supabase/client"
+import { deleteDocumentFromStorage, uploadFilesToStorage } from "@/lib/supabase/storage"
 
 const sessionSchema = z.object({
   patientId: z.string().min(1, "Selecciona un paciente"),
@@ -68,9 +70,11 @@ const mapTemplateToSessionType = (name: string): SessionFormData["type"] => {
 }
 
 export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) {
-  const { patients, templates } = useClinic()
+  const { patients, templates, clinic } = useClinic()
+  const supabaseEnabled = isSupabaseConfigured()
   const activePatients = patients.filter((p) => p.status === "activo")
   const [attachments, setAttachments] = useState<Attachment[]>([])
+  const [uploadingDocs, setUploadingDocs] = useState(false)
 
   const {
     register,
@@ -117,18 +121,37 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
   }
 
   const handleFilesSelected = async (event: ChangeEvent<HTMLInputElement>) => {
-    const newAttachments = await filesToAttachments(event.target.files, "ses-att")
-    if (newAttachments.length === 0) {
-      toast.error("Solo se permiten archivos PDF o imagenes")
-      return
-    }
+    try {
+      setUploadingDocs(true)
+      const newAttachments = supabaseEnabled
+        ? await uploadFilesToStorage(event.target.files, clinic.id, "sessions", "ses-att")
+        : await filesToAttachments(event.target.files, "ses-att")
 
-    setAttachments((prev) => [...prev, ...newAttachments])
-    event.target.value = ""
+      if (newAttachments.length === 0) {
+        toast.error("Solo se permiten archivos PDF o imagenes")
+        return
+      }
+
+      setAttachments((prev) => [...prev, ...newAttachments])
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudieron cargar los documentos")
+    } finally {
+      setUploadingDocs(false)
+      event.target.value = ""
+    }
   }
 
-  const removeAttachment = (id: string) => {
+  const removeAttachment = async (id: string) => {
+    const target = attachments.find((att) => att.id === id)
     setAttachments((prev) => prev.filter((att) => att.id !== id))
+
+    if (supabaseEnabled && target?.storagePath) {
+      try {
+        await deleteDocumentFromStorage(target.storagePath)
+      } catch (error) {
+        console.error("No se pudo eliminar el archivo de Storage", error)
+      }
+    }
   }
 
   const handleFormSubmit = (data: SessionFormValues) => {
@@ -243,9 +266,12 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
               type="file"
               accept=".pdf,image/*"
               multiple
+              disabled={uploadingDocs}
               onChange={handleFilesSelected}
             />
-            <p className="text-xs text-muted-foreground">Adjunta imagenes o PDF de esta sesion.</p>
+            <p className="text-xs text-muted-foreground">
+              {uploadingDocs ? "Subiendo documentos..." : "Adjunta imagenes o PDF de esta sesion."}
+            </p>
 
             {attachments.length > 0 && (
               <div className="mt-1 flex flex-col gap-2">
@@ -264,7 +290,7 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
                       type="button"
                       variant="ghost"
                       size="icon-sm"
-                      onClick={() => removeAttachment(att.id)}
+                      onClick={() => void removeAttachment(att.id)}
                     >
                       <X className="h-4 w-4" />
                     </Button>

@@ -108,6 +108,7 @@ export interface Attachment {
   name: string
   type: "pdf" | "image"
   url: string
+  storagePath?: string
   uploadedAt: string
 }
 

@@ -1,5 +1,6 @@
 import type { Attachment, Patient } from "@/lib/types"
 import { getSupabaseClient } from "./client"
+import { deleteDocumentFromStorage, getSignedDocumentUrl, isStoragePath } from "./storage"
 
 type PatientRow = {
   id: string
@@ -37,17 +38,21 @@ type PatientDocumentRow = {
   uploaded_at: string
 }
 
-function mapDocumentRow(row: PatientDocumentRow): Attachment {
+async function mapDocumentRow(row: PatientDocumentRow): Promise<Attachment> {
+  const storagePath = isStoragePath(row.url) ? row.url : undefined
+  const resolvedUrl = storagePath ? await getSignedDocumentUrl(storagePath) : row.url
+
   return {
     id: row.id,
     name: row.name,
     type: row.type,
-    url: row.url,
+    url: resolvedUrl,
+    storagePath,
     uploadedAt: row.uploaded_at,
   }
 }
 
-function mapPatientRow(row: PatientRow, documents: PatientDocumentRow[]): Patient {
+function mapPatientRow(row: PatientRow, documents: Attachment[]): Patient {
   return {
     id: row.id,
     clinicId: row.clinic_id,
@@ -71,7 +76,7 @@ function mapPatientRow(row: PatientRow, documents: PatientDocumentRow[]): Patien
     diagnosis: row.diagnosis,
     referredBy: row.referred_by,
     notes: row.notes,
-    attachments: documents.map(mapDocumentRow),
+    attachments: documents,
     createdAt: row.created_at.slice(0, 10),
     updatedAt: row.updated_at.slice(0, 10),
     status: row.status,
@@ -108,6 +113,19 @@ function mapPatientToInsert(
 
 async function replacePatientDocuments(clinicId: string, patientId: string, attachments: Attachment[] | undefined) {
   const supabase = getSupabaseClient() as any
+  const { data: existingDocuments, error: existingError } = await supabase
+    .from("patient_documents")
+    .select("url")
+    .eq("clinic_id", clinicId)
+    .eq("patient_id", patientId)
+
+  if (existingError) throw existingError
+
+  const nextStoragePaths = new Set(
+    (attachments ?? [])
+      .map((att) => att.storagePath || (isStoragePath(att.url) ? att.url : null))
+      .filter((value): value is string => Boolean(value)),
+  )
 
   const { error: deleteError } = await supabase
     .from("patient_documents")
@@ -117,19 +135,33 @@ async function replacePatientDocuments(clinicId: string, patientId: string, atta
 
   if (deleteError) throw deleteError
 
-  if (!attachments || attachments.length === 0) return
+  if (attachments && attachments.length > 0) {
+    const payload = attachments.map((att) => ({
+      clinic_id: clinicId,
+      patient_id: patientId,
+      name: att.name,
+      type: att.type,
+      url: att.storagePath ?? att.url,
+      uploaded_at: att.uploadedAt || new Date().toISOString().slice(0, 10),
+    }))
 
-  const payload = attachments.map((att) => ({
-    clinic_id: clinicId,
-    patient_id: patientId,
-    name: att.name,
-    type: att.type,
-    url: att.url,
-    uploaded_at: att.uploadedAt || new Date().toISOString().slice(0, 10),
-  }))
+    const { error: insertError } = await supabase.from("patient_documents").insert(payload)
+    if (insertError) throw insertError
+  }
 
-  const { error: insertError } = await supabase.from("patient_documents").insert(payload)
-  if (insertError) throw insertError
+  const removedPaths = (existingDocuments ?? [])
+    .map((doc: { url: string }) => doc.url)
+    .filter((path: string) => isStoragePath(path) && !nextStoragePaths.has(path))
+
+  await Promise.all(
+    removedPaths.map(async (path: string) => {
+      try {
+        await deleteDocumentFromStorage(path)
+      } catch (error) {
+        console.error("No se pudo eliminar archivo de Storage", error)
+      }
+    }),
+  )
 }
 
 export async function fetchPatientsFromSupabase(clinicId: string): Promise<Patient[]> {
@@ -143,11 +175,12 @@ export async function fetchPatientsFromSupabase(clinicId: string): Promise<Patie
 
   if (error) throw error
 
-  return (data ?? []).map((row: any) =>
-    mapPatientRow(
-      row as PatientRow,
-      ((row as { patient_documents?: PatientDocumentRow[] }).patient_documents ?? []),
-    ),
+  return Promise.all(
+    (data ?? []).map(async (row: any) => {
+      const rawDocuments = ((row as { patient_documents?: PatientDocumentRow[] }).patient_documents ?? [])
+      const attachments = await Promise.all(rawDocuments.map(mapDocumentRow))
+      return mapPatientRow(row as PatientRow, attachments)
+    }),
   )
 }
 
@@ -216,6 +249,27 @@ export async function updatePatientInSupabase(id: string, data: Partial<Patient>
 
 export async function deletePatientInSupabase(id: string): Promise<void> {
   const supabase = getSupabaseClient() as any
+  const { data: documents, error: docsError } = await supabase
+    .from("patient_documents")
+    .select("url")
+    .eq("patient_id", id)
+
+  if (docsError) throw docsError
+
   const { error } = await supabase.from("patients").delete().eq("id", id)
   if (error) throw error
+
+  const removablePaths = (documents ?? [])
+    .map((doc: { url: string }) => doc.url)
+    .filter((value: string) => isStoragePath(value))
+
+  await Promise.all(
+    removablePaths.map(async (path: string) => {
+      try {
+        await deleteDocumentFromStorage(path)
+      } catch (storageError) {
+        console.error("No se pudo eliminar archivo de Storage", storageError)
+      }
+    }),
+  )
 }

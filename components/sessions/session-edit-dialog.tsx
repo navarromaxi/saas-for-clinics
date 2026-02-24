@@ -12,6 +12,9 @@ import { Button } from "@/components/ui/button"
 import { filesToAttachments } from "@/lib/attachments"
 import type { Attachment, Session } from "@/lib/types"
 import { toast } from "sonner"
+import { useClinic } from "@/lib/store"
+import { isSupabaseConfigured } from "@/lib/supabase/client"
+import { deleteDocumentFromStorage, uploadFilesToStorage } from "@/lib/supabase/storage"
 
 interface SessionEditDialogProps {
   open: boolean
@@ -33,23 +36,45 @@ function createInitialForm(session: Session | null) {
 }
 
 export function SessionEditDialog({ open, session, onOpenChange, onSave }: SessionEditDialogProps) {
+  const { clinic } = useClinic()
+  const supabaseEnabled = isSupabaseConfigured()
   const [form, setForm] = useState(() => createInitialForm(session))
   const [attachments, setAttachments] = useState<Attachment[]>(() =>
     Array.isArray(session?.attachments) ? session.attachments : [],
   )
+  const [uploadingDocs, setUploadingDocs] = useState(false)
 
   const handleFilesSelected = async (event: ChangeEvent<HTMLInputElement>) => {
-    const newAttachments = await filesToAttachments(event.target.files, "ses-att")
-    if (newAttachments.length === 0) {
-      toast.error("Solo se permiten archivos PDF o imagenes")
-      return
+    try {
+      setUploadingDocs(true)
+      const newAttachments = supabaseEnabled
+        ? await uploadFilesToStorage(event.target.files, clinic.id, "sessions", "ses-att")
+        : await filesToAttachments(event.target.files, "ses-att")
+
+      if (newAttachments.length === 0) {
+        toast.error("Solo se permiten archivos PDF o imagenes")
+        return
+      }
+      setAttachments((prev) => [...prev, ...newAttachments])
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudieron cargar los documentos")
+    } finally {
+      setUploadingDocs(false)
+      event.target.value = ""
     }
-    setAttachments((prev) => [...prev, ...newAttachments])
-    event.target.value = ""
   }
 
-  const removeAttachment = (id: string) => {
+  const removeAttachment = async (id: string) => {
+    const target = attachments.find((att) => att.id === id)
     setAttachments((prev) => prev.filter((att) => att.id !== id))
+
+    if (supabaseEnabled && target?.storagePath) {
+      try {
+        await deleteDocumentFromStorage(target.storagePath)
+      } catch (error) {
+        console.error("No se pudo eliminar el archivo de Storage", error)
+      }
+    }
   }
 
   const handleSave = () => {
@@ -151,9 +176,12 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
               type="file"
               accept=".pdf,image/*"
               multiple
+              disabled={uploadingDocs}
               onChange={handleFilesSelected}
             />
-            <p className="text-xs text-muted-foreground">Puedes agregar imagenes o PDF y quitar los existentes.</p>
+            <p className="text-xs text-muted-foreground">
+              {uploadingDocs ? "Subiendo documentos..." : "Puedes agregar imagenes o PDF y quitar los existentes."}
+            </p>
 
             {attachments.length > 0 && (
               <div className="mt-1 flex flex-col gap-2">
@@ -163,7 +191,7 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
                       <Paperclip className="h-4 w-4 text-muted-foreground" />
                       {att.name}
                     </a>
-                    <Button type="button" variant="ghost" size="icon-sm" onClick={() => removeAttachment(att.id)}>
+                    <Button type="button" variant="ghost" size="icon-sm" onClick={() => void removeAttachment(att.id)}>
                       <X className="h-4 w-4" />
                     </Button>
                   </div>

@@ -15,6 +15,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { toast } from "sonner"
 import type { Attachment, Patient } from "@/lib/types"
 import { filesToAttachments } from "@/lib/attachments"
+import { useClinic } from "@/lib/store"
+import { isSupabaseConfigured } from "@/lib/supabase/client"
+import { deleteDocumentFromStorage, uploadFilesToStorage } from "@/lib/supabase/storage"
 
 const patientSchema = z.object({
   cedula: z.string().min(6, "La cedula debe tener al menos 6 digitos"),
@@ -75,7 +78,10 @@ interface PatientFormProps {
 }
 
 export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientFormProps) {
+  const { clinic } = useClinic()
+  const supabaseEnabled = isSupabaseConfigured()
   const [attachments, setAttachments] = useState<Attachment[]>(patient?.attachments ?? [])
+  const [uploadingDocs, setUploadingDocs] = useState(false)
 
   const {
     register,
@@ -112,18 +118,37 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
   const status = watch("status")
 
   const handleFilesSelected = async (event: ChangeEvent<HTMLInputElement>) => {
-    const newAttachments = await filesToAttachments(event.target.files, "pat-att")
-    if (newAttachments.length === 0) {
-      toast.error("Solo se permiten archivos PDF o imagenes")
-      return
-    }
+    try {
+      setUploadingDocs(true)
+      const newAttachments = supabaseEnabled
+        ? await uploadFilesToStorage(event.target.files, clinic.id, "patients", "pat-att")
+        : await filesToAttachments(event.target.files, "pat-att")
 
-    setAttachments((prev) => [...prev, ...newAttachments])
-    event.target.value = ""
+      if (newAttachments.length === 0) {
+        toast.error("Solo se permiten archivos PDF o imagenes")
+        return
+      }
+
+      setAttachments((prev) => [...prev, ...newAttachments])
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudieron cargar los documentos")
+    } finally {
+      setUploadingDocs(false)
+      event.target.value = ""
+    }
   }
 
-  const removeAttachment = (id: string) => {
+  const removeAttachment = async (id: string) => {
+    const target = attachments.find((att) => att.id === id)
     setAttachments((prev) => prev.filter((att) => att.id !== id))
+
+    if (supabaseEnabled && target?.storagePath) {
+      try {
+        await deleteDocumentFromStorage(target.storagePath)
+      } catch (error) {
+        console.error("No se pudo eliminar el archivo de Storage", error)
+      }
+    }
   }
 
   const handleFormSubmit = (data: PatientFormValues) => {
@@ -257,9 +282,12 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
               type="file"
               accept=".pdf,image/*"
               multiple
+              disabled={uploadingDocs}
               onChange={handleFilesSelected}
             />
-            <p className="text-xs text-muted-foreground">Puedes subir imagenes o archivos PDF.</p>
+            <p className="text-xs text-muted-foreground">
+              {uploadingDocs ? "Subiendo documentos..." : "Puedes subir imagenes o archivos PDF."}
+            </p>
 
             {attachments.length > 0 && (
               <div className="mt-1 flex flex-col gap-2">
@@ -278,7 +306,7 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
                       type="button"
                       variant="ghost"
                       size="icon-sm"
-                      onClick={() => removeAttachment(att.id)}
+                      onClick={() => void removeAttachment(att.id)}
                     >
                       <X className="h-4 w-4" />
                     </Button>

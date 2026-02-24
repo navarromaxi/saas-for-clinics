@@ -1,5 +1,6 @@
 import type { Attachment, Session } from "@/lib/types"
 import { getSupabaseClient } from "./client"
+import { deleteDocumentFromStorage, getSignedDocumentUrl, isStoragePath } from "./storage"
 
 type SessionRow = {
   id: string
@@ -26,17 +27,21 @@ type SessionDocumentRow = {
   uploaded_at: string
 }
 
-function mapDocumentRow(row: SessionDocumentRow): Attachment {
+async function mapDocumentRow(row: SessionDocumentRow): Promise<Attachment> {
+  const storagePath = isStoragePath(row.url) ? row.url : undefined
+  const resolvedUrl = storagePath ? await getSignedDocumentUrl(storagePath) : row.url
+
   return {
     id: row.id,
     name: row.name,
     type: row.type,
-    url: row.url,
+    url: resolvedUrl,
+    storagePath,
     uploadedAt: row.uploaded_at,
   }
 }
 
-function mapSessionRow(row: SessionRow, documents: SessionDocumentRow[]): Session {
+function mapSessionRow(row: SessionRow, documents: Attachment[]): Session {
   return {
     id: row.id,
     patientId: row.patient_id,
@@ -49,7 +54,7 @@ function mapSessionRow(row: SessionRow, documents: SessionDocumentRow[]): Sessio
     objectives: row.objectives,
     techniques: row.techniques,
     evolution: row.evolution,
-    attachments: documents.map(mapDocumentRow),
+    attachments: documents,
     createdAt: row.created_at.slice(0, 10),
   }
 }
@@ -71,6 +76,19 @@ function mapSessionToInsert(session: Omit<Session, "id" | "clinicId" | "createdA
 
 async function replaceSessionDocuments(clinicId: string, sessionId: string, attachments: Attachment[]) {
   const supabase = getSupabaseClient() as any
+  const { data: existingDocuments, error: existingError } = await supabase
+    .from("session_documents")
+    .select("url")
+    .eq("clinic_id", clinicId)
+    .eq("session_id", sessionId)
+
+  if (existingError) throw existingError
+
+  const nextStoragePaths = new Set(
+    attachments
+      .map((att) => att.storagePath || (isStoragePath(att.url) ? att.url : null))
+      .filter((value): value is string => Boolean(value)),
+  )
 
   const { error: deleteError } = await supabase
     .from("session_documents")
@@ -79,19 +97,33 @@ async function replaceSessionDocuments(clinicId: string, sessionId: string, atta
     .eq("session_id", sessionId)
   if (deleteError) throw deleteError
 
-  if (attachments.length === 0) return
+  if (attachments.length > 0) {
+    const payload = attachments.map((att) => ({
+      clinic_id: clinicId,
+      session_id: sessionId,
+      name: att.name,
+      type: att.type,
+      url: att.storagePath ?? att.url,
+      uploaded_at: att.uploadedAt || new Date().toISOString().slice(0, 10),
+    }))
 
-  const payload = attachments.map((att) => ({
-    clinic_id: clinicId,
-    session_id: sessionId,
-    name: att.name,
-    type: att.type,
-    url: att.url,
-    uploaded_at: att.uploadedAt || new Date().toISOString().slice(0, 10),
-  }))
+    const { error: insertError } = await supabase.from("session_documents").insert(payload)
+    if (insertError) throw insertError
+  }
 
-  const { error: insertError } = await supabase.from("session_documents").insert(payload)
-  if (insertError) throw insertError
+  const removedPaths = (existingDocuments ?? [])
+    .map((doc: { url: string }) => doc.url)
+    .filter((path: string) => isStoragePath(path) && !nextStoragePaths.has(path))
+
+  await Promise.all(
+    removedPaths.map(async (path: string) => {
+      try {
+        await deleteDocumentFromStorage(path)
+      } catch (error) {
+        console.error("No se pudo eliminar archivo de Storage", error)
+      }
+    }),
+  )
 }
 
 export async function fetchSessionsFromSupabase(clinicId: string): Promise<Session[]> {
@@ -104,11 +136,12 @@ export async function fetchSessionsFromSupabase(clinicId: string): Promise<Sessi
 
   if (error) throw error
 
-  return (data ?? []).map((row: any) =>
-    mapSessionRow(
-      row as SessionRow,
-      ((row as { session_documents?: SessionDocumentRow[] }).session_documents ?? []),
-    ),
+  return Promise.all(
+    (data ?? []).map(async (row: any) => {
+      const rawDocuments = ((row as { session_documents?: SessionDocumentRow[] }).session_documents ?? [])
+      const attachments = await Promise.all(rawDocuments.map(mapDocumentRow))
+      return mapSessionRow(row as SessionRow, attachments)
+    }),
   )
 }
 
@@ -163,6 +196,27 @@ export async function updateSessionInSupabase(id: string, data: Partial<Session>
 
 export async function deleteSessionInSupabase(id: string): Promise<void> {
   const supabase = getSupabaseClient() as any
+  const { data: documents, error: docsError } = await supabase
+    .from("session_documents")
+    .select("url")
+    .eq("session_id", id)
+
+  if (docsError) throw docsError
+
   const { error } = await supabase.from("sessions").delete().eq("id", id)
   if (error) throw error
+
+  const removablePaths = (documents ?? [])
+    .map((doc: { url: string }) => doc.url)
+    .filter((value: string) => isStoragePath(value))
+
+  await Promise.all(
+    removablePaths.map(async (path: string) => {
+      try {
+        await deleteDocumentFromStorage(path)
+      } catch (storageError) {
+        console.error("No se pudo eliminar archivo de Storage", storageError)
+      }
+    }),
+  )
 }
