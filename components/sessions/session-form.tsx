@@ -4,6 +4,7 @@ import { useState, type ChangeEvent } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
+import { isValid, parseISO } from "date-fns"
 import { Paperclip, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -25,13 +26,22 @@ import { filesToAttachments } from "@/lib/attachments"
 const sessionSchema = z.object({
   patientId: z.string().min(1, "Selecciona un paciente"),
   date: z.string().min(1, "La fecha es requerida"),
-  duration: z.coerce.number().min(1, "La duracion es requerida"),
+  duration: z.coerce.number().min(15, "La duracion minima es 15 minutos").max(240, "La duracion maxima es 240 minutos"),
   type: z.string().min(1, "El tipo es requerido"),
   objectives: z.string(),
   techniques: z.string(),
   evolution: z.string(),
   notes: z.string(),
   templateUsed: z.string().optional(),
+}).superRefine((data, ctx) => {
+  const date = parseISO(data.date)
+  if (!isValid(date)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["date"],
+      message: "La fecha ingresada no es valida",
+    })
+  }
 })
 
 type SessionFormValues = z.infer<typeof sessionSchema>
@@ -68,7 +78,7 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
     setValue,
     watch,
     reset,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<SessionFormValues>({
     resolver: zodResolver(sessionSchema),
     defaultValues: {
@@ -265,8 +275,12 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
           </div>
 
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => handleDialogChange(false)}>Cancelar</Button>
-            <Button type="submit">Registrar sesion</Button>
+            <Button type="button" variant="outline" onClick={() => handleDialogChange(false)} disabled={isSubmitting}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting ? "Guardando..." : "Registrar sesion"}
+            </Button>
           </div>
         </form>
       </DialogContent>

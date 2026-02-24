@@ -3,6 +3,7 @@
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
+import { isValid, parseISO } from "date-fns"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -16,6 +17,12 @@ import {
 } from "@/components/ui/dialog"
 import { useClinic } from "@/lib/store"
 import type { Appointment } from "@/lib/types"
+import { toast } from "sonner"
+
+const toMinutes = (value: string) => {
+  const [hour, minute] = value.split(":").map(Number)
+  return hour * 60 + minute
+}
 
 const appointmentSchema = z.object({
   patientId: z.string().min(1, "Selecciona un paciente"),
@@ -25,6 +32,23 @@ const appointmentSchema = z.object({
   type: z.string().min(1, "El tipo es requerido"),
   status: z.enum(["programado", "realizado", "cancelado", "no_asistio"]),
   notes: z.string(),
+}).superRefine((data, ctx) => {
+  const date = parseISO(data.date)
+  if (!isValid(date)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["date"],
+      message: "La fecha ingresada no es valida",
+    })
+  }
+
+  if (toMinutes(data.endTime) <= toMinutes(data.startTime)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["endTime"],
+      message: "La hora de fin debe ser mayor a la hora de inicio",
+    })
+  }
 })
 
 type AppointmentFormData = z.infer<typeof appointmentSchema>
@@ -55,7 +79,7 @@ export function AppointmentForm({
     setValue,
     watch,
     reset,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<AppointmentFormData>({
     resolver: zodResolver(appointmentSchema),
     defaultValues: {
@@ -75,6 +99,10 @@ export function AppointmentForm({
     onOpenChange(false)
   }
 
+  const handleFormError = () => {
+    toast.error("Corrige los campos obligatorios del turno")
+  }
+
   const patientId = watch("patientId")
   const status = watch("status")
 
@@ -84,10 +112,10 @@ export function AppointmentForm({
         <DialogHeader>
           <DialogTitle>{appointment ? "Editar turno" : "Nuevo turno"}</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit(handleFormSubmit)} className="flex flex-col gap-4">
+        <form onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label>Paciente *</Label>
-            <Select value={patientId} onValueChange={(v) => setValue("patientId", v)}>
+            <Select value={patientId} onValueChange={(v) => setValue("patientId", v, { shouldDirty: true, shouldValidate: true })}>
               <SelectTrigger>
                 <SelectValue placeholder="Seleccionar paciente" />
               </SelectTrigger>
@@ -110,7 +138,7 @@ export function AppointmentForm({
             </div>
             <div className="flex flex-col gap-1.5">
               <Label>Tipo</Label>
-              <Select value={watch("type")} onValueChange={(v) => setValue("type", v)}>
+              <Select value={watch("type")} onValueChange={(v) => setValue("type", v, { shouldDirty: true, shouldValidate: true })}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -128,10 +156,12 @@ export function AppointmentForm({
             <div className="flex flex-col gap-1.5">
               <Label>Hora inicio *</Label>
               <Input type="time" {...register("startTime")} />
+              {errors.startTime && <p className="text-xs text-destructive">{errors.startTime.message}</p>}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label>Hora fin *</Label>
               <Input type="time" {...register("endTime")} />
+              {errors.endTime && <p className="text-xs text-destructive">{errors.endTime.message}</p>}
             </div>
           </div>
 
@@ -158,8 +188,12 @@ export function AppointmentForm({
           </div>
 
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
-            <Button type="submit">{appointment ? "Guardar" : "Crear turno"}</Button>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting ? "Guardando..." : appointment ? "Guardar" : "Crear turno"}
+            </Button>
           </div>
         </form>
       </DialogContent>

@@ -3,6 +3,7 @@
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
+import { isAfter, isValid, parseISO, startOfDay } from "date-fns"
 import {
   Dialog,
   DialogContent,
@@ -29,10 +30,11 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { useClinic } from "@/lib/store"
 import { format } from "date-fns"
+import { toast } from "sonner"
 
 const paymentSchema = z.object({
   patientId: z.string().min(1, "Seleccione un paciente"),
-  sessionId: z.string().optional(),
+  sessionId: z.string().optional().transform((value) => (value === "none" ? "" : value)),
   amount: z.coerce.number().positive("El monto debe ser mayor a 0"),
   method: z.enum(["efectivo", "tarjeta", "transferencia", "seguro"], {
     required_error: "Seleccione un metodo de pago",
@@ -42,6 +44,24 @@ const paymentSchema = z.object({
   }),
   date: z.string().min(1, "Ingrese la fecha"),
   description: z.string().min(1, "Ingrese una descripcion"),
+}).superRefine((data, ctx) => {
+  const date = parseISO(data.date)
+  if (!isValid(date)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["date"],
+      message: "La fecha ingresada no es valida",
+    })
+    return
+  }
+
+  if (isAfter(startOfDay(date), startOfDay(new Date()))) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["date"],
+      message: "La fecha de pago no puede ser futura",
+    })
+  }
 })
 
 type PaymentFormData = z.infer<typeof paymentSchema>
@@ -79,6 +99,10 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
     onOpenChange(false)
   }
 
+  const handleError = () => {
+    toast.error("Corrige los datos del pago antes de guardar")
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[500px]">
@@ -86,14 +110,14 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
           <DialogTitle>Registrar pago</DialogTitle>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(handleSubmit)} className="flex flex-col gap-4">
+          <form onSubmit={form.handleSubmit(handleSubmit, handleError)} className="flex flex-col gap-4">
             <FormField
               control={form.control}
               name="patientId"
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Paciente</FormLabel>
-                  <Select onValueChange={field.onChange} defaultValue={field.value}>
+                  <Select onValueChange={field.onChange} value={field.value}>
                     <FormControl>
                       <SelectTrigger>
                         <SelectValue placeholder="Seleccionar paciente" />
@@ -119,7 +143,7 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Sesion asociada (opcional)</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <Select onValueChange={field.onChange} value={field.value || "none"}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue placeholder="Sin sesion asociada" />
@@ -176,7 +200,7 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Metodo de pago</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <Select onValueChange={field.onChange} value={field.value}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue />
@@ -199,7 +223,7 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Estado</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <Select onValueChange={field.onChange} value={field.value}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue />
@@ -232,10 +256,12 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
             />
 
             <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={form.formState.isSubmitting}>
                 Cancelar
               </Button>
-              <Button type="submit">Registrar pago</Button>
+              <Button type="submit" disabled={form.formState.isSubmitting}>
+                {form.formState.isSubmitting ? "Guardando..." : "Registrar pago"}
+              </Button>
             </div>
           </form>
         </Form>

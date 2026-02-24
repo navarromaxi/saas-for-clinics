@@ -4,6 +4,7 @@ import { useState, type ChangeEvent } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
+import { differenceInYears, isValid, parseISO } from "date-fns"
 import { Paperclip, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -16,11 +17,11 @@ import type { Attachment, Patient } from "@/lib/types"
 import { filesToAttachments } from "@/lib/attachments"
 
 const patientSchema = z.object({
-  cedula: z.string().min(1, "La cedula es requerida"),
+  cedula: z.string().min(6, "La cedula debe tener al menos 6 digitos"),
   firstName: z.string().min(1, "El nombre es requerido"),
   lastName: z.string().min(1, "El apellido es requerido"),
   email: z.string().email("Email invalido").or(z.literal("")),
-  phone: z.string().min(1, "El telefono es requerido"),
+  phone: z.string().min(6, "El telefono debe tener al menos 6 digitos"),
   dateOfBirth: z.string().min(1, "La fecha de nacimiento es requerida"),
   gender: z.enum(["masculino", "femenino", "otro"]),
   address: z.string(),
@@ -35,6 +36,32 @@ const patientSchema = z.object({
   referredBy: z.string(),
   notes: z.string(),
   status: z.enum(["activo", "inactivo", "alta"]),
+}).superRefine((data, ctx) => {
+  const dob = parseISO(data.dateOfBirth)
+  if (!isValid(dob)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["dateOfBirth"],
+      message: "La fecha de nacimiento no es valida",
+    })
+    return
+  }
+
+  const age = differenceInYears(new Date(), dob)
+  if (age < 0) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["dateOfBirth"],
+      message: "La fecha de nacimiento no puede ser futura",
+    })
+  }
+  if (age > 120) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["dateOfBirth"],
+      message: "Verifica la fecha de nacimiento ingresada",
+    })
+  }
 })
 
 type PatientFormValues = z.infer<typeof patientSchema>
@@ -55,7 +82,7 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
     handleSubmit,
     setValue,
     watch,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<PatientFormValues>({
     resolver: zodResolver(patientSchema),
     defaultValues: {
@@ -103,8 +130,12 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
     onSubmit({ ...data, attachments })
   }
 
+  const handleFormError = () => {
+    toast.error("Revisa los campos obligatorios y vuelve a intentar")
+  }
+
   return (
-    <form onSubmit={handleSubmit(handleFormSubmit)} className="flex flex-col gap-6">
+    <form onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="flex flex-col gap-6">
       <Card>
         <CardHeader><CardTitle className="text-base">Datos personales</CardTitle></CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
@@ -260,9 +291,9 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
       </Card>
 
       <div className="flex justify-end gap-3">
-        <Button type="button" variant="outline" onClick={onCancel}>Cancelar</Button>
-        <Button type="submit" disabled={isLoading}>
-          {isLoading ? "Guardando..." : patient ? "Guardar cambios" : "Crear paciente"}
+        <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting || isLoading}>Cancelar</Button>
+        <Button type="submit" disabled={isSubmitting || isLoading}>
+          {isSubmitting || isLoading ? "Guardando..." : patient ? "Guardar cambios" : "Crear paciente"}
         </Button>
       </div>
     </form>

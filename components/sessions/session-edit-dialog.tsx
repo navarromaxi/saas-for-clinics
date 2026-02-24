@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, type ChangeEvent } from "react"
+import { isValid, parseISO } from "date-fns"
 import { Paperclip, X } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
@@ -55,6 +56,16 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
     if (!session) return
     if (!form.date || !form.type || form.duration <= 0) {
       toast.error("Completa fecha, tipo y duracion para guardar")
+      return
+    }
+    if (form.duration < 15 || form.duration > 240) {
+      toast.error("La duracion debe estar entre 15 y 240 minutos")
+      return
+    }
+
+    const sessionDate = parseISO(form.date)
+    if (!isValid(sessionDate)) {
+      toast.error("La fecha ingresada no es valida")
       return
     }
 
