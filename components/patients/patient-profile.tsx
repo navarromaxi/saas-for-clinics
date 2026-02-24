@@ -2,20 +2,25 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Phone, Mail, MapPin, Calendar, Paperclip, FileImage, FileText } from "lucide-react"
+import { ArrowLeft, Phone, Mail, MapPin, Calendar, Paperclip, FileImage, FileText, Pencil } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { StatusBadge } from "@/components/shared/status-badge"
 import { ClinicalHistory } from "./clinical-history"
 import { PatientForm } from "./patient-form"
 import type { PatientFormData } from "./patient-form"
 import { useClinic } from "@/lib/store"
-import { format, parseISO, differenceInYears } from "date-fns"
+import { format, parseISO, differenceInYears, isValid } from "date-fns"
 import { es } from "date-fns/locale"
 import { toast } from "sonner"
-import type { Patient } from "@/lib/types"
+import type { Patient, Session } from "@/lib/types"
 import Link from "next/link"
 
 interface PatientProfileProps {
@@ -24,13 +29,58 @@ interface PatientProfileProps {
 
 export function PatientProfile({ patient }: PatientProfileProps) {
   const router = useRouter()
-  const { updatePatient, getPatientSessions, getPatientPayments } = useClinic()
+  const { updatePatient, updateSession, getPatientSessions, getPatientPayments } = useClinic()
   const [activeTab, setActiveTab] = useState("historia")
+  const [editingSession, setEditingSession] = useState<Session | null>(null)
+  const [sessionForm, setSessionForm] = useState({
+    date: "",
+    duration: 45,
+    type: "Sesion de tratamiento",
+    objectives: "",
+    techniques: "",
+    evolution: "",
+    notes: "",
+  })
 
   const sessions = getPatientSessions(patient.id)
   const payments = getPatientPayments(patient.id)
   const age = differenceInYears(new Date(), parseISO(patient.dateOfBirth))
   const patientAttachments = Array.isArray(patient.attachments) ? patient.attachments : []
+
+  const formatSafeDate = (value: string) => {
+    const parsed = parseISO(value)
+    if (!isValid(parsed)) return value
+    return format(parsed, "d MMM yyyy", { locale: es })
+  }
+
+  const openEditSession = (session: Session) => {
+    setEditingSession(session)
+    setSessionForm({
+      date: session.date,
+      duration: session.duration,
+      type: session.type,
+      objectives: session.objectives ?? "",
+      techniques: session.techniques ?? "",
+      evolution: session.evolution ?? "",
+      notes: session.notes ?? "",
+    })
+  }
+
+  const saveEditedSession = () => {
+    if (!editingSession) return
+
+    updateSession(editingSession.id, {
+      date: sessionForm.date,
+      duration: Number(sessionForm.duration) || 0,
+      type: sessionForm.type,
+      objectives: sessionForm.objectives,
+      techniques: sessionForm.techniques,
+      evolution: sessionForm.evolution,
+      notes: sessionForm.notes,
+    })
+    toast.success("Sesion actualizada correctamente")
+    setEditingSession(null)
+  }
 
   const handleEditSubmit = (data: PatientFormData) => {
     updatePatient(patient.id, {
@@ -188,15 +238,63 @@ export function PatientProfile({ patient }: PatientProfileProps) {
               sessions.map((session) => (
                 <Card key={session.id}>
                   <CardContent className="p-4">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm font-medium">
-                          {format(parseISO(session.date), "d MMM yyyy", { locale: es })} - {session.type}
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold">
+                          {formatSafeDate(session.date)} - {session.type}
                         </p>
-                        <p className="text-xs text-muted-foreground mt-0.5">{session.duration} minutos</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {session.duration} minutos
+                          {session.templateUsed ? ` | Plantilla: ${session.templateUsed}` : ""}
+                        </p>
                       </div>
+                      <Button size="sm" variant="outline" onClick={() => openEditSession(session)}>
+                        <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                        Editar sesion
+                      </Button>
                     </div>
-                    {session.notes && <p className="mt-2 text-sm text-muted-foreground">{session.notes}</p>}
+
+                    {session.objectives && (
+                      <div className="mt-3">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Objetivos</p>
+                        <p className="text-sm text-foreground">{session.objectives}</p>
+                      </div>
+                    )}
+                    {session.techniques && (
+                      <div className="mt-2">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tecnicas</p>
+                        <p className="text-sm text-foreground">{session.techniques}</p>
+                      </div>
+                    )}
+                    {session.evolution && (
+                      <div className="mt-2">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Evolucion</p>
+                        <p className="text-sm text-foreground">{session.evolution}</p>
+                      </div>
+                    )}
+                    {session.notes && (
+                      <div className="mt-2">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Notas</p>
+                        <p className="text-sm text-muted-foreground">{session.notes}</p>
+                      </div>
+                    )}
+
+                    {Array.isArray(session.attachments) && session.attachments.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {session.attachments.map((att) => (
+                          <a
+                            key={att.id}
+                            href={att.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2.5 py-1.5 text-xs hover:underline"
+                          >
+                            <Paperclip className="h-3 w-3 text-muted-foreground" />
+                            {att.name}
+                          </a>
+                        ))}
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
               ))
@@ -237,6 +335,95 @@ export function PatientProfile({ patient }: PatientProfileProps) {
           />
         </TabsContent>
       </Tabs>
+
+      <Dialog open={!!editingSession} onOpenChange={(open) => !open && setEditingSession(null)}>
+        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Editar sesion</DialogTitle>
+          </DialogHeader>
+
+          <div className="flex flex-col gap-4">
+            <div className="grid grid-cols-3 gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label>Fecha *</Label>
+                <Input
+                  type="date"
+                  value={sessionForm.date}
+                  onChange={(e) => setSessionForm((prev) => ({ ...prev, date: e.target.value }))}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Duracion *</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  value={sessionForm.duration}
+                  onChange={(e) => setSessionForm((prev) => ({ ...prev, duration: Number(e.target.value) }))}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Tipo *</Label>
+                <Select
+                  value={sessionForm.type}
+                  onValueChange={(value) => setSessionForm((prev) => ({ ...prev, type: value }))}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Sesion de tratamiento">Sesion de tratamiento</SelectItem>
+                    <SelectItem value="Evaluacion inicial">Evaluacion inicial</SelectItem>
+                    <SelectItem value="Control">Control</SelectItem>
+                    <SelectItem value="Alta">Alta</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label>Objetivos</Label>
+              <Textarea
+                rows={2}
+                value={sessionForm.objectives}
+                onChange={(e) => setSessionForm((prev) => ({ ...prev, objectives: e.target.value }))}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Tecnicas</Label>
+              <Textarea
+                rows={2}
+                value={sessionForm.techniques}
+                onChange={(e) => setSessionForm((prev) => ({ ...prev, techniques: e.target.value }))}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Evolucion</Label>
+              <Textarea
+                rows={2}
+                value={sessionForm.evolution}
+                onChange={(e) => setSessionForm((prev) => ({ ...prev, evolution: e.target.value }))}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Notas</Label>
+              <Textarea
+                rows={2}
+                value={sessionForm.notes}
+                onChange={(e) => setSessionForm((prev) => ({ ...prev, notes: e.target.value }))}
+              />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setEditingSession(null)}>
+                Cancelar
+              </Button>
+              <Button type="button" onClick={saveEditedSession}>
+                Guardar cambios
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
