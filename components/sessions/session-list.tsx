@@ -20,9 +20,10 @@ import type { Session } from "@/lib/types"
 interface SessionListProps {
   sessions: Session[]
   onDelete: (id: string) => void
+  onOpen: (session: Session) => void
 }
 
-export function SessionList({ sessions, onDelete }: SessionListProps) {
+export function SessionList({ sessions, onDelete, onOpen }: SessionListProps) {
   const { patients } = useClinic()
 
   const getPatientName = (patientId: string) => {
@@ -50,14 +51,18 @@ export function SessionList({ sessions, onDelete }: SessionListProps) {
             <TableHead className="hidden md:table-cell">Tipo</TableHead>
             <TableHead className="hidden sm:table-cell">Duracion</TableHead>
             <TableHead className="hidden lg:table-cell">Notas</TableHead>
-            <TableHead className="w-10">
+            <TableHead className="w-24 text-right">
               <span className="sr-only">Acciones</span>
             </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {sessions.map((session) => (
-            <TableRow key={session.id}>
+            <TableRow
+              key={session.id}
+              className="cursor-pointer"
+              onClick={() => onOpen(session)}
+            >
               <TableCell className="text-sm">
                 {format(parseISO(session.date), "d MMM yyyy", { locale: es })}
               </TableCell>
@@ -69,12 +74,15 @@ export function SessionList({ sessions, onDelete }: SessionListProps) {
               <TableCell className="hidden lg:table-cell text-muted-foreground max-w-[200px] truncate">
                 {session.notes}
               </TableCell>
-              <TableCell>
+              <TableCell className="text-right">
                 <Button
                   variant="ghost"
                   size="icon"
                   className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                  onClick={() => onDelete(session.id)}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onDelete(session.id)
+                  }}
                 >
                   <Trash2 className="h-4 w-4" />
                   <span className="sr-only">Eliminar sesion</span>

@@ -7,16 +7,18 @@ import { PageHeader } from "@/components/shared/page-header"
 import { SearchInput } from "@/components/shared/search-input"
 import { SessionList } from "@/components/sessions/session-list"
 import { SessionForm } from "@/components/sessions/session-form"
+import { SessionEditDialog } from "@/components/sessions/session-edit-dialog"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { useClinic } from "@/lib/store"
-import type { Attachment } from "@/lib/types"
+import type { Attachment, Session } from "@/lib/types"
 import { toast } from "sonner"
 
 export default function SesionesPage() {
-  const { sessions, patients, addSession, deleteSession } = useClinic()
+  const { sessions, patients, addSession, updateSession, deleteSession } = useClinic()
   const [formOpen, setFormOpen] = useState(false)
   const [search, setSearch] = useState("")
   const [deleteId, setDeleteId] = useState<string | null>(null)
+  const [editingSession, setEditingSession] = useState<Session | null>(null)
 
   const handleSearch = useCallback((value: string) => {
     setSearch(value)
@@ -52,6 +54,11 @@ export default function SesionesPage() {
     toast.success("Sesion registrada correctamente")
   }
 
+  const handleSaveSession = (sessionId: string, data: Partial<Session>) => {
+    updateSession(sessionId, data)
+    toast.success("Sesion actualizada correctamente")
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Sesiones" description="Registro de sesiones clinicas">
@@ -67,12 +74,24 @@ export default function SesionesPage() {
         className="max-w-sm"
       />
 
-      <SessionList sessions={sortedSessions} onDelete={(id) => setDeleteId(id)} />
+      <SessionList
+        sessions={sortedSessions}
+        onOpen={setEditingSession}
+        onDelete={(id) => setDeleteId(id)}
+      />
 
       <SessionForm
         open={formOpen}
         onOpenChange={setFormOpen}
         onSubmit={handleSubmit}
+      />
+
+      <SessionEditDialog
+        key={editingSession?.id ?? "sessions-page-edit"}
+        open={!!editingSession}
+        session={editingSession}
+        onOpenChange={(open) => !open && setEditingSession(null)}
+        onSave={handleSaveSession}
       />
 
       <ConfirmDialog

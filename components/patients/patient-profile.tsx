@@ -7,15 +7,11 @@ import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { StatusBadge } from "@/components/shared/status-badge"
 import { ClinicalHistory } from "./clinical-history"
 import { PatientForm } from "./patient-form"
 import type { PatientFormData } from "./patient-form"
+import { SessionEditDialog } from "@/components/sessions/session-edit-dialog"
 import { useClinic } from "@/lib/store"
 import { format, parseISO, differenceInYears, isValid } from "date-fns"
 import { es } from "date-fns/locale"
@@ -32,15 +28,6 @@ export function PatientProfile({ patient }: PatientProfileProps) {
   const { updatePatient, updateSession, getPatientSessions, getPatientPayments } = useClinic()
   const [activeTab, setActiveTab] = useState("historia")
   const [editingSession, setEditingSession] = useState<Session | null>(null)
-  const [sessionForm, setSessionForm] = useState({
-    date: "",
-    duration: 45,
-    type: "Sesion de tratamiento",
-    objectives: "",
-    techniques: "",
-    evolution: "",
-    notes: "",
-  })
 
   const sessions = getPatientSessions(patient.id)
   const payments = getPatientPayments(patient.id)
@@ -53,33 +40,9 @@ export function PatientProfile({ patient }: PatientProfileProps) {
     return format(parsed, "d MMM yyyy", { locale: es })
   }
 
-  const openEditSession = (session: Session) => {
-    setEditingSession(session)
-    setSessionForm({
-      date: session.date,
-      duration: session.duration,
-      type: session.type,
-      objectives: session.objectives ?? "",
-      techniques: session.techniques ?? "",
-      evolution: session.evolution ?? "",
-      notes: session.notes ?? "",
-    })
-  }
-
-  const saveEditedSession = () => {
-    if (!editingSession) return
-
-    updateSession(editingSession.id, {
-      date: sessionForm.date,
-      duration: Number(sessionForm.duration) || 0,
-      type: sessionForm.type,
-      objectives: sessionForm.objectives,
-      techniques: sessionForm.techniques,
-      evolution: sessionForm.evolution,
-      notes: sessionForm.notes,
-    })
+  const saveEditedSession = (sessionId: string, data: Partial<Session>) => {
+    updateSession(sessionId, data)
     toast.success("Sesion actualizada correctamente")
-    setEditingSession(null)
   }
 
   const handleEditSubmit = (data: PatientFormData) => {
@@ -248,7 +211,7 @@ export function PatientProfile({ patient }: PatientProfileProps) {
                           {session.templateUsed ? ` | Plantilla: ${session.templateUsed}` : ""}
                         </p>
                       </div>
-                      <Button size="sm" variant="outline" onClick={() => openEditSession(session)}>
+                      <Button size="sm" variant="outline" onClick={() => setEditingSession(session)}>
                         <Pencil className="mr-1.5 h-3.5 w-3.5" />
                         Editar sesion
                       </Button>
@@ -336,94 +299,13 @@ export function PatientProfile({ patient }: PatientProfileProps) {
         </TabsContent>
       </Tabs>
 
-      <Dialog open={!!editingSession} onOpenChange={(open) => !open && setEditingSession(null)}>
-        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Editar sesion</DialogTitle>
-          </DialogHeader>
-
-          <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-3 gap-3">
-              <div className="flex flex-col gap-1.5">
-                <Label>Fecha *</Label>
-                <Input
-                  type="date"
-                  value={sessionForm.date}
-                  onChange={(e) => setSessionForm((prev) => ({ ...prev, date: e.target.value }))}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>Duracion *</Label>
-                <Input
-                  type="number"
-                  min={1}
-                  value={sessionForm.duration}
-                  onChange={(e) => setSessionForm((prev) => ({ ...prev, duration: Number(e.target.value) }))}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>Tipo *</Label>
-                <Select
-                  value={sessionForm.type}
-                  onValueChange={(value) => setSessionForm((prev) => ({ ...prev, type: value }))}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Sesion de tratamiento">Sesion de tratamiento</SelectItem>
-                    <SelectItem value="Evaluacion inicial">Evaluacion inicial</SelectItem>
-                    <SelectItem value="Control">Control</SelectItem>
-                    <SelectItem value="Alta">Alta</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label>Objetivos</Label>
-              <Textarea
-                rows={2}
-                value={sessionForm.objectives}
-                onChange={(e) => setSessionForm((prev) => ({ ...prev, objectives: e.target.value }))}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Tecnicas</Label>
-              <Textarea
-                rows={2}
-                value={sessionForm.techniques}
-                onChange={(e) => setSessionForm((prev) => ({ ...prev, techniques: e.target.value }))}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Evolucion</Label>
-              <Textarea
-                rows={2}
-                value={sessionForm.evolution}
-                onChange={(e) => setSessionForm((prev) => ({ ...prev, evolution: e.target.value }))}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Notas</Label>
-              <Textarea
-                rows={2}
-                value={sessionForm.notes}
-                onChange={(e) => setSessionForm((prev) => ({ ...prev, notes: e.target.value }))}
-              />
-            </div>
-
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setEditingSession(null)}>
-                Cancelar
-              </Button>
-              <Button type="button" onClick={saveEditedSession}>
-                Guardar cambios
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <SessionEditDialog
+        key={editingSession?.id ?? "patient-session-edit"}
+        open={!!editingSession}
+        session={editingSession}
+        onOpenChange={(open) => !open && setEditingSession(null)}
+        onSave={saveEditedSession}
+      />
     </div>
   )
 }
