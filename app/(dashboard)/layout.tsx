@@ -8,16 +8,16 @@ import { Header } from "@/components/header"
 import { ClinicProvider, useClinic } from "@/lib/store"
 
 function DashboardShell({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated } = useClinic()
+  const { authReady, isAuthenticated } = useClinic()
   const router = useRouter()
 
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (authReady && !isAuthenticated) {
       router.push("/login")
     }
-  }, [isAuthenticated, router])
+  }, [authReady, isAuthenticated, router])
 
-  if (!isAuthenticated) return null
+  if (!authReady || !isAuthenticated) return null
 
   return (
     <SidebarProvider>

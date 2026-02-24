@@ -8,12 +8,13 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ClinicProvider, useClinic } from "@/lib/store"
+import { toast } from "sonner"
 
 const spaceGrotesk = Space_Grotesk({ subsets: ["latin"] })
 
 function LoginForm() {
-  const [email, setEmail] = useState("laura@fisiointegral.com")
-  const [password, setPassword] = useState("demo123")
+  const [email, setEmail] = useState("")
+  const [password, setPassword] = useState("")
   const [loading, setLoading] = useState(false)
   const { login } = useClinic()
   const router = useRouter()
@@ -21,8 +22,15 @@ function LoginForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
-    await new Promise((r) => setTimeout(r, 600))
-    login(email, password)
+    const result = await login(email, password)
+    setLoading(false)
+
+    if (!result.ok) {
+      toast.error(result.error ?? "No se pudo iniciar sesion")
+      return
+    }
+
+    toast.success("Sesion iniciada correctamente")
     router.push("/dashboard")
   }
 
@@ -106,9 +114,7 @@ function LoginForm() {
                 {!loading && <ArrowRight className="ml-2 h-4 w-4" />}
               </Button>
 
-              <p className="text-center text-xs text-slate-400">
-                Demo: usa cualquier email y contrasena
-              </p>
+              <p className="text-center text-xs text-slate-400">Accede con un usuario registrado en Supabase Auth.</p>
             </form>
           </section>
         </div>

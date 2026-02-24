@@ -21,6 +21,19 @@ import {
   sessionTemplates as defaultTemplates,
 } from "./mock-data"
 import type { SessionTemplate } from "./types"
+import { getSupabaseClient, isSupabaseConfigured } from "./supabase/client"
+import {
+  createPatientInSupabase,
+  deletePatientInSupabase,
+  fetchPatientsFromSupabase,
+  updatePatientInSupabase,
+} from "./supabase/patients"
+import {
+  createSessionInSupabase,
+  deleteSessionInSupabase,
+  fetchSessionsFromSupabase,
+  updateSessionInSupabase,
+} from "./supabase/sessions"
 
 interface ClinicState {
   clinic: Clinic
@@ -31,14 +44,15 @@ interface ClinicState {
   waitingList: WaitingListEntry[]
   exercises: Exercise[]
   templates: SessionTemplate[]
+  authReady: boolean
   isAuthenticated: boolean
   currentUser: { name: string; email: string; role: string }
 }
 
 interface ClinicActions {
   // Auth
-  login: (email: string, password: string) => boolean
-  logout: () => void
+  login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>
+  logout: () => Promise<void>
   // Patients
   addPatient: (patient: Omit<Patient, "id" | "clinicId" | "createdAt" | "updatedAt">) => Patient
   updatePatient: (id: string, data: Partial<Patient>) => void
@@ -99,7 +113,12 @@ function saveToStorage<T>(key: string, value: T): void {
   }
 }
 
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+}
+
 export function ClinicProvider({ children }: { children: React.ReactNode }) {
+  const supabaseEnabled = isSupabaseConfigured()
   const [clinic, setClinic] = useState<Clinic>(() => loadFromStorage("clinic", mockClinic))
   const [patients, setPatients] = useState<Patient[]>(() => loadFromStorage("patients", mockPatients))
   const [sessions, setSessions] = useState<Session[]>(() => loadFromStorage("sessions", mockSessions))
@@ -108,8 +127,9 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const [waitingList, setWaitingList] = useState<WaitingListEntry[]>(() => loadFromStorage("waitingList", mockWaitingList))
   const [exercises, setExercises] = useState<Exercise[]>(() => loadFromStorage("exercises", mockExercises))
   const [templates] = useState<SessionTemplate[]>(defaultTemplates)
-  const [isAuthenticated, setIsAuthenticated] = useState(() => loadFromStorage("isAuthenticated", false))
-  const [currentUser] = useState({ name: "Dra. Laura Mendez", email: "laura@fisiointegral.com", role: "Fisioterapeuta" })
+  const [authReady, setAuthReady] = useState(() => !supabaseEnabled)
+  const [isAuthenticated, setIsAuthenticated] = useState(() => (supabaseEnabled ? false : loadFromStorage("isAuthenticated", false)))
+  const [currentUser, setCurrentUser] = useState({ name: "Dra. Laura Mendez", email: "laura@fisiointegral.com", role: "Fisioterapeuta" })
 
   // Persist to localStorage
   useEffect(() => { saveToStorage("clinic", clinic) }, [clinic])
@@ -119,16 +139,107 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { saveToStorage("payments", payments) }, [payments])
   useEffect(() => { saveToStorage("waitingList", waitingList) }, [waitingList])
   useEffect(() => { saveToStorage("exercises", exercises) }, [exercises])
-  useEffect(() => { saveToStorage("isAuthenticated", isAuthenticated) }, [isAuthenticated])
+  useEffect(() => {
+    if (!supabaseEnabled) {
+      saveToStorage("isAuthenticated", isAuthenticated)
+    }
+  }, [isAuthenticated, supabaseEnabled])
 
-  const login = useCallback((_email: string, _password: string) => {
-    setIsAuthenticated(true)
-    return true
-  }, [])
+  useEffect(() => {
+    if (!supabaseEnabled) return
+    const supabase = getSupabaseClient()
 
-  const logout = useCallback(() => {
+    const applySession = (session: { user?: { email?: string | null; user_metadata?: Record<string, unknown> } } | null) => {
+      if (!session?.user) {
+        setIsAuthenticated(false)
+        setCurrentUser({ name: "Invitado", email: "", role: "Fisioterapeuta" })
+        return
+      }
+
+      const email = session.user.email ?? ""
+      const fullName = typeof session.user.user_metadata?.full_name === "string"
+        ? session.user.user_metadata.full_name
+        : email.split("@")[0] || "Usuario"
+      const role = typeof session.user.user_metadata?.role === "string"
+        ? session.user.user_metadata.role
+        : "Fisioterapeuta"
+
+      setIsAuthenticated(true)
+      setCurrentUser({ name: fullName, email, role })
+    }
+
+    let cancelled = false
+    void supabase.auth.getSession().then(({ data }) => {
+      if (cancelled) return
+      applySession(data.session as any)
+      setAuthReady(true)
+    })
+
+    const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
+      applySession(session as any)
+      setAuthReady(true)
+    })
+
+    return () => {
+      cancelled = true
+      subscription.subscription.unsubscribe()
+    }
+  }, [supabaseEnabled])
+
+  useEffect(() => {
+    if (!supabaseEnabled) return
+
+    let cancelled = false
+
+    const syncFromSupabase = async () => {
+      try {
+        const [remotePatients, remoteSessions] = await Promise.all([
+          fetchPatientsFromSupabase(),
+          fetchSessionsFromSupabase(),
+        ])
+        if (cancelled) return
+        if (remotePatients.length > 0) setPatients(remotePatients)
+        if (remoteSessions.length > 0) setSessions(remoteSessions)
+      } catch (error) {
+        console.error("No se pudo sincronizar desde Supabase", error)
+      }
+    }
+
+    void syncFromSupabase()
+    return () => {
+      cancelled = true
+    }
+  }, [supabaseEnabled])
+
+  const login = useCallback(async (email: string, password: string) => {
+    if (!supabaseEnabled) {
+      setIsAuthenticated(true)
+      return { ok: true }
+    }
+
+    try {
+      const supabase = getSupabaseClient()
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+      if (error || !data.session) {
+        return { ok: false, error: error?.message ?? "Credenciales invalidas" }
+      }
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "No se pudo iniciar sesion" }
+    }
+  }, [supabaseEnabled])
+
+  const logout = useCallback(async () => {
+    if (supabaseEnabled) {
+      try {
+        const supabase = getSupabaseClient()
+        await supabase.auth.signOut()
+      } catch (error) {
+        console.error("No se pudo cerrar sesion en Supabase", error)
+      }
+    }
     setIsAuthenticated(false)
-  }, [])
+  }, [supabaseEnabled])
 
   // Patients
   const addPatient = useCallback((data: Omit<Patient, "id" | "clinicId" | "createdAt" | "updatedAt">) => {
@@ -142,16 +253,41 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
       updatedAt: now,
     }
     setPatients(prev => [...prev, patient])
+
+    if (supabaseEnabled) {
+      void createPatientInSupabase(data)
+        .then((remotePatient) => {
+          setPatients((prev) =>
+            prev.map((item) => (item.id === patient.id ? remotePatient : item)),
+          )
+        })
+        .catch((error) => {
+          console.error("No se pudo crear paciente en Supabase", error)
+        })
+    }
+
     return patient
-  }, [clinic.id])
+  }, [clinic.id, supabaseEnabled])
 
   const updatePatient = useCallback((id: string, data: Partial<Patient>) => {
     setPatients(prev => prev.map(p => p.id === id ? { ...p, ...data, updatedAt: new Date().toISOString().split("T")[0] } : p))
-  }, [])
+
+    if (supabaseEnabled && isUuid(id)) {
+      void updatePatientInSupabase(id, data).catch((error) => {
+        console.error("No se pudo actualizar paciente en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
 
   const deletePatient = useCallback((id: string) => {
     setPatients(prev => prev.filter(p => p.id !== id))
-  }, [])
+
+    if (supabaseEnabled && isUuid(id)) {
+      void deletePatientInSupabase(id).catch((error) => {
+        console.error("No se pudo eliminar paciente en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
 
   const getPatient = useCallback((id: string) => {
     return patients.find(p => p.id === id)
@@ -172,16 +308,41 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const addSession = useCallback((data: Omit<Session, "id" | "clinicId" | "createdAt">) => {
     const session: Session = { ...data, id: generateId("ses"), clinicId: clinic.id, createdAt: new Date().toISOString().split("T")[0] }
     setSessions(prev => [...prev, session])
+
+    if (supabaseEnabled) {
+      void createSessionInSupabase(data)
+        .then((remoteSession) => {
+          setSessions((prev) =>
+            prev.map((item) => (item.id === session.id ? remoteSession : item)),
+          )
+        })
+        .catch((error) => {
+          console.error("No se pudo crear sesion en Supabase", error)
+        })
+    }
+
     return session
-  }, [clinic.id])
+  }, [clinic.id, supabaseEnabled])
 
   const updateSession = useCallback((id: string, data: Partial<Session>) => {
     setSessions(prev => prev.map(s => s.id === id ? { ...s, ...data } : s))
-  }, [])
+
+    if (supabaseEnabled && isUuid(id)) {
+      void updateSessionInSupabase(id, data).catch((error) => {
+        console.error("No se pudo actualizar sesion en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
 
   const deleteSession = useCallback((id: string) => {
     setSessions(prev => prev.filter(s => s.id !== id))
-  }, [])
+
+    if (supabaseEnabled && isUuid(id)) {
+      void deleteSessionInSupabase(id).catch((error) => {
+        console.error("No se pudo eliminar sesion en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
 
   const getPatientSessions = useCallback((patientId: string) => {
     return sessions.filter(s => s.patientId === patientId).sort((a, b) => b.date.localeCompare(a.date))
@@ -262,6 +423,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
 
   const value: ClinicContextType = {
     clinic, patients, sessions, appointments, payments, waitingList, exercises, templates,
+    authReady,
     isAuthenticated, currentUser,
     login, logout,
     addPatient, updatePatient, deletePatient, getPatient, searchPatients,
