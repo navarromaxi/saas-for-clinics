@@ -1,9 +1,9 @@
-import { CLINIC_ID } from "@/lib/mock-data"
 import type { Attachment, Session } from "@/lib/types"
 import { getSupabaseClient } from "./client"
 
 type SessionRow = {
   id: string
+  clinic_id: string
   patient_id: string
   date: string
   duration: number
@@ -18,6 +18,7 @@ type SessionRow = {
 
 type SessionDocumentRow = {
   id: string
+  clinic_id: string
   session_id: string
   name: string
   type: Attachment["type"]
@@ -39,7 +40,7 @@ function mapSessionRow(row: SessionRow, documents: SessionDocumentRow[]): Sessio
   return {
     id: row.id,
     patientId: row.patient_id,
-    clinicId: CLINIC_ID,
+    clinicId: row.clinic_id,
     date: row.date,
     duration: row.duration,
     type: row.type,
@@ -53,8 +54,9 @@ function mapSessionRow(row: SessionRow, documents: SessionDocumentRow[]): Sessio
   }
 }
 
-function mapSessionToInsert(session: Omit<Session, "id" | "clinicId" | "createdAt">) {
+function mapSessionToInsert(session: Omit<Session, "id" | "clinicId" | "createdAt">, clinicId: string) {
   return {
+    clinic_id: clinicId,
     patient_id: session.patientId,
     date: session.date,
     duration: session.duration,
@@ -67,18 +69,20 @@ function mapSessionToInsert(session: Omit<Session, "id" | "clinicId" | "createdA
   }
 }
 
-async function replaceSessionDocuments(sessionId: string, attachments: Attachment[]) {
+async function replaceSessionDocuments(clinicId: string, sessionId: string, attachments: Attachment[]) {
   const supabase = getSupabaseClient() as any
 
   const { error: deleteError } = await supabase
     .from("session_documents")
     .delete()
+    .eq("clinic_id", clinicId)
     .eq("session_id", sessionId)
   if (deleteError) throw deleteError
 
   if (attachments.length === 0) return
 
   const payload = attachments.map((att) => ({
+    clinic_id: clinicId,
     session_id: sessionId,
     name: att.name,
     type: att.type,
@@ -90,11 +94,12 @@ async function replaceSessionDocuments(sessionId: string, attachments: Attachmen
   if (insertError) throw insertError
 }
 
-export async function fetchSessionsFromSupabase(): Promise<Session[]> {
+export async function fetchSessionsFromSupabase(clinicId: string): Promise<Session[]> {
   const supabase = getSupabaseClient() as any
   const { data, error } = await supabase
     .from("sessions")
     .select("*, session_documents(*)")
+    .eq("clinic_id", clinicId)
     .order("date", { ascending: false })
 
   if (error) throw error
@@ -108,18 +113,19 @@ export async function fetchSessionsFromSupabase(): Promise<Session[]> {
 }
 
 export async function createSessionInSupabase(
+  clinicId: string,
   session: Omit<Session, "id" | "clinicId" | "createdAt">,
 ): Promise<Session> {
   const supabase = getSupabaseClient() as any
   const { data, error } = await supabase
     .from("sessions")
-    .insert(mapSessionToInsert(session))
+    .insert(mapSessionToInsert(session, clinicId))
     .select("*")
     .single()
 
   if (error || !data) throw error ?? new Error("No se pudo crear sesion")
 
-  await replaceSessionDocuments(data.id, session.attachments ?? [])
+  await replaceSessionDocuments(clinicId, data.id, session.attachments ?? [])
 
   return {
     ...mapSessionRow(data as SessionRow, []),
@@ -147,7 +153,11 @@ export async function updateSessionInSupabase(id: string, data: Partial<Session>
   }
 
   if (data.attachments !== undefined) {
-    await replaceSessionDocuments(id, data.attachments)
+    const clinicId = data.clinicId
+    if (!clinicId) {
+      throw new Error("clinicId es requerido para actualizar documentos de sesion")
+    }
+    await replaceSessionDocuments(clinicId, id, data.attachments)
   }
 }
 

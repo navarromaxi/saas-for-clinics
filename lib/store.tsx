@@ -34,6 +34,7 @@ import {
   fetchSessionsFromSupabase,
   updateSessionInSupabase,
 } from "./supabase/sessions"
+import { getCurrentClinicContext } from "./supabase/context"
 
 interface ClinicState {
   clinic: Clinic
@@ -187,15 +188,19 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   }, [supabaseEnabled])
 
   useEffect(() => {
-    if (!supabaseEnabled) return
+    if (!supabaseEnabled || !isAuthenticated) return
 
     let cancelled = false
 
     const syncFromSupabase = async () => {
       try {
+        const clinicContext = await getCurrentClinicContext()
+        if (cancelled) return
+        setClinic((prev) => ({ ...prev, id: clinicContext.clinicId, name: clinicContext.clinicName }))
+
         const [remotePatients, remoteSessions] = await Promise.all([
-          fetchPatientsFromSupabase(),
-          fetchSessionsFromSupabase(),
+          fetchPatientsFromSupabase(clinicContext.clinicId),
+          fetchSessionsFromSupabase(clinicContext.clinicId),
         ])
         if (cancelled) return
         setPatients(remotePatients)
@@ -209,7 +214,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [supabaseEnabled])
+  }, [isAuthenticated, supabaseEnabled])
 
   const login = useCallback(async (email: string, password: string) => {
     if (!supabaseEnabled) {
@@ -254,7 +259,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     setPatients(prev => [...prev, patient])
 
     if (supabaseEnabled) {
-      void createPatientInSupabase(data)
+      void createPatientInSupabase(clinic.id, data)
         .then((remotePatient) => {
           setPatients((prev) =>
             prev.map((item) => (item.id === patient.id ? remotePatient : item)),
@@ -272,11 +277,11 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     setPatients(prev => prev.map(p => p.id === id ? { ...p, ...data, updatedAt: new Date().toISOString().split("T")[0] } : p))
 
     if (supabaseEnabled && isUuid(id)) {
-      void updatePatientInSupabase(id, data).catch((error) => {
+      void updatePatientInSupabase(id, { ...data, clinicId: clinic.id }).catch((error) => {
         console.error("No se pudo actualizar paciente en Supabase", error)
       })
     }
-  }, [supabaseEnabled])
+  }, [clinic.id, supabaseEnabled])
 
   const deletePatient = useCallback((id: string) => {
     setPatients(prev => prev.filter(p => p.id !== id))
@@ -309,7 +314,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     setSessions(prev => [...prev, session])
 
     if (supabaseEnabled) {
-      void createSessionInSupabase(data)
+      void createSessionInSupabase(clinic.id, data)
         .then((remoteSession) => {
           setSessions((prev) =>
             prev.map((item) => (item.id === session.id ? remoteSession : item)),
@@ -327,11 +332,11 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     setSessions(prev => prev.map(s => s.id === id ? { ...s, ...data } : s))
 
     if (supabaseEnabled && isUuid(id)) {
-      void updateSessionInSupabase(id, data).catch((error) => {
+      void updateSessionInSupabase(id, { ...data, clinicId: clinic.id }).catch((error) => {
         console.error("No se pudo actualizar sesion en Supabase", error)
       })
     }
-  }, [supabaseEnabled])
+  }, [clinic.id, supabaseEnabled])
 
   const deleteSession = useCallback((id: string) => {
     setSessions(prev => prev.filter(s => s.id !== id))

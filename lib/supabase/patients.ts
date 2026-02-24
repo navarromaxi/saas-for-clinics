@@ -1,9 +1,9 @@
-import { CLINIC_ID } from "@/lib/mock-data"
 import type { Attachment, Patient } from "@/lib/types"
 import { getSupabaseClient } from "./client"
 
 type PatientRow = {
   id: string
+  clinic_id: string
   cedula: string
   first_name: string
   last_name: string
@@ -29,6 +29,7 @@ type PatientRow = {
 
 type PatientDocumentRow = {
   id: string
+  clinic_id: string
   patient_id: string
   name: string
   type: Attachment["type"]
@@ -49,7 +50,7 @@ function mapDocumentRow(row: PatientDocumentRow): Attachment {
 function mapPatientRow(row: PatientRow, documents: PatientDocumentRow[]): Patient {
   return {
     id: row.id,
-    clinicId: CLINIC_ID,
+    clinicId: row.clinic_id,
     cedula: row.cedula,
     firstName: row.first_name,
     lastName: row.last_name,
@@ -77,8 +78,12 @@ function mapPatientRow(row: PatientRow, documents: PatientDocumentRow[]): Patien
   }
 }
 
-function mapPatientToInsert(patient: Omit<Patient, "id" | "clinicId" | "createdAt" | "updatedAt">) {
+function mapPatientToInsert(
+  patient: Omit<Patient, "id" | "clinicId" | "createdAt" | "updatedAt">,
+  clinicId: string,
+) {
   return {
+    clinic_id: clinicId,
     cedula: patient.cedula,
     first_name: patient.firstName,
     last_name: patient.lastName,
@@ -101,12 +106,13 @@ function mapPatientToInsert(patient: Omit<Patient, "id" | "clinicId" | "createdA
   }
 }
 
-async function replacePatientDocuments(patientId: string, attachments: Attachment[] | undefined) {
+async function replacePatientDocuments(clinicId: string, patientId: string, attachments: Attachment[] | undefined) {
   const supabase = getSupabaseClient() as any
 
   const { error: deleteError } = await supabase
     .from("patient_documents")
     .delete()
+    .eq("clinic_id", clinicId)
     .eq("patient_id", patientId)
 
   if (deleteError) throw deleteError
@@ -114,6 +120,7 @@ async function replacePatientDocuments(patientId: string, attachments: Attachmen
   if (!attachments || attachments.length === 0) return
 
   const payload = attachments.map((att) => ({
+    clinic_id: clinicId,
     patient_id: patientId,
     name: att.name,
     type: att.type,
@@ -125,12 +132,13 @@ async function replacePatientDocuments(patientId: string, attachments: Attachmen
   if (insertError) throw insertError
 }
 
-export async function fetchPatientsFromSupabase(): Promise<Patient[]> {
+export async function fetchPatientsFromSupabase(clinicId: string): Promise<Patient[]> {
   const supabase = getSupabaseClient() as any
 
   const { data, error } = await supabase
     .from("patients")
     .select("*, patient_documents(*)")
+    .eq("clinic_id", clinicId)
     .order("created_at", { ascending: false })
 
   if (error) throw error
@@ -144,19 +152,20 @@ export async function fetchPatientsFromSupabase(): Promise<Patient[]> {
 }
 
 export async function createPatientInSupabase(
+  clinicId: string,
   patient: Omit<Patient, "id" | "clinicId" | "createdAt" | "updatedAt">,
 ): Promise<Patient> {
   const supabase = getSupabaseClient() as any
 
   const { data, error } = await supabase
     .from("patients")
-    .insert(mapPatientToInsert(patient))
+    .insert(mapPatientToInsert(patient, clinicId))
     .select("*")
     .single()
 
   if (error || !data) throw error ?? new Error("No se pudo crear paciente")
 
-  await replacePatientDocuments(data.id, patient.attachments)
+  await replacePatientDocuments(clinicId, data.id, patient.attachments)
 
   const documents = patient.attachments ?? []
   return {
@@ -197,7 +206,11 @@ export async function updatePatientInSupabase(id: string, data: Partial<Patient>
   }
 
   if (data.attachments !== undefined) {
-    await replacePatientDocuments(id, data.attachments)
+    const clinicId = data.clinicId
+    if (!clinicId) {
+      throw new Error("clinicId es requerido para actualizar documentos de paciente")
+    }
+    await replacePatientDocuments(clinicId, id, data.attachments)
   }
 }
 
