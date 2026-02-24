@@ -9,6 +9,7 @@ import { SessionList } from "@/components/sessions/session-list"
 import { SessionForm } from "@/components/sessions/session-form"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { useClinic } from "@/lib/store"
+import type { Attachment } from "@/lib/types"
 import { toast } from "sonner"
 
 export default function SesionesPage() {
@@ -45,11 +46,9 @@ export default function SesionesPage() {
     evolution: string
     notes: string
     templateUsed?: string
+    attachments: Attachment[]
   }) => {
-    addSession({
-      ...data,
-      attachments: [],
-    })
+    addSession(data)
     toast.success("Sesion registrada correctamente")
   }
 

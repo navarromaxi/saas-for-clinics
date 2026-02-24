@@ -1,8 +1,10 @@
 "use client"
 
+import { useState, type ChangeEvent } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
+import { Paperclip, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -17,6 +19,8 @@ import {
 import { useClinic } from "@/lib/store"
 import { format } from "date-fns"
 import { toast } from "sonner"
+import type { Attachment } from "@/lib/types"
+import { filesToAttachments } from "@/lib/attachments"
 
 const sessionSchema = z.object({
   patientId: z.string().min(1, "Selecciona un paciente"),
@@ -30,7 +34,8 @@ const sessionSchema = z.object({
   templateUsed: z.string().optional(),
 })
 
-type SessionFormData = z.infer<typeof sessionSchema>
+type SessionFormValues = z.infer<typeof sessionSchema>
+type SessionFormData = SessionFormValues & { attachments: Attachment[] }
 
 interface SessionFormProps {
   open: boolean
@@ -55,6 +60,7 @@ const mapTemplateToSessionType = (name: string): SessionFormData["type"] => {
 export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) {
   const { patients, templates } = useClinic()
   const activePatients = patients.filter((p) => p.status === "activo")
+  const [attachments, setAttachments] = useState<Attachment[]>([])
 
   const {
     register,
@@ -63,7 +69,7 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
     watch,
     reset,
     formState: { errors },
-  } = useForm<SessionFormData>({
+  } = useForm<SessionFormValues>({
     resolver: zodResolver(sessionSchema),
     defaultValues: {
       patientId: "",
@@ -100,9 +106,25 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
     }
   }
 
-  const handleFormSubmit = (data: SessionFormData) => {
-    onSubmit(data)
+  const handleFilesSelected = async (event: ChangeEvent<HTMLInputElement>) => {
+    const newAttachments = await filesToAttachments(event.target.files, "ses-att")
+    if (newAttachments.length === 0) {
+      toast.error("Solo se permiten archivos PDF o imagenes")
+      return
+    }
+
+    setAttachments((prev) => [...prev, ...newAttachments])
+    event.target.value = ""
+  }
+
+  const removeAttachment = (id: string) => {
+    setAttachments((prev) => prev.filter((att) => att.id !== id))
+  }
+
+  const handleFormSubmit = (data: SessionFormValues) => {
+    onSubmit({ ...data, attachments })
     reset()
+    setAttachments([])
     onOpenChange(false)
   }
 
@@ -110,8 +132,16 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
     toast.error("Revisa los campos obligatorios antes de registrar la sesion")
   }
 
+  const handleDialogChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      reset()
+      setAttachments([])
+    }
+    onOpenChange(nextOpen)
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleDialogChange}>
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Nueva sesion</DialogTitle>
@@ -196,8 +226,46 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
             <Textarea {...register("notes")} rows={2} placeholder="Notas adicionales..." />
           </div>
 
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="sessionDocuments">Cargar documentos (opcional)</Label>
+            <Input
+              id="sessionDocuments"
+              type="file"
+              accept=".pdf,image/*"
+              multiple
+              onChange={handleFilesSelected}
+            />
+            <p className="text-xs text-muted-foreground">Adjunta imagenes o PDF de esta sesion.</p>
+
+            {attachments.length > 0 && (
+              <div className="mt-1 flex flex-col gap-2">
+                {attachments.map((att) => (
+                  <div key={att.id} className="flex items-center justify-between rounded-md border bg-muted/40 px-3 py-2 text-sm">
+                    <a
+                      href={att.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center gap-2 text-foreground hover:underline"
+                    >
+                      <Paperclip className="h-4 w-4 text-muted-foreground" />
+                      {att.name}
+                    </a>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => removeAttachment(att.id)}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
+            <Button type="button" variant="outline" onClick={() => handleDialogChange(false)}>Cancelar</Button>
             <Button type="submit">Registrar sesion</Button>
           </div>
         </form>

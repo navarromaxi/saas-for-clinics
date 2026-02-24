@@ -31,6 +31,7 @@ export interface Patient {
   diagnosis: string
   referredBy: string
   notes: string
+  attachments?: Attachment[]
   createdAt: string
   updatedAt: string
   status: "activo" | "inactivo" | "alta"

@@ -1,15 +1,19 @@
 "use client"
 
+import { useState, type ChangeEvent } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
+import { Paperclip, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import type { Patient } from "@/lib/types"
+import { toast } from "sonner"
+import type { Attachment, Patient } from "@/lib/types"
+import { filesToAttachments } from "@/lib/attachments"
 
 const patientSchema = z.object({
   cedula: z.string().min(1, "La cedula es requerida"),
@@ -33,7 +37,8 @@ const patientSchema = z.object({
   status: z.enum(["activo", "inactivo", "alta"]),
 })
 
-type PatientFormData = z.infer<typeof patientSchema>
+type PatientFormValues = z.infer<typeof patientSchema>
+type PatientFormData = PatientFormValues & { attachments: Attachment[] }
 
 interface PatientFormProps {
   patient?: Patient
@@ -43,13 +48,15 @@ interface PatientFormProps {
 }
 
 export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientFormProps) {
+  const [attachments, setAttachments] = useState<Attachment[]>(patient?.attachments ?? [])
+
   const {
     register,
     handleSubmit,
     setValue,
     watch,
     formState: { errors },
-  } = useForm<PatientFormData>({
+  } = useForm<PatientFormValues>({
     resolver: zodResolver(patientSchema),
     defaultValues: {
       cedula: patient?.cedula ?? "",
@@ -77,8 +84,27 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
   const gender = watch("gender")
   const status = watch("status")
 
+  const handleFilesSelected = async (event: ChangeEvent<HTMLInputElement>) => {
+    const newAttachments = await filesToAttachments(event.target.files, "pat-att")
+    if (newAttachments.length === 0) {
+      toast.error("Solo se permiten archivos PDF o imagenes")
+      return
+    }
+
+    setAttachments((prev) => [...prev, ...newAttachments])
+    event.target.value = ""
+  }
+
+  const removeAttachment = (id: string) => {
+    setAttachments((prev) => prev.filter((att) => att.id !== id))
+  }
+
+  const handleFormSubmit = (data: PatientFormValues) => {
+    onSubmit({ ...data, attachments })
+  }
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
+    <form onSubmit={handleSubmit(handleFormSubmit)} className="flex flex-col gap-6">
       <Card>
         <CardHeader><CardTitle className="text-base">Datos personales</CardTitle></CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
@@ -114,7 +140,7 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
           </div>
           <div className="flex flex-col gap-1.5">
             <Label>Genero</Label>
-            <Select value={gender} onValueChange={(v) => setValue("gender", v as PatientFormData["gender"])}>
+            <Select value={gender} onValueChange={(v) => setValue("gender", v as PatientFormValues["gender"])}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="masculino">Masculino</SelectItem>
@@ -125,7 +151,7 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
           </div>
           <div className="flex flex-col gap-1.5">
             <Label>Estado</Label>
-            <Select value={status} onValueChange={(v) => setValue("status", v as PatientFormData["status"])}>
+            <Select value={status} onValueChange={(v) => setValue("status", v as PatientFormValues["status"])}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="activo">Activo</SelectItem>
@@ -191,6 +217,44 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="notes">Notas adicionales</Label>
             <Textarea id="notes" {...register("notes")} rows={2} />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="patientDocuments">Cargar documentos (opcional)</Label>
+            <Input
+              id="patientDocuments"
+              type="file"
+              accept=".pdf,image/*"
+              multiple
+              onChange={handleFilesSelected}
+            />
+            <p className="text-xs text-muted-foreground">Puedes subir imagenes o archivos PDF.</p>
+
+            {attachments.length > 0 && (
+              <div className="mt-1 flex flex-col gap-2">
+                {attachments.map((att) => (
+                  <div key={att.id} className="flex items-center justify-between rounded-md border bg-muted/40 px-3 py-2 text-sm">
+                    <a
+                      href={att.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center gap-2 text-foreground hover:underline"
+                    >
+                      <Paperclip className="h-4 w-4 text-muted-foreground" />
+                      {att.name}
+                    </a>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => removeAttachment(att.id)}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>

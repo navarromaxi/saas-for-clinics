@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Phone, Mail, MapPin, Calendar } from "lucide-react"
+import { ArrowLeft, Phone, Mail, MapPin, Calendar, Paperclip, FileImage, FileText } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -30,6 +30,7 @@ export function PatientProfile({ patient }: PatientProfileProps) {
   const sessions = getPatientSessions(patient.id)
   const payments = getPatientPayments(patient.id)
   const age = differenceInYears(new Date(), parseISO(patient.dateOfBirth))
+  const patientAttachments = Array.isArray(patient.attachments) ? patient.attachments : []
 
   const handleEditSubmit = (data: PatientFormData) => {
     updatePatient(patient.id, {
@@ -133,6 +134,35 @@ export function PatientProfile({ patient }: PatientProfileProps) {
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Medicacion actual</p>
               <p className="text-sm">{patient.currentMedications || "Ninguna"}</p>
             </div>
+          </div>
+
+          <div className="mt-4">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Documentos del paciente</p>
+            {patientAttachments.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No hay documentos cargados</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {patientAttachments.map((att) => (
+                  <a
+                    key={att.id}
+                    href={att.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center justify-between rounded-md border bg-muted/40 px-3 py-2 text-sm hover:bg-muted"
+                  >
+                    <span className="flex items-center gap-2">
+                      {att.type === "pdf" ? (
+                        <FileText className="h-4 w-4 text-muted-foreground" />
+                      ) : (
+                        <FileImage className="h-4 w-4 text-muted-foreground" />
+                      )}
+                      {att.name}
+                    </span>
+                    <Paperclip className="h-4 w-4 text-muted-foreground" />
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>

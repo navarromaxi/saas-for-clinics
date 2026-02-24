@@ -133,7 +133,14 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   // Patients
   const addPatient = useCallback((data: Omit<Patient, "id" | "clinicId" | "createdAt" | "updatedAt">) => {
     const now = new Date().toISOString().split("T")[0]
-    const patient: Patient = { ...data, id: generateId("pat"), clinicId: clinic.id, createdAt: now, updatedAt: now }
+    const patient: Patient = {
+      ...data,
+      attachments: data.attachments ?? [],
+      id: generateId("pat"),
+      clinicId: clinic.id,
+      createdAt: now,
+      updatedAt: now,
+    }
     setPatients(prev => [...prev, patient])
     return patient
   }, [clinic.id])
