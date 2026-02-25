@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import Link from "next/link"
 import { Activity, ArrowRight, ShieldCheck, Stethoscope, Zap } from "lucide-react"
 import { Space_Grotesk } from "next/font/google"
 import { Button } from "@/components/ui/button"
@@ -116,11 +115,6 @@ function LoginForm() {
               </Button>
 
               <p className="text-center text-xs text-slate-400">Accede con un usuario registrado en Supabase Auth.</p>
-              <p className="text-center text-xs">
-                <Link href="/forgot-password" className="text-cyan-300 hover:text-cyan-200 hover:underline">
-                  Olvide mi contrasena
-                </Link>
-              </p>
             </form>
           </section>
         </div>
