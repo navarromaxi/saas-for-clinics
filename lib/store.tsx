@@ -60,6 +60,7 @@ import {
 } from "./supabase/exercises"
 import { ensureDefaultSessionTemplatesInSupabase } from "./supabase/session-templates"
 import { getCurrentClinicContext } from "./supabase/context"
+import { isUserActive } from "./supabase/auth-access"
 
 interface ClinicState {
   clinic: Clinic
@@ -197,6 +198,21 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
 
       setIsAuthenticated(true)
       setCurrentUser({ name: fullName, email, role })
+
+      void isUserActive((session as any).user.id)
+        .then(async (active) => {
+          if (active) return
+          try {
+            await supabase.auth.signOut()
+          } catch (error) {
+            console.error("No se pudo cerrar sesion de usuario suspendido", error)
+          }
+          setIsAuthenticated(false)
+          setCurrentUser({ name: "Invitado", email: "", role: "Fisioterapeuta" })
+        })
+        .catch((error) => {
+          console.error("No se pudo validar estado del usuario", error)
+        })
     }
 
     let cancelled = false
@@ -274,6 +290,11 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password })
       if (error || !data.session) {
         return { ok: false, error: error?.message ?? "Credenciales invalidas" }
+      }
+      const active = await isUserActive(data.user.id)
+      if (!active) {
+        await supabase.auth.signOut()
+        return { ok: false, error: "Tu cuenta esta suspendida. Contacta al administrador." }
       }
       return { ok: true }
     } catch (error) {
