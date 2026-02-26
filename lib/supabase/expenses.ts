@@ -43,7 +43,14 @@ export async function fetchExpensesFromSupabase(clinicId: string): Promise<Expen
     .order("date", { ascending: false })
 
   if (error) {
-    if (error.code === "42P01") return []
+    const details = String(error.details ?? "")
+    const message = String(error.message ?? "")
+    if (
+      error.code === "42P01" ||
+      error.code === "PGRST205" ||
+      details.toLowerCase().includes("could not find the table") ||
+      message.toLowerCase().includes("could not find the table")
+    ) return []
     throw error
   }
   return (data ?? []).map((row: ExpenseRow) => mapExpenseRow(row))
