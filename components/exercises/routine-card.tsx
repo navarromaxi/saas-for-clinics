@@ -9,14 +9,14 @@ import type { Routine } from "@/lib/types"
 
 interface RoutineCardProps {
   routine: Routine
-  exerciseNames: string[]
+  exerciseRows: Array<{ name: string; videoUrl?: string }>
   onDownload: (routine: Routine) => void
   onEdit: (routine: Routine) => void
   onDelete: (routine: Routine) => void
   onDuplicate: (routine: Routine) => void
 }
 
-export function RoutineCard({ routine, exerciseNames, onDownload, onEdit, onDelete, onDuplicate }: RoutineCardProps) {
+export function RoutineCard({ routine, exerciseRows, onDownload, onEdit, onDelete, onDuplicate }: RoutineCardProps) {
   return (
     <Card className="flex flex-col hover:shadow-md transition-shadow">
       <CardContent className="flex-1 p-5">
@@ -33,11 +33,30 @@ export function RoutineCard({ routine, exerciseNames, onDownload, onEdit, onDele
 
         <div className="mt-3 flex flex-wrap gap-1.5">
           <Badge variant="outline">{routine.exerciseItems.length} ejercicios</Badge>
-          {exerciseNames.slice(0, 2).map((name) => (
-            <Badge key={name} variant="secondary" className="text-xs">{name}</Badge>
+          {exerciseRows.slice(0, 2).map((item) => (
+            <Badge key={item.name} variant="secondary" className="text-xs">{item.name}</Badge>
           ))}
-          {exerciseNames.length > 2 && <Badge variant="secondary" className="text-xs">+{exerciseNames.length - 2}</Badge>}
+          {exerciseRows.length > 2 && <Badge variant="secondary" className="text-xs">+{exerciseRows.length - 2}</Badge>}
         </div>
+
+        {exerciseRows.some((item) => Boolean(item.videoUrl)) && (
+          <div className="mt-2 flex flex-col gap-1">
+            {exerciseRows
+              .filter((item) => Boolean(item.videoUrl))
+              .slice(0, 3)
+              .map((item, index) => (
+                <a
+                  key={`${routine.id}-${index}`}
+                  href={item.videoUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs text-primary hover:underline"
+                >
+                  Video: {item.name}
+                </a>
+              ))}
+          </div>
+        )}
       </CardContent>
       <CardFooter className="border-t px-5 py-3 flex flex-wrap gap-2">
         <Button variant="ghost" size="sm" className="flex-1" onClick={() => onEdit(routine)}>

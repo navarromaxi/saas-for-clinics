@@ -8,6 +8,8 @@ import {
   CalendarDays,
   ClipboardList,
   CreditCard,
+  Wallet,
+  BarChart3,
   Clock,
   Dumbbell,
   Settings,
@@ -36,8 +38,10 @@ const navItems = [
   { title: "Agenda", url: "/agenda", icon: CalendarDays },
   { title: "Sesiones", url: "/sesiones", icon: ClipboardList },
   { title: "Pagos", url: "/pagos", icon: CreditCard },
+  { title: "Gastos", url: "/gastos", icon: Wallet },
   { title: "Lista de espera", url: "/lista-espera", icon: Clock },
   { title: "Ejercicios", url: "/ejercicios", icon: Dumbbell },
+  { title: "Reportes", url: "/reportes", icon: BarChart3 },
 ]
 
 const settingsItems = [

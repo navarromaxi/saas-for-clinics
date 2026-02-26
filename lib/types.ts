@@ -77,6 +77,16 @@ export interface Payment {
   description: string
 }
 
+export interface Expense {
+  id: string
+  clinicId: string
+  date: string
+  category: "alquiler" | "sueldos" | "insumos" | "servicios" | "equipamiento" | "marketing" | "otros"
+  amount: number
+  description: string
+  notes?: string
+}
+
 export interface WaitingListEntry {
   id: string
   patientId: string
@@ -100,6 +110,7 @@ export interface Exercise {
   difficulty: "basico" | "intermedio" | "avanzado"
   instructions: string
   repetitions: string
+  videoUrl?: string
   imageUrl?: string
 }
 
@@ -107,6 +118,7 @@ export interface RoutineExerciseItem {
   exerciseId: string
   order: number
   prescription?: string
+  videoUrl?: string
 }
 
 export interface Routine {
@@ -141,6 +153,7 @@ export interface SessionTemplate {
 export type AppointmentStatus = Appointment["status"]
 export type PaymentStatus = Payment["status"]
 export type PaymentMethod = Payment["method"]
+export type ExpenseCategory = Expense["category"]
 export type PatientStatus = Patient["status"]
 export type WaitingListStatus = WaitingListEntry["status"]
 export type Priority = WaitingListEntry["priority"]

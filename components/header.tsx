@@ -23,8 +23,10 @@ const routeLabels: Record<string, string> = {
   agenda: "Agenda",
   sesiones: "Sesiones",
   pagos: "Pagos",
+  gastos: "Gastos",
   "lista-espera": "Lista de espera",
   ejercicios: "Ejercicios",
+  reportes: "Reportes",
   configuracion: "Configuracion",
   nuevo: "Nuevo paciente",
 }

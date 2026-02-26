@@ -39,6 +39,7 @@ const exerciseSchema = z.object({
   }),
   instructions: z.string().min(1, "Ingrese las instrucciones"),
   repetitions: z.string().min(1, "Ingrese las repeticiones"),
+  videoUrl: z.string().url("Ingresa una URL valida").or(z.literal("")),
 })
 
 type ExerciseFormData = z.infer<typeof exerciseSchema>
@@ -70,6 +71,7 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
       difficulty: "basico",
       instructions: "",
       repetitions: "",
+      videoUrl: "",
     },
   })
 
@@ -89,6 +91,7 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
         difficulty: "basico",
         instructions: "",
         repetitions: "",
+        videoUrl: "",
       })
       return
     }
@@ -101,6 +104,7 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
       difficulty: exercise.difficulty,
       instructions: exercise.instructions,
       repetitions: exercise.repetitions,
+      videoUrl: exercise.videoUrl ?? "",
     })
   }
 
@@ -240,6 +244,20 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
                       placeholder={"1. Primer paso del ejercicio\n2. Segundo paso\n3. Tercer paso..."}
                       {...field}
                     />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="videoUrl"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Link de video (opcional)</FormLabel>
+                  <FormControl>
+                    <Input placeholder="https://youtube.com/..." {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

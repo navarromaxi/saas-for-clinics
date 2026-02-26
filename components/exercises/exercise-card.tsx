@@ -1,6 +1,6 @@
 "use client"
 
-import { Dumbbell, Download, Eye, Pencil } from "lucide-react"
+import { Dumbbell, Download, Eye, Pencil, PlayCircle } from "lucide-react"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -42,7 +42,7 @@ export function ExerciseCard({ exercise, onView, onDownload, onEdit }: ExerciseC
           {exercise.repetitions}
         </p>
       </CardContent>
-      <CardFooter className="flex gap-2 border-t px-5 py-3">
+      <CardFooter className="flex flex-wrap gap-2 border-t px-5 py-3">
         <Button variant="ghost" size="sm" className="flex-1" onClick={() => onView(exercise)}>
           <Eye className="mr-1.5 h-3.5 w-3.5" />
           Ver detalle
@@ -55,6 +55,14 @@ export function ExerciseCard({ exercise, onView, onDownload, onEdit }: ExerciseC
           <Download className="mr-1.5 h-3.5 w-3.5" />
           Descargar
         </Button>
+        {exercise.videoUrl && (
+          <Button asChild variant="ghost" size="sm" className="flex-1">
+            <a href={exercise.videoUrl} target="_blank" rel="noreferrer">
+              <PlayCircle className="mr-1.5 h-3.5 w-3.5" />
+              Video
+            </a>
+          </Button>
+        )}
       </CardFooter>
     </Card>
   )

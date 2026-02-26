@@ -11,6 +11,7 @@ type ExerciseRow = {
   difficulty: Exercise["difficulty"]
   instructions: string
   repetitions: string
+  video_url: string | null
 }
 
 function mapExerciseRow(row: ExerciseRow): Exercise {
@@ -24,6 +25,7 @@ function mapExerciseRow(row: ExerciseRow): Exercise {
     difficulty: row.difficulty,
     instructions: row.instructions,
     repetitions: row.repetitions,
+    videoUrl: row.video_url ?? undefined,
   }
 }
 
@@ -37,6 +39,7 @@ function mapExerciseToInsert(clinicId: string, exercise: Omit<Exercise, "id" | "
     difficulty: exercise.difficulty,
     instructions: exercise.instructions,
     repetitions: exercise.repetitions,
+    video_url: exercise.videoUrl ?? null,
   }
 }
 
@@ -78,6 +81,7 @@ export async function updateExerciseInSupabase(id: string, data: Partial<Exercis
   if (data.difficulty !== undefined) payload.difficulty = data.difficulty
   if (data.instructions !== undefined) payload.instructions = data.instructions
   if (data.repetitions !== undefined) payload.repetitions = data.repetitions
+  if (data.videoUrl !== undefined) payload.video_url = data.videoUrl || null
 
   if (Object.keys(payload).length === 0) return
 
@@ -90,4 +94,3 @@ export async function deleteExerciseInSupabase(id: string): Promise<void> {
   const { error } = await supabase.from("exercises").delete().eq("id", id)
   if (error) throw error
 }
-

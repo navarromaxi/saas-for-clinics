@@ -1,0 +1,344 @@
+"use client"
+
+import { useMemo, useState } from "react"
+import { z } from "zod"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { useForm } from "react-hook-form"
+import { format } from "date-fns"
+import { Plus, Pencil, Trash2 } from "lucide-react"
+import { toast } from "sonner"
+import { useClinic } from "@/lib/store"
+import type { Expense, ExpenseCategory } from "@/lib/types"
+import { PageHeader } from "@/components/shared/page-header"
+import { SearchInput } from "@/components/shared/search-input"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Badge } from "@/components/ui/badge"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+
+const categoryOptions: Array<{ value: ExpenseCategory; label: string }> = [
+  { value: "alquiler", label: "Alquiler" },
+  { value: "sueldos", label: "Sueldos" },
+  { value: "insumos", label: "Insumos" },
+  { value: "servicios", label: "Servicios" },
+  { value: "equipamiento", label: "Equipamiento" },
+  { value: "marketing", label: "Marketing" },
+  { value: "otros", label: "Otros" },
+]
+
+const expenseSchema = z.object({
+  date: z.string().min(1, "Ingrese la fecha"),
+  category: z.enum(["alquiler", "sueldos", "insumos", "servicios", "equipamiento", "marketing", "otros"], {
+    required_error: "Seleccione una categoria",
+  }),
+  amount: z.coerce.number().positive("El monto debe ser mayor a 0"),
+  description: z.string().min(3, "Ingrese una descripcion"),
+  notes: z.string().optional(),
+})
+
+type ExpenseFormData = z.infer<typeof expenseSchema>
+
+export default function GastosPage() {
+  const { expenses, addExpense, updateExpense, deleteExpense } = useClinic()
+  const [search, setSearch] = useState("")
+  const [categoryFilter, setCategoryFilter] = useState<string>("todas")
+  const [formOpen, setFormOpen] = useState(false)
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null)
+
+  const form = useForm<ExpenseFormData>({
+    resolver: zodResolver(expenseSchema),
+    defaultValues: {
+      date: format(new Date(), "yyyy-MM-dd"),
+      category: "insumos",
+      amount: 0,
+      description: "",
+      notes: "",
+    },
+  })
+
+  const filteredExpenses = useMemo(() => {
+    let result = [...expenses]
+    if (search) {
+      const q = search.toLowerCase()
+      result = result.filter((expense) =>
+        expense.description.toLowerCase().includes(q) ||
+        (expense.notes || "").toLowerCase().includes(q),
+      )
+    }
+    if (categoryFilter !== "todas") {
+      result = result.filter((expense) => expense.category === categoryFilter)
+    }
+    return result.sort((a, b) => b.date.localeCompare(a.date))
+  }, [categoryFilter, expenses, search])
+
+  const monthExpense = useMemo(() => {
+    const currentMonth = format(new Date(), "yyyy-MM")
+    return expenses
+      .filter((expense) => expense.date.startsWith(currentMonth))
+      .reduce((sum, expense) => sum + expense.amount, 0)
+  }, [expenses])
+
+  const groupedByCategory = useMemo(() => {
+    const summary = new Map<string, number>()
+    for (const expense of expenses) {
+      const current = summary.get(expense.category) ?? 0
+      summary.set(expense.category, current + expense.amount)
+    }
+    return Array.from(summary.entries())
+      .map(([category, amount]) => ({ category, amount }))
+      .sort((a, b) => b.amount - a.amount)
+  }, [expenses])
+
+  const openCreate = () => {
+    setEditingExpense(null)
+    form.reset({
+      date: format(new Date(), "yyyy-MM-dd"),
+      category: "insumos",
+      amount: 0,
+      description: "",
+      notes: "",
+    })
+    setFormOpen(true)
+  }
+
+  const openEdit = (expense: Expense) => {
+    setEditingExpense(expense)
+    form.reset({
+      date: expense.date,
+      category: expense.category,
+      amount: expense.amount,
+      description: expense.description,
+      notes: expense.notes || "",
+    })
+    setFormOpen(true)
+  }
+
+  const handleSubmit = (data: ExpenseFormData) => {
+    if (editingExpense) {
+      updateExpense(editingExpense.id, data)
+      toast.success("Gasto actualizado")
+    } else {
+      addExpense(data)
+      toast.success("Gasto registrado")
+    }
+    setFormOpen(false)
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader title="Gastos" description="Registra y controla los egresos de la clinica">
+        <Button onClick={openCreate}>
+          <Plus className="mr-2 h-4 w-4" />
+          Nuevo gasto
+        </Button>
+      </PageHeader>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-sm text-muted-foreground">Gasto del mes actual</p>
+            <p className="text-2xl font-bold text-rose-600">${monthExpense.toLocaleString("es-AR")}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-sm text-muted-foreground">Categorias registradas</p>
+            <p className="text-2xl font-bold">{groupedByCategory.length}</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <SearchInput
+          placeholder="Buscar gasto por descripcion o nota..."
+          onSearch={setSearch}
+          className="sm:max-w-xs"
+        />
+        <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+          <SelectTrigger className="w-[190px]">
+            <SelectValue placeholder="Categoria" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todas">Todas las categorias</SelectItem>
+            {categoryOptions.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="rounded-lg border bg-card">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Fecha</TableHead>
+              <TableHead>Categoria</TableHead>
+              <TableHead>Descripcion</TableHead>
+              <TableHead className="text-right">Monto</TableHead>
+              <TableHead className="w-[120px] text-right">Acciones</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filteredExpenses.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={5} className="text-center text-muted-foreground">
+                  No hay gastos para mostrar.
+                </TableCell>
+              </TableRow>
+            ) : filteredExpenses.map((expense) => (
+              <TableRow key={expense.id}>
+                <TableCell className="font-medium">{expense.date}</TableCell>
+                <TableCell>
+                  <Badge variant="outline">
+                    {categoryOptions.find((option) => option.value === expense.category)?.label || expense.category}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  <p>{expense.description}</p>
+                  {expense.notes ? <p className="text-xs text-muted-foreground">{expense.notes}</p> : null}
+                </TableCell>
+                <TableCell className="text-right font-semibold tabular-nums">
+                  ${expense.amount.toLocaleString("es-AR")}
+                </TableCell>
+                <TableCell>
+                  <div className="flex justify-end gap-1">
+                    <Button size="icon" variant="ghost" onClick={() => openEdit(expense)}>
+                      <Pencil className="h-4 w-4" />
+                      <span className="sr-only">Editar gasto</span>
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="text-destructive"
+                      onClick={() => {
+                        deleteExpense(expense.id)
+                        toast.success("Gasto eliminado")
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      <span className="sr-only">Eliminar gasto</span>
+                    </Button>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle>{editingExpense ? "Editar gasto" : "Nuevo gasto"}</DialogTitle>
+          </DialogHeader>
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(handleSubmit)} className="flex flex-col gap-4">
+              <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={form.control}
+                  name="date"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Fecha</FormLabel>
+                      <FormControl>
+                        <Input type="date" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="amount"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Monto</FormLabel>
+                      <FormControl>
+                        <Input type="number" min={0} step={100} {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              <FormField
+                control={form.control}
+                name="category"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Categoria</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Seleccionar categoria" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {categoryOptions.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Descripcion</FormLabel>
+                    <FormControl>
+                      <Input placeholder="Ej: Alquiler consultorio de febrero" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="notes"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Notas (opcional)</FormLabel>
+                    <FormControl>
+                      <Textarea rows={3} placeholder="Detalle adicional..." {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setFormOpen(false)}>
+                  Cancelar
+                </Button>
+                <Button type="submit">
+                  {editingExpense ? "Guardar cambios" : "Registrar gasto"}
+                </Button>
+              </div>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

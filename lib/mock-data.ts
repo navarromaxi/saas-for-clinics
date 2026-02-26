@@ -5,6 +5,7 @@ import type {
   Session,
   Appointment,
   Payment,
+  Expense,
   WaitingListEntry,
   Exercise,
   Routine,
@@ -347,6 +348,13 @@ export const mockWaitingList: WaitingListEntry[] = [
   { id: "wl-001", patientId: "pat-003", clinicId: CLINIC_ID, reason: "Solicita turno mas temprano por la manana", priority: "baja", preferredDays: ["lunes", "miercoles"], preferredTime: "08:00 - 10:00", addedAt: format(subDays(today, 5), "yyyy-MM-dd"), status: "esperando", notes: "Tiene disponibilidad limitada por trabajo" },
   { id: "wl-002", patientId: "pat-008", clinicId: CLINIC_ID, reason: "Necesita sesion adicional esta semana por aumento de dolor", priority: "alta", preferredDays: ["martes", "jueves", "viernes"], preferredTime: "Cualquier horario", addedAt: format(subDays(today, 2), "yyyy-MM-dd"), status: "esperando", notes: "Dolor ciatico agudizado" },
   { id: "wl-003", patientId: "pat-007", clinicId: CLINIC_ID, reason: "Prefiere turno por la tarde para no perder ensayo", priority: "media", preferredDays: ["lunes", "martes", "jueves"], preferredTime: "15:00 - 18:00", addedAt: format(subDays(today, 3), "yyyy-MM-dd"), status: "contactado", notes: "Se le ofrecio turno el jueves a las 16hs" },
+]
+
+export const mockExpenses: Expense[] = [
+  { id: "exp-001", clinicId: CLINIC_ID, date: format(subDays(today, 20), "yyyy-MM-dd"), category: "alquiler", amount: 180000, description: "Alquiler del consultorio", notes: "Mensual" },
+  { id: "exp-002", clinicId: CLINIC_ID, date: format(subDays(today, 16), "yyyy-MM-dd"), category: "servicios", amount: 38000, description: "Luz, agua e internet", notes: "Factura mensual" },
+  { id: "exp-003", clinicId: CLINIC_ID, date: format(subDays(today, 12), "yyyy-MM-dd"), category: "insumos", amount: 24500, description: "Bandas elasticas y consumibles", notes: "" },
+  { id: "exp-004", clinicId: CLINIC_ID, date: format(subDays(today, 7), "yyyy-MM-dd"), category: "marketing", amount: 12000, description: "Publicidad en redes", notes: "Campana local" },
 ]
 
 export const mockExercises: Exercise[] = [

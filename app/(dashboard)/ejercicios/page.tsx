@@ -100,17 +100,20 @@ export default function EjerciciosPage() {
     return result
   }, [routines, exercises, search, difficultyFilter])
 
-  const getRoutineExerciseNames = useCallback((routine: Routine) => {
+  const getRoutineExerciseRows = useCallback((routine: Routine) => {
     return routine.exerciseItems.map((item) => {
       const found = exercises.find((exercise) => exercise.id === item.exerciseId)
-      return found?.name || `Ejercicio ${item.exerciseId}`
+      return {
+        name: found?.name || `Ejercicio ${item.exerciseId}`,
+        videoUrl: item.videoUrl || found?.videoUrl || "",
+      }
     })
   }, [exercises])
 
   const exportExercisesExcel = (rows: Exercise[]) => {
     downloadExcelWorkbook("ejercicios_forclinics.xls", [{
       name: "Ejercicios",
-      headers: ["Nombre", "Categoria", "Grupo muscular", "Dificultad", "Repeticiones", "Descripcion", "Instrucciones"],
+      headers: ["Nombre", "Categoria", "Grupo muscular", "Dificultad", "Repeticiones", "Descripcion", "Instrucciones", "Video"],
       rows: rows.map((exercise) => [
         exercise.name,
         exercise.category,
@@ -119,22 +122,24 @@ export default function EjerciciosPage() {
         exercise.repetitions,
         exercise.description,
         exercise.instructions,
+        exercise.videoUrl || "",
       ]),
     }])
   }
 
   const exportRoutineExcel = (routine: Routine) => {
-    const names = getRoutineExerciseNames(routine)
+    const rows = getRoutineExerciseRows(routine)
     downloadExcelWorkbook(`rutina_${routine.name.replace(/\s+/g, "_")}.xls`, [{
       name: "Rutina",
-      headers: ["Rutina", "Objetivo", "Dificultad", "Orden", "Ejercicio", "Dosificacion"],
+      headers: ["Rutina", "Objetivo", "Dificultad", "Orden", "Ejercicio", "Dosificacion", "Video"],
       rows: routine.exerciseItems.map((item, index) => [
         routine.name,
         routine.goal,
         routine.difficulty,
         item.order || index + 1,
-        names[index] || item.exerciseId,
+        rows[index]?.name || item.exerciseId,
         item.prescription || "",
+        item.videoUrl || rows[index]?.videoUrl || "",
       ]),
     }])
   }
@@ -142,16 +147,17 @@ export default function EjerciciosPage() {
   const exportRoutinesExcel = (rows: Routine[]) => {
     downloadExcelWorkbook("rutinas_forclinics.xls", [{
       name: "Rutinas",
-      headers: ["Nombre", "Objetivo", "Dificultad", "Descripcion", "Cantidad ejercicios", "Ejercicios"],
+      headers: ["Nombre", "Objetivo", "Dificultad", "Descripcion", "Cantidad ejercicios", "Ejercicios", "Videos"],
       rows: rows.map((routine) => {
-        const names = getRoutineExerciseNames(routine)
+        const routineRows = getRoutineExerciseRows(routine)
         return [
           routine.name,
           routine.goal,
           routine.difficulty,
           routine.description,
           routine.exerciseItems.length,
-          names.join(" | "),
+          routineRows.map((item) => item.name).join(" | "),
+          routineRows.map((item) => item.videoUrl || "").filter(Boolean).join(" | "),
         ]
       }),
     }])
@@ -175,12 +181,13 @@ export default function EjerciciosPage() {
       description: routine.description,
       goal: routine.goal,
       difficulty: routine.difficulty,
-      exerciseItems: routine.exerciseItems.map((item, index) => ({
-        exerciseId: item.exerciseId,
-        order: index + 1,
-        prescription: item.prescription,
-      })),
-    })
+        exerciseItems: routine.exerciseItems.map((item, index) => ({
+          exerciseId: item.exerciseId,
+          order: index + 1,
+          prescription: item.prescription,
+          videoUrl: item.videoUrl,
+        })),
+      })
     toast.success("Rutina duplicada correctamente")
   }
 
@@ -282,7 +289,7 @@ export default function EjerciciosPage() {
             <RoutineCard
               key={routine.id}
               routine={routine}
-              exerciseNames={getRoutineExerciseNames(routine)}
+              exerciseRows={getRoutineExerciseRows(routine)}
               onDownload={exportRoutineExcel}
               onEdit={(routine) => {
                 setEditingRoutine(routine)
@@ -342,12 +349,22 @@ export default function EjerciciosPage() {
                 <DialogTitle>{viewExercise.name}</DialogTitle>
               </DialogHeader>
               <div className="flex flex-col gap-4">
-                <div className="flex flex-wrap gap-2">
-                  <Badge variant="outline">{viewExercise.category}</Badge>
-                  <Badge variant="outline">{viewExercise.muscleGroup}</Badge>
-                  <StatusBadge status={viewExercise.difficulty} />
-                </div>
-                <p className="text-sm text-muted-foreground">{viewExercise.description}</p>
+              <div className="flex flex-wrap gap-2">
+                <Badge variant="outline">{viewExercise.category}</Badge>
+                <Badge variant="outline">{viewExercise.muscleGroup}</Badge>
+                <StatusBadge status={viewExercise.difficulty} />
+              </div>
+              {viewExercise.videoUrl && (
+                <a
+                  href={viewExercise.videoUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-sm text-primary hover:underline"
+                >
+                  Ver video del ejercicio
+                </a>
+              )}
+              <p className="text-sm text-muted-foreground">{viewExercise.description}</p>
                 <Separator />
                 <div>
                   <h4 className="text-sm font-semibold mb-2">Instrucciones</h4>

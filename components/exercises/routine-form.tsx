@@ -26,7 +26,7 @@ export function RoutineForm({ open, onOpenChange, exercises, initialRoutine, onS
   const [description, setDescription] = useState("")
   const [goal, setGoal] = useState("")
   const [difficulty, setDifficulty] = useState<Routine["difficulty"]>("basico")
-  const [selected, setSelected] = useState<Record<string, { checked: boolean; prescription: string }>>({})
+  const [selected, setSelected] = useState<Record<string, { checked: boolean; prescription: string; videoUrl: string }>>({})
 
   const selectedItems = useMemo(
     () =>
@@ -36,6 +36,7 @@ export function RoutineForm({ open, onOpenChange, exercises, initialRoutine, onS
           exerciseId: exercise.id,
           order: index + 1,
           prescription: selected[exercise.id]?.prescription || undefined,
+          videoUrl: selected[exercise.id]?.videoUrl || undefined,
         })),
     [exercises, selected],
   )
@@ -58,11 +59,12 @@ export function RoutineForm({ open, onOpenChange, exercises, initialRoutine, onS
     setDescription(routine.description)
     setGoal(routine.goal)
     setDifficulty(routine.difficulty)
-    const selectedMap: Record<string, { checked: boolean; prescription: string }> = {}
+    const selectedMap: Record<string, { checked: boolean; prescription: string; videoUrl: string }> = {}
     routine.exerciseItems.forEach((item) => {
       selectedMap[item.exerciseId] = {
         checked: true,
         prescription: item.prescription ?? "",
+        videoUrl: item.videoUrl ?? "",
       }
     })
     setSelected(selectedMap)
@@ -143,7 +145,7 @@ export function RoutineForm({ open, onOpenChange, exercises, initialRoutine, onS
                 <p className="text-sm text-muted-foreground">No hay ejercicios cargados aun.</p>
               )}
               {exercises.map((exercise) => {
-                const rowState = selected[exercise.id] ?? { checked: false, prescription: "" }
+                const rowState = selected[exercise.id] ?? { checked: false, prescription: "", videoUrl: "" }
                 return (
                   <div key={exercise.id} className="rounded-md border p-2">
                     <div className="flex items-center gap-2">
@@ -155,6 +157,7 @@ export function RoutineForm({ open, onOpenChange, exercises, initialRoutine, onS
                             [exercise.id]: {
                               checked: Boolean(checked),
                               prescription: prev[exercise.id]?.prescription ?? "",
+                              videoUrl: prev[exercise.id]?.videoUrl ?? exercise.videoUrl ?? "",
                             },
                           }))
                         }
@@ -165,20 +168,36 @@ export function RoutineForm({ open, onOpenChange, exercises, initialRoutine, onS
                       </div>
                     </div>
                     {rowState.checked && (
-                      <Input
-                        className="mt-2"
-                        value={rowState.prescription}
-                        onChange={(e) =>
-                          setSelected((prev) => ({
-                            ...prev,
-                            [exercise.id]: {
-                              checked: true,
-                              prescription: e.target.value,
-                            },
-                          }))
-                        }
-                        placeholder="Dosificacion (ej: 3 series x 12 repeticiones)"
-                      />
+                      <div className="mt-2 space-y-2">
+                        <Input
+                          value={rowState.prescription}
+                          onChange={(e) =>
+                            setSelected((prev) => ({
+                              ...prev,
+                              [exercise.id]: {
+                                checked: true,
+                                prescription: e.target.value,
+                                videoUrl: prev[exercise.id]?.videoUrl ?? exercise.videoUrl ?? "",
+                              },
+                            }))
+                          }
+                          placeholder="Dosificacion (ej: 3 series x 12 repeticiones)"
+                        />
+                        <Input
+                          value={rowState.videoUrl}
+                          onChange={(e) =>
+                            setSelected((prev) => ({
+                              ...prev,
+                              [exercise.id]: {
+                                checked: true,
+                                prescription: prev[exercise.id]?.prescription ?? "",
+                                videoUrl: e.target.value,
+                              },
+                            }))
+                          }
+                          placeholder="Link de video (opcional)"
+                        />
+                      </div>
                     )}
                   </div>
                 )
