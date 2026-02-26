@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/select"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
+import type { Exercise } from "@/lib/types"
 
 const exerciseSchema = z.object({
   name: z.string().min(1, "Ingrese el nombre del ejercicio"),
@@ -45,6 +46,7 @@ type ExerciseFormData = z.infer<typeof exerciseSchema>
 interface ExerciseFormProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  initialExercise?: Exercise | null
   onSubmit: (data: ExerciseFormData) => void
 }
 
@@ -57,7 +59,7 @@ const categories = [
   "Funcional",
 ]
 
-export function ExerciseForm({ open, onOpenChange, onSubmit }: ExerciseFormProps) {
+export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: ExerciseFormProps) {
   const form = useForm<ExerciseFormData>({
     resolver: zodResolver(exerciseSchema),
     defaultValues: {
@@ -77,11 +79,46 @@ export function ExerciseForm({ open, onOpenChange, onSubmit }: ExerciseFormProps
     onOpenChange(false)
   }
 
+  const syncFromExercise = (exercise: Exercise | null | undefined) => {
+    if (!exercise) {
+      form.reset({
+        name: "",
+        description: "",
+        category: "",
+        muscleGroup: "",
+        difficulty: "basico",
+        instructions: "",
+        repetitions: "",
+      })
+      return
+    }
+
+    form.reset({
+      name: exercise.name,
+      description: exercise.description,
+      category: exercise.category,
+      muscleGroup: exercise.muscleGroup,
+      difficulty: exercise.difficulty,
+      instructions: exercise.instructions,
+      repetitions: exercise.repetitions,
+    })
+  }
+
+  const handleDialogChange = (nextOpen: boolean) => {
+    if (nextOpen) {
+      syncFromExercise(initialExercise)
+    }
+    if (!nextOpen && !initialExercise) {
+      syncFromExercise(null)
+    }
+    onOpenChange(nextOpen)
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleDialogChange}>
       <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Nuevo ejercicio</DialogTitle>
+          <DialogTitle>{initialExercise ? "Editar ejercicio" : "Nuevo ejercicio"}</DialogTitle>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(handleSubmit)} className="flex flex-col gap-4">
@@ -210,10 +247,10 @@ export function ExerciseForm({ open, onOpenChange, onSubmit }: ExerciseFormProps
             />
 
             <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <Button type="button" variant="outline" onClick={() => handleDialogChange(false)}>
                 Cancelar
               </Button>
-              <Button type="submit">Guardar ejercicio</Button>
+              <Button type="submit">{initialExercise ? "Guardar cambios" : "Guardar ejercicio"}</Button>
             </div>
           </form>
         </Form>

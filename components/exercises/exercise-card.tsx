@@ -1,6 +1,6 @@
 "use client"
 
-import { Dumbbell, Download, Eye } from "lucide-react"
+import { Dumbbell, Download, Eye, Pencil } from "lucide-react"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -11,9 +11,10 @@ interface ExerciseCardProps {
   exercise: Exercise
   onView: (exercise: Exercise) => void
   onDownload: (exercise: Exercise) => void
+  onEdit: (exercise: Exercise) => void
 }
 
-export function ExerciseCard({ exercise, onView, onDownload }: ExerciseCardProps) {
+export function ExerciseCard({ exercise, onView, onDownload, onEdit }: ExerciseCardProps) {
   return (
     <Card className="flex flex-col hover:shadow-md transition-shadow">
       <CardContent className="flex-1 p-5">
@@ -45,6 +46,10 @@ export function ExerciseCard({ exercise, onView, onDownload }: ExerciseCardProps
         <Button variant="ghost" size="sm" className="flex-1" onClick={() => onView(exercise)}>
           <Eye className="mr-1.5 h-3.5 w-3.5" />
           Ver detalle
+        </Button>
+        <Button variant="ghost" size="sm" className="flex-1" onClick={() => onEdit(exercise)}>
+          <Pencil className="mr-1.5 h-3.5 w-3.5" />
+          Editar
         </Button>
         <Button variant="ghost" size="sm" className="flex-1" onClick={() => onDownload(exercise)}>
           <Download className="mr-1.5 h-3.5 w-3.5" />

@@ -8,6 +8,7 @@ import type {
   Payment,
   WaitingListEntry,
   Exercise,
+  Routine,
   Clinic,
 } from "./types"
 import {
@@ -18,6 +19,7 @@ import {
   mockPayments,
   mockWaitingList,
   mockExercises,
+  mockRoutines,
   sessionTemplates as defaultTemplates,
 } from "./mock-data"
 import type { SessionTemplate } from "./types"
@@ -58,6 +60,12 @@ import {
   fetchExercisesFromSupabase,
   updateExerciseInSupabase,
 } from "./supabase/exercises"
+import {
+  createRoutineInSupabase,
+  deleteRoutineInSupabase,
+  fetchRoutinesFromSupabase,
+  updateRoutineInSupabase,
+} from "./supabase/routines"
 import { ensureDefaultSessionTemplatesInSupabase } from "./supabase/session-templates"
 import { getCurrentClinicContext } from "./supabase/context"
 import { isUserActive } from "./supabase/auth-access"
@@ -70,6 +78,7 @@ interface ClinicState {
   payments: Payment[]
   waitingList: WaitingListEntry[]
   exercises: Exercise[]
+  routines: Routine[]
   templates: SessionTemplate[]
   authReady: boolean
   isAuthenticated: boolean
@@ -109,6 +118,10 @@ interface ClinicActions {
   addExercise: (exercise: Omit<Exercise, "id" | "clinicId">) => Exercise
   updateExercise: (id: string, data: Partial<Exercise>) => void
   deleteExercise: (id: string) => void
+  // Routines
+  addRoutine: (routine: Omit<Routine, "id" | "clinicId" | "createdAt" | "updatedAt">) => Routine
+  updateRoutine: (id: string, data: Partial<Routine>) => void
+  deleteRoutine: (id: string) => void
   // Clinic
   updateClinic: (data: Partial<Clinic>) => void
 }
@@ -153,6 +166,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const [payments, setPayments] = useState<Payment[]>(() => (supabaseEnabled ? [] : loadFromStorage("payments", mockPayments)))
   const [waitingList, setWaitingList] = useState<WaitingListEntry[]>(() => (supabaseEnabled ? [] : loadFromStorage("waitingList", mockWaitingList)))
   const [exercises, setExercises] = useState<Exercise[]>(() => (supabaseEnabled ? [] : loadFromStorage("exercises", mockExercises)))
+  const [routines, setRoutines] = useState<Routine[]>(() => (supabaseEnabled ? [] : loadFromStorage("routines", mockRoutines)))
   const [templates, setTemplates] = useState<SessionTemplate[]>(() => (supabaseEnabled ? [] : defaultTemplates))
   const [authReady, setAuthReady] = useState(() => !supabaseEnabled)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
@@ -166,6 +180,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { saveToStorage("payments", payments) }, [payments])
   useEffect(() => { saveToStorage("waitingList", waitingList) }, [waitingList])
   useEffect(() => { saveToStorage("exercises", exercises) }, [exercises])
+  useEffect(() => { saveToStorage("routines", routines) }, [routines])
   useEffect(() => {
     if (!supabaseEnabled) {
       saveToStorage("templates", templates)
@@ -251,6 +266,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
           remotePayments,
           remoteWaitingList,
           remoteExercises,
+          remoteRoutines,
           remoteTemplates,
         ] = await Promise.all([
           fetchPatientsFromSupabase(clinicContext.clinicId),
@@ -259,6 +275,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
           fetchPaymentsFromSupabase(clinicContext.clinicId),
           fetchWaitingListFromSupabase(clinicContext.clinicId),
           fetchExercisesFromSupabase(clinicContext.clinicId),
+          fetchRoutinesFromSupabase(clinicContext.clinicId),
           ensureDefaultSessionTemplatesInSupabase(clinicContext.clinicId, defaultTemplates),
         ])
         if (cancelled) return
@@ -268,6 +285,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         setPayments(remotePayments)
         setWaitingList(remoteWaitingList)
         setExercises(remoteExercises)
+        setRoutines(remoteRoutines)
         setTemplates(remoteTemplates)
       } catch (error) {
         console.error("No se pudo sincronizar desde Supabase", error)
@@ -581,13 +599,53 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     }
   }, [supabaseEnabled])
 
+  // Routines
+  const addRoutine = useCallback((data: Omit<Routine, "id" | "clinicId" | "createdAt" | "updatedAt">) => {
+    const now = new Date().toISOString().split("T")[0]
+    const routine: Routine = { ...data, id: generateId("rt"), clinicId: clinic.id, createdAt: now, updatedAt: now }
+    setRoutines(prev => [routine, ...prev])
+
+    if (supabaseEnabled) {
+      void createRoutineInSupabase(clinic.id, data)
+        .then((remoteRoutine) => {
+          setRoutines((prev) => prev.map((item) => (item.id === routine.id ? remoteRoutine : item)))
+        })
+        .catch((error) => {
+          console.error("No se pudo crear rutina en Supabase", error)
+        })
+    }
+
+    return routine
+  }, [clinic.id, supabaseEnabled])
+
+  const updateRoutine = useCallback((id: string, data: Partial<Routine>) => {
+    const now = new Date().toISOString().split("T")[0]
+    setRoutines(prev => prev.map(r => r.id === id ? { ...r, ...data, updatedAt: now } : r))
+
+    if (supabaseEnabled && isUuid(id)) {
+      void updateRoutineInSupabase(id, data).catch((error) => {
+        console.error("No se pudo actualizar rutina en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
+
+  const deleteRoutine = useCallback((id: string) => {
+    setRoutines(prev => prev.filter(r => r.id !== id))
+
+    if (supabaseEnabled && isUuid(id)) {
+      void deleteRoutineInSupabase(id).catch((error) => {
+        console.error("No se pudo eliminar rutina en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
+
   // Clinic
   const updateClinic = useCallback((data: Partial<Clinic>) => {
     setClinic(prev => ({ ...prev, ...data }))
   }, [])
 
   const value: ClinicContextType = {
-    clinic, patients, sessions, appointments, payments, waitingList, exercises, templates,
+    clinic, patients, sessions, appointments, payments, waitingList, exercises, routines, templates,
     authReady,
     isAuthenticated, currentUser,
     login, logout,
@@ -597,6 +655,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     addPayment, updatePayment, deletePayment, getPatientPayments,
     addToWaitingList, updateWaitingListEntry, removeFromWaitingList,
     addExercise, updateExercise, deleteExercise,
+    addRoutine, updateRoutine, deleteRoutine,
     updateClinic,
   }
 

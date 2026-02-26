@@ -7,6 +7,7 @@ import type {
   Payment,
   WaitingListEntry,
   Exercise,
+  Routine,
   SessionTemplate,
 } from "./types"
 
@@ -360,6 +361,8 @@ export const mockExercises: Exercise[] = [
   { id: "ex-009", clinicId: CLINIC_ID, name: "Estiramiento de piriforme en silla", description: "Estiramiento del musculo piriforme sentado, ideal para oficina.", category: "Estiramiento", muscleGroup: "Gluteo / Piriforme", difficulty: "basico", instructions: "1. Sientese erguido en una silla.\n2. Cruce el tobillo afectado sobre la rodilla opuesta (figura 4).\n3. Inclínese hacia adelante manteniendo la espalda recta.\n4. Sentira el estiramiento en el gluteo.\n5. Mantenga 30 segundos y cambie de lado.", repetitions: "3 series x 30 segundos cada lado" },
   { id: "ex-010", clinicId: CLINIC_ID, name: "Ejercicios de estabilizacion escapular", description: "Retraccion y depresion escapular para mejorar postura y estabilidad.", category: "Fortalecimiento", muscleGroup: "Escapular / Espalda alta", difficulty: "intermedio", instructions: "1. Parese o sientese con postura erguida.\n2. Junte los omoplatos hacia atras y abajo.\n3. Mantenga la contraccion 5-10 segundos.\n4. Relaje y repita.\n5. Puede agregar banda elastica para mayor resistencia.", repetitions: "3 series x 12 repeticiones" },
 ]
+
+export const mockRoutines: Routine[] = []
 
 export const sessionTemplates: SessionTemplate[] = [
   {

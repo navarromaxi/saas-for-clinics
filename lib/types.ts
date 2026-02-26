@@ -103,6 +103,24 @@ export interface Exercise {
   imageUrl?: string
 }
 
+export interface RoutineExerciseItem {
+  exerciseId: string
+  order: number
+  prescription?: string
+}
+
+export interface Routine {
+  id: string
+  clinicId: string
+  name: string
+  description: string
+  goal: string
+  difficulty: "basico" | "intermedio" | "avanzado"
+  exerciseItems: RoutineExerciseItem[]
+  createdAt: string
+  updatedAt: string
+}
+
 export interface Attachment {
   id: string
   name: string

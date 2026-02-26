@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useMemo, useCallback } from "react"
-import { Plus } from "lucide-react"
+import { Download, Plus, Dumbbell } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Select,
@@ -23,16 +23,23 @@ import { PageHeader } from "@/components/shared/page-header"
 import { SearchInput } from "@/components/shared/search-input"
 import { ExerciseCard } from "@/components/exercises/exercise-card"
 import { ExerciseForm } from "@/components/exercises/exercise-form"
+import { RoutineCard } from "@/components/exercises/routine-card"
+import { RoutineForm } from "@/components/exercises/routine-form"
 import { EmptyState } from "@/components/shared/empty-state"
 import { useClinic } from "@/lib/store"
 import { toast } from "sonner"
-import type { Exercise } from "@/lib/types"
-import { Dumbbell } from "lucide-react"
+import type { Exercise, Routine } from "@/lib/types"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { downloadExcelWorkbook } from "@/lib/excel"
 
 export default function EjerciciosPage() {
-  const { exercises, addExercise } = useClinic()
-  const [formOpen, setFormOpen] = useState(false)
+  const { exercises, routines, addExercise, updateExercise, addRoutine, updateRoutine, deleteRoutine } = useClinic()
+  const [exerciseFormOpen, setExerciseFormOpen] = useState(false)
+  const [routineFormOpen, setRoutineFormOpen] = useState(false)
+  const [editingExercise, setEditingExercise] = useState<Exercise | null>(null)
+  const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null)
   const [viewExercise, setViewExercise] = useState<Exercise | null>(null)
+  const [activeTab, setActiveTab] = useState<"exercises" | "routines">("exercises")
   const [search, setSearch] = useState("")
   const [categoryFilter, setCategoryFilter] = useState<string>("todas")
   const [difficultyFilter, setDifficultyFilter] = useState<string>("todas")
@@ -70,70 +77,159 @@ export default function EjerciciosPage() {
     return result
   }, [exercises, search, categoryFilter, difficultyFilter])
 
-  const handleDownload = (exercise: Exercise) => {
-    const content = [
-      exercise.name.toUpperCase(),
-      "=".repeat(exercise.name.length),
-      "",
-      `Categoria: ${exercise.category}`,
-      `Grupo muscular: ${exercise.muscleGroup}`,
-      `Dificultad: ${exercise.difficulty}`,
-      `Repeticiones: ${exercise.repetitions}`,
-      "",
-      "DESCRIPCION",
-      "-".repeat(11),
-      exercise.description,
-      "",
-      "INSTRUCCIONES",
-      "-".repeat(13),
-      exercise.instructions,
-      "",
-      "---",
-      "Centro de Fisioterapia Integral",
-      `Generado el: ${new Date().toLocaleDateString("es-AR")}`,
-    ].join("\n")
+  const filteredRoutines = useMemo(() => {
+    let result = [...routines]
+    if (search) {
+      const q = search.toLowerCase()
+      result = result.filter((routine) => {
+        const names = routine.exerciseItems
+          .map((item) => exercises.find((exercise) => exercise.id === item.exerciseId)?.name || "")
+          .join(" ")
+          .toLowerCase()
+        return (
+          routine.name.toLowerCase().includes(q) ||
+          routine.goal.toLowerCase().includes(q) ||
+          names.includes(q)
+        )
+      })
+    }
 
-    const blob = new Blob([content], { type: "text/plain;charset=utf-8" })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement("a")
-    a.href = url
-    a.download = `${exercise.name.replace(/\s+/g, "_")}.txt`
-    a.click()
-    URL.revokeObjectURL(url)
-    toast.success("Ejercicio descargado")
+    if (difficultyFilter !== "todas") {
+      result = result.filter((routine) => routine.difficulty === difficultyFilter)
+    }
+    return result
+  }, [routines, exercises, search, difficultyFilter])
+
+  const getRoutineExerciseNames = useCallback((routine: Routine) => {
+    return routine.exerciseItems.map((item) => {
+      const found = exercises.find((exercise) => exercise.id === item.exerciseId)
+      return found?.name || `Ejercicio ${item.exerciseId}`
+    })
+  }, [exercises])
+
+  const exportExercisesExcel = (rows: Exercise[]) => {
+    downloadExcelWorkbook("ejercicios_forclinics.xls", [{
+      name: "Ejercicios",
+      headers: ["Nombre", "Categoria", "Grupo muscular", "Dificultad", "Repeticiones", "Descripcion", "Instrucciones"],
+      rows: rows.map((exercise) => [
+        exercise.name,
+        exercise.category,
+        exercise.muscleGroup,
+        exercise.difficulty,
+        exercise.repetitions,
+        exercise.description,
+        exercise.instructions,
+      ]),
+    }])
+  }
+
+  const exportRoutineExcel = (routine: Routine) => {
+    const names = getRoutineExerciseNames(routine)
+    downloadExcelWorkbook(`rutina_${routine.name.replace(/\s+/g, "_")}.xls`, [{
+      name: "Rutina",
+      headers: ["Rutina", "Objetivo", "Dificultad", "Orden", "Ejercicio", "Dosificacion"],
+      rows: routine.exerciseItems.map((item, index) => [
+        routine.name,
+        routine.goal,
+        routine.difficulty,
+        item.order || index + 1,
+        names[index] || item.exerciseId,
+        item.prescription || "",
+      ]),
+    }])
+  }
+
+  const exportRoutinesExcel = (rows: Routine[]) => {
+    downloadExcelWorkbook("rutinas_forclinics.xls", [{
+      name: "Rutinas",
+      headers: ["Nombre", "Objetivo", "Dificultad", "Descripcion", "Cantidad ejercicios", "Ejercicios"],
+      rows: rows.map((routine) => {
+        const names = getRoutineExerciseNames(routine)
+        return [
+          routine.name,
+          routine.goal,
+          routine.difficulty,
+          routine.description,
+          routine.exerciseItems.length,
+          names.join(" | "),
+        ]
+      }),
+    }])
+  }
+
+  const handleDownloadExercise = (exercise: Exercise) => {
+    exportExercisesExcel([exercise])
+    toast.success("Ejercicio exportado a Excel")
+  }
+
+  const handleDeleteRoutine = (routine: Routine) => {
+    const confirmed = window.confirm(`Eliminar rutina "${routine.name}"?`)
+    if (!confirmed) return
+    deleteRoutine(routine.id)
+    toast.success("Rutina eliminada correctamente")
+  }
+
+  const handleDuplicateRoutine = (routine: Routine) => {
+    addRoutine({
+      name: `${routine.name} (copia)`,
+      description: routine.description,
+      goal: routine.goal,
+      difficulty: routine.difficulty,
+      exerciseItems: routine.exerciseItems.map((item, index) => ({
+        exerciseId: item.exerciseId,
+        order: index + 1,
+        prescription: item.prescription,
+      })),
+    })
+    toast.success("Rutina duplicada correctamente")
   }
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Biblioteca de ejercicios"
-        description="Ejercicios para entregar a pacientes"
+        description="Gestiona ejercicios individuales y rutinas de ejercicios"
       >
-        <Button onClick={() => setFormOpen(true)}>
-          <Plus className="mr-2 h-4 w-4" />
-          Nuevo ejercicio
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={() => activeTab === "exercises" ? exportExercisesExcel(filtered) : exportRoutinesExcel(filteredRoutines)}>
+            <Download className="mr-2 h-4 w-4" />
+            Descargar {activeTab === "exercises" ? "ejercicios" : "rutinas"}
+          </Button>
+          <Button onClick={() => activeTab === "exercises" ? setExerciseFormOpen(true) : setRoutineFormOpen(true)}>
+            <Plus className="mr-2 h-4 w-4" />
+            {activeTab === "exercises" ? "Nuevo ejercicio" : "Nueva rutina"}
+          </Button>
+        </div>
       </PageHeader>
+
+      <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as "exercises" | "routines")}>
+        <TabsList>
+          <TabsTrigger value="exercises">Ejercicios ({exercises.length})</TabsTrigger>
+          <TabsTrigger value="routines">Rutinas ({routines.length})</TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <SearchInput
-          placeholder="Buscar ejercicio..."
+          placeholder={activeTab === "exercises" ? "Buscar ejercicio..." : "Buscar rutina..."}
           onSearch={handleSearch}
           className="sm:max-w-xs"
         />
-        <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-          <SelectTrigger className="w-[180px]">
-            <SelectValue placeholder="Categoria" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="todas">Todas las categorias</SelectItem>
-            {categories.map((cat) => (
-              <SelectItem key={cat} value={cat}>
-                {cat}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {activeTab === "exercises" && (
+          <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+            <SelectTrigger className="w-[180px]">
+              <SelectValue placeholder="Categoria" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todas">Todas las categorias</SelectItem>
+              {categories.map((cat) => (
+                <SelectItem key={cat} value={cat}>
+                  {cat}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         <Select value={difficultyFilter} onValueChange={setDifficultyFilter}>
           <SelectTrigger className="w-[160px]">
             <SelectValue placeholder="Dificultad" />
@@ -147,31 +243,93 @@ export default function EjerciciosPage() {
         </Select>
       </div>
 
-      {filtered.length === 0 ? (
+      {activeTab === "exercises" && filtered.length === 0 && (
         <EmptyState
           icon={Dumbbell}
           title="Sin ejercicios"
           description="No se encontraron ejercicios con los filtros aplicados."
         />
-      ) : (
+      )}
+
+      {activeTab === "exercises" && filtered.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((exercise) => (
             <ExerciseCard
               key={exercise.id}
               exercise={exercise}
               onView={setViewExercise}
-              onDownload={handleDownload}
+              onDownload={handleDownloadExercise}
+              onEdit={(exercise) => {
+                setEditingExercise(exercise)
+                setExerciseFormOpen(true)
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {activeTab === "routines" && filteredRoutines.length === 0 && (
+        <EmptyState
+          icon={Dumbbell}
+          title="Sin rutinas"
+          description="No se encontraron rutinas con los filtros aplicados."
+        />
+      )}
+
+      {activeTab === "routines" && filteredRoutines.length > 0 && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {filteredRoutines.map((routine) => (
+            <RoutineCard
+              key={routine.id}
+              routine={routine}
+              exerciseNames={getRoutineExerciseNames(routine)}
+              onDownload={exportRoutineExcel}
+              onEdit={(routine) => {
+                setEditingRoutine(routine)
+                setRoutineFormOpen(true)
+              }}
+              onDelete={handleDeleteRoutine}
+              onDuplicate={handleDuplicateRoutine}
             />
           ))}
         </div>
       )}
 
       <ExerciseForm
-        open={formOpen}
-        onOpenChange={setFormOpen}
+        open={exerciseFormOpen}
+        onOpenChange={(open) => {
+          setExerciseFormOpen(open)
+          if (!open) setEditingExercise(null)
+        }}
+        initialExercise={editingExercise}
         onSubmit={(data) => {
+          if (editingExercise) {
+            updateExercise(editingExercise.id, data)
+            toast.success("Ejercicio actualizado correctamente")
+            setEditingExercise(null)
+            return
+          }
           addExercise(data)
           toast.success("Ejercicio creado correctamente")
+        }}
+      />
+      <RoutineForm
+        open={routineFormOpen}
+        onOpenChange={(open) => {
+          setRoutineFormOpen(open)
+          if (!open) setEditingRoutine(null)
+        }}
+        exercises={exercises}
+        initialRoutine={editingRoutine}
+        onSubmit={(data) => {
+          if (editingRoutine) {
+            updateRoutine(editingRoutine.id, data)
+            toast.success("Rutina actualizada correctamente")
+            setEditingRoutine(null)
+            return
+          }
+          addRoutine(data)
+          toast.success("Rutina creada correctamente")
         }}
       />
 
@@ -202,8 +360,8 @@ export default function EjerciciosPage() {
                   <h4 className="text-sm font-semibold mb-1">Repeticiones / Duracion</h4>
                   <p className="text-sm text-muted-foreground">{viewExercise.repetitions}</p>
                 </div>
-                <Button onClick={() => handleDownload(viewExercise)} className="mt-2">
-                  Descargar para paciente
+                <Button onClick={() => handleDownloadExercise(viewExercise)} className="mt-2">
+                  Descargar en Excel
                 </Button>
               </div>
             </>
