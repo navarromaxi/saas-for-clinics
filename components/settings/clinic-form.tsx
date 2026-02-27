@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useState, type ChangeEvent } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -16,6 +17,9 @@ import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { useClinic } from "@/lib/store"
 import { toast } from "sonner"
+import { isSupabaseConfigured } from "@/lib/supabase/client"
+import { uploadFilesToStorage } from "@/lib/supabase/storage"
+import { filesToAttachments } from "@/lib/attachments"
 
 const clinicSchema = z.object({
   name: z.string().min(1, "Ingrese el nombre de la clinica"),
@@ -28,6 +32,9 @@ type ClinicFormData = z.infer<typeof clinicSchema>
 
 export function ClinicForm() {
   const { clinic, updateClinic } = useClinic()
+  const supabaseEnabled = isSupabaseConfigured()
+  const [logoPreview, setLogoPreview] = useState(clinic.logo || "")
+  const [uploadingLogo, setUploadingLogo] = useState(false)
 
   const form = useForm<ClinicFormData>({
     resolver: zodResolver(clinicSchema),
@@ -39,8 +46,47 @@ export function ClinicForm() {
     },
   })
 
+  useEffect(() => {
+    setLogoPreview(clinic.logo || "")
+    form.reset({
+      name: clinic.name,
+      address: clinic.address,
+      phone: clinic.phone,
+      email: clinic.email,
+    })
+  }, [clinic, form])
+
+  const handleLogoChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = event.target.files
+    if (!files || files.length === 0) return
+
+    try {
+      setUploadingLogo(true)
+      if (supabaseEnabled) {
+        const [logoAttachment] = await uploadFilesToStorage(files, clinic.id, "clinic", "clinic-logo")
+        if (!logoAttachment) {
+          toast.error("Selecciona una imagen valida para el logo")
+          return
+        }
+        setLogoPreview(logoAttachment.url)
+      } else {
+        const [logoAttachment] = await filesToAttachments(files, "clinic-logo")
+        if (!logoAttachment || logoAttachment.type !== "image") {
+          toast.error("Selecciona una imagen valida para el logo")
+          return
+        }
+        setLogoPreview(logoAttachment.url)
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo cargar el logo")
+    } finally {
+      setUploadingLogo(false)
+      event.target.value = ""
+    }
+  }
+
   const onSubmit = (data: ClinicFormData) => {
-    updateClinic(data)
+    updateClinic({ ...data, logo: logoPreview || undefined })
     toast.success("Datos de la clinica actualizados")
   }
 
@@ -66,6 +112,22 @@ export function ClinicForm() {
                 </FormItem>
               )}
             />
+            <div className="flex flex-col gap-2">
+              <FormLabel>Logo de la clinica</FormLabel>
+              <div className="flex items-center gap-3">
+                <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-md border bg-muted/40">
+                  {logoPreview ? (
+                    <img src={logoPreview} alt="Logo de la clinica" className="h-full w-full object-cover" />
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Sin logo</span>
+                  )}
+                </div>
+                <Input type="file" accept="image/*" onChange={handleLogoChange} disabled={uploadingLogo} />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {uploadingLogo ? "Subiendo logo..." : "Sube una imagen para personalizar la cabecera de la clinica."}
+              </p>
+            </div>
             <FormField
               control={form.control}
               name="address"

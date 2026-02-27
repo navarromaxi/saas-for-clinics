@@ -77,6 +77,7 @@ import {
 import { ensureDefaultSessionTemplatesInSupabase } from "./supabase/session-templates"
 import { getCurrentClinicContext } from "./supabase/context"
 import { isUserActive } from "./supabase/auth-access"
+import { updateClinicInSupabase } from "./supabase/clinics"
 
 interface ClinicState {
   clinic: Clinic
@@ -272,7 +273,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
       try {
         const clinicContext = await getCurrentClinicContext()
         if (cancelled) return
-        setClinic((prev) => ({ ...prev, id: clinicContext.clinicId, name: clinicContext.clinicName }))
+        setClinic((prev) => ({ ...prev, id: clinicContext.clinicId, name: clinicContext.clinicName, logo: clinicContext.clinicLogo }))
 
         const [
           remotePatients,
@@ -698,7 +699,13 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   // Clinic
   const updateClinic = useCallback((data: Partial<Clinic>) => {
     setClinic(prev => ({ ...prev, ...data }))
-  }, [])
+
+    if (supabaseEnabled && isUuid(clinic.id)) {
+      void updateClinicInSupabase(clinic.id, data).catch((error) => {
+        console.error("No se pudo actualizar clinica en Supabase", error)
+      })
+    }
+  }, [clinic.id, supabaseEnabled])
 
   const value: ClinicContextType = {
     clinic, patients, sessions, appointments, payments, expenses, waitingList, exercises, routines, templates,
