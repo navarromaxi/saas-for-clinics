@@ -274,7 +274,7 @@ export function PatientProfile({ patient }: PatientProfileProps) {
                 <Card key={payment.id}>
                   <CardContent className="flex items-center justify-between p-4">
                     <div>
-                      <p className="text-sm font-medium">{payment.description}</p>
+                      <p className="text-sm font-medium">{payment.description || "Sin descripcion"}</p>
                       <p className="text-xs text-muted-foreground mt-0.5">
                         {format(parseISO(payment.date), "d MMM yyyy", { locale: es })} | {payment.method}
                       </p>

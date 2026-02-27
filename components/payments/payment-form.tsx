@@ -1,5 +1,6 @@
 "use client"
 
+import { useMemo, useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -39,11 +40,12 @@ const paymentSchema = z.object({
   method: z.enum(["efectivo", "tarjeta", "transferencia", "seguro"], {
     required_error: "Seleccione un metodo de pago",
   }),
+  cardType: z.enum(["credito", "debito", "otra"]).optional(),
   status: z.enum(["pendiente", "pagado", "anulado"], {
     required_error: "Seleccione un estado",
   }),
   date: z.string().min(1, "Ingrese la fecha"),
-  description: z.string().min(1, "Ingrese una descripcion"),
+  description: z.string().optional(),
 }).superRefine((data, ctx) => {
   const date = parseISO(data.date)
   if (!isValid(date)) {
@@ -62,6 +64,14 @@ const paymentSchema = z.object({
       message: "La fecha de pago no puede ser futura",
     })
   }
+
+  if (data.method === "tarjeta" && !data.cardType) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["cardType"],
+      message: "Seleccione el tipo de tarjeta",
+    })
+  }
 })
 
 type PaymentFormData = z.infer<typeof paymentSchema>
@@ -74,6 +84,7 @@ interface PaymentFormProps {
 
 export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) {
   const { patients, sessions } = useClinic()
+  const [patientSearch, setPatientSearch] = useState("")
 
   const form = useForm<PaymentFormData>({
     resolver: zodResolver(paymentSchema),
@@ -82,6 +93,7 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
       sessionId: "",
       amount: 15000,
       method: "efectivo",
+      cardType: undefined,
       status: "pagado",
       date: format(new Date(), "yyyy-MM-dd"),
       description: "",
@@ -89,13 +101,27 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
   })
 
   const selectedPatientId = form.watch("patientId")
+  const selectedMethod = form.watch("method")
+  const filteredPatients = useMemo(() => {
+    if (!patientSearch.trim()) return patients
+    const q = patientSearch.toLowerCase()
+    return patients.filter((patient) =>
+      `${patient.firstName} ${patient.lastName}`.toLowerCase().includes(q) ||
+      patient.cedula.toLowerCase().includes(q),
+    )
+  }, [patientSearch, patients])
+
   const patientSessions = selectedPatientId
     ? sessions.filter((s) => s.patientId === selectedPatientId)
     : []
 
   const handleSubmit = (data: PaymentFormData) => {
-    onSubmit(data)
+    onSubmit({
+      ...data,
+      cardType: data.method === "tarjeta" ? data.cardType : undefined,
+    })
     form.reset()
+    setPatientSearch("")
     onOpenChange(false)
   }
 
@@ -117,6 +143,12 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Paciente</FormLabel>
+                  <Input
+                    value={patientSearch}
+                    onChange={(event) => setPatientSearch(event.target.value)}
+                    placeholder="Buscar paciente por nombre o cedula"
+                    className="mb-2"
+                  />
                   <Select onValueChange={field.onChange} value={field.value}>
                     <FormControl>
                       <SelectTrigger>
@@ -124,7 +156,7 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      {patients.map((p) => (
+                      {filteredPatients.map((p) => (
                         <SelectItem key={p.id} value={p.id}>
                           {p.firstName} {p.lastName} - {p.cedula}
                         </SelectItem>
@@ -241,14 +273,39 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
               />
             </div>
 
+            {selectedMethod === "tarjeta" && (
+              <FormField
+                control={form.control}
+                name="cardType"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Tipo de tarjeta</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Seleccionar tipo de tarjeta" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="credito">Credito</SelectItem>
+                        <SelectItem value="debito">Debito</SelectItem>
+                        <SelectItem value="otra">Otra</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
+
             <FormField
               control={form.control}
               name="description"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Descripcion</FormLabel>
+                  <FormLabel>Descripcion (opcional)</FormLabel>
                   <FormControl>
-                    <Textarea rows={2} placeholder="Ej: Sesion de tratamiento - Nombre del paciente" {...field} />
+                    <Textarea rows={2} placeholder="Ej: Sesion de tratamiento - Nombre del paciente" value={field.value ?? ""} onChange={field.onChange} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

@@ -8,9 +8,10 @@ type PaymentRow = {
   session_id: string | null
   amount: number | string
   method: Payment["method"]
+  card_type: Payment["cardType"] | null
   status: Payment["status"]
   date: string
-  description: string
+  description: string | null
 }
 
 function mapPaymentRow(row: PaymentRow): Payment {
@@ -21,9 +22,10 @@ function mapPaymentRow(row: PaymentRow): Payment {
     sessionId: row.session_id ?? undefined,
     amount: Number(row.amount),
     method: row.method,
+    cardType: row.card_type ?? undefined,
     status: row.status,
     date: row.date,
-    description: row.description,
+    description: row.description ?? "",
   }
 }
 
@@ -38,6 +40,18 @@ function normalizeSessionId(value: string | undefined): string | null {
   return isUuid(trimmed) ? trimmed : null
 }
 
+function isMissingCardTypeColumnError(error: any): boolean {
+  const code = String(error?.code ?? "")
+  const details = String(error?.details ?? "").toLowerCase()
+  const message = String(error?.message ?? "").toLowerCase()
+  return (
+    code === "42703" ||
+    code === "PGRST204" ||
+    details.includes("card_type") ||
+    message.includes("card_type")
+  )
+}
+
 function mapPaymentToInsert(clinicId: string, payment: Omit<Payment, "id" | "clinicId">) {
   return {
     clinic_id: clinicId,
@@ -45,9 +59,10 @@ function mapPaymentToInsert(clinicId: string, payment: Omit<Payment, "id" | "cli
     session_id: normalizeSessionId(payment.sessionId),
     amount: payment.amount,
     method: payment.method,
+    card_type: payment.method === "tarjeta" ? (payment.cardType ?? "otra") : null,
     status: payment.status,
     date: payment.date,
-    description: payment.description,
+    description: payment.description ?? "",
   }
 }
 
@@ -68,11 +83,19 @@ export async function createPaymentInSupabase(
   payment: Omit<Payment, "id" | "clinicId">,
 ): Promise<Payment> {
   const supabase = getSupabaseClient() as any
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("payments")
     .insert(mapPaymentToInsert(clinicId, payment))
     .select("*")
     .single()
+
+  if (error && isMissingCardTypeColumnError(error)) {
+    const fallbackPayload = mapPaymentToInsert(clinicId, payment)
+    delete (fallbackPayload as any).card_type
+    const retry = await supabase.from("payments").insert(fallbackPayload).select("*").single()
+    data = retry.data
+    error = retry.error
+  }
 
   if (error || !data) throw error ?? new Error("No se pudo crear pago")
   return mapPaymentRow(data as PaymentRow)
@@ -86,13 +109,20 @@ export async function updatePaymentInSupabase(id: string, data: Partial<Payment>
   if (data.sessionId !== undefined) payload.session_id = normalizeSessionId(data.sessionId)
   if (data.amount !== undefined) payload.amount = data.amount
   if (data.method !== undefined) payload.method = data.method
+  if (data.cardType !== undefined) payload.card_type = data.cardType || null
+  if (data.method !== undefined && data.method !== "tarjeta") payload.card_type = null
   if (data.status !== undefined) payload.status = data.status
   if (data.date !== undefined) payload.date = data.date
-  if (data.description !== undefined) payload.description = data.description
+  if (data.description !== undefined) payload.description = data.description ?? ""
 
   if (Object.keys(payload).length === 0) return
 
-  const { error } = await supabase.from("payments").update(payload).eq("id", id)
+  let { error } = await supabase.from("payments").update(payload).eq("id", id)
+  if (error && isMissingCardTypeColumnError(error) && "card_type" in payload) {
+    delete payload.card_type
+    const retry = await supabase.from("payments").update(payload).eq("id", id)
+    error = retry.error
+  }
   if (error) throw error
 }
 

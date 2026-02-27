@@ -72,9 +72,10 @@ export interface Payment {
   clinicId: string
   amount: number
   method: "efectivo" | "tarjeta" | "transferencia" | "seguro"
+  cardType?: "credito" | "debito" | "otra"
   status: "pendiente" | "pagado" | "anulado"
   date: string
-  description: string
+  description?: string
 }
 
 export interface Expense {

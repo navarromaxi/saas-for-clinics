@@ -43,7 +43,7 @@ export default function PagosPage() {
         const name = patient ? `${patient.firstName} ${patient.lastName}` : ""
         return (
           name.toLowerCase().includes(q) ||
-          p.description.toLowerCase().includes(q) ||
+          (p.description || "").toLowerCase().includes(q) ||
           p.amount.toString().includes(q)
         )
       })

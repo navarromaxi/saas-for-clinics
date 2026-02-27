@@ -24,12 +24,18 @@ interface SessionListProps {
 }
 
 export function SessionList({ sessions, onDelete, onOpen }: SessionListProps) {
-  const { patients } = useClinic()
+  const { patients, payments } = useClinic()
 
   const getPatientName = (patientId: string) => {
     const patient = patients.find((p) => p.id === patientId)
     return patient ? `${patient.firstName} ${patient.lastName}` : "Paciente"
   }
+
+  const paidSessionIds = new Set(
+    payments
+      .filter((payment) => payment.status === "pagado" && payment.sessionId)
+      .map((payment) => payment.sessionId as string),
+  )
 
   if (sessions.length === 0) {
     return (
@@ -60,7 +66,11 @@ export function SessionList({ sessions, onDelete, onOpen }: SessionListProps) {
           {sessions.map((session) => (
             <TableRow
               key={session.id}
-              className="cursor-pointer"
+              className={`cursor-pointer border-l-4 ${
+                paidSessionIds.has(session.id)
+                  ? "border-l-emerald-500 bg-emerald-50/30 hover:bg-emerald-50/50"
+                  : "border-l-sky-500/70 bg-sky-50/20 hover:bg-sky-50/40"
+              }`}
               onClick={() => onOpen(session)}
             >
               <TableCell className="text-sm">

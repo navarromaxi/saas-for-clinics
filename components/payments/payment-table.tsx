@@ -31,6 +31,12 @@ const methodLabels: Record<string, string> = {
   seguro: "Seguro",
 }
 
+const cardTypeLabels: Record<string, string> = {
+  credito: "Credito",
+  debito: "Debito",
+  otra: "Otra",
+}
+
 interface PaymentTableProps {
   payments: Payment[]
   onDelete: (id: string) => void
@@ -87,12 +93,15 @@ export function PaymentTable({ payments, onDelete, onViewPatient }: PaymentTable
                   )}
                 </TableCell>
                 <TableCell className="max-w-[200px] truncate text-muted-foreground">
-                  {payment.description}
+                  {payment.description || "Sin descripcion"}
                 </TableCell>
                 <TableCell className="text-right font-semibold tabular-nums">
                   ${payment.amount.toLocaleString("es-AR")}
                 </TableCell>
-                <TableCell>{methodLabels[payment.method] || payment.method}</TableCell>
+                <TableCell>
+                  {methodLabels[payment.method] || payment.method}
+                  {payment.method === "tarjeta" && payment.cardType ? ` (${cardTypeLabels[payment.cardType] || payment.cardType})` : ""}
+                </TableCell>
                 <TableCell>
                   <StatusBadge status={payment.status} />
                 </TableCell>
