@@ -34,6 +34,7 @@ const patientSchema = z.object({
   emergencyContactRelationship: z.string(),
   medicalHistory: z.string(),
   allergies: z.string(),
+  contraindications: z.string(),
   currentMedications: z.string(),
   diagnosis: z.string(),
   referredBy: z.string(),
@@ -106,6 +107,7 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
       emergencyContactRelationship: patient?.emergencyContact?.relationship ?? "",
       medicalHistory: patient?.medicalHistory ?? "",
       allergies: patient?.allergies ?? "",
+      contraindications: patient?.contraindications ?? "",
       currentMedications: patient?.currentMedications ?? "",
       diagnosis: patient?.diagnosis ?? "",
       referredBy: patient?.referredBy ?? "",
@@ -265,6 +267,12 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
               <Label htmlFor="allergies">Alergias</Label>
               <Input id="allergies" {...register("allergies")} />
             </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="contraindications">Contraindicaciones</Label>
+              <Input id="contraindications" {...register("contraindications")} />
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="currentMedications">Medicacion actual</Label>
               <Input id="currentMedications" {...register("currentMedications")} />

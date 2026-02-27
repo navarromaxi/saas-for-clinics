@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Phone, Mail, MapPin, Calendar, Paperclip, FileImage, FileText, Pencil } from "lucide-react"
+import { ArrowLeft, Phone, Mail, MapPin, Calendar, Paperclip, FileImage, FileText, Pencil, FileDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -58,6 +58,91 @@ export function PatientProfile({ patient }: PatientProfileProps) {
     setActiveTab("historia")
   }
 
+  const escapeHtml = (value: string) =>
+    value
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;")
+
+  const renderText = (value: string | undefined, fallback = "No registrado") =>
+    escapeHtml((value || "").trim() || fallback).replaceAll("\n", "<br/>")
+
+  const handleExportClinicalHistory = () => {
+    const patientName = `${patient.firstName} ${patient.lastName}`
+    const renderedSessions = sessions.length === 0
+      ? `<p>No hay sesiones registradas.</p>`
+      : sessions
+          .map((session, index) => `
+            <section class="session">
+              <h3>Sesion ${index + 1}: ${escapeHtml(formatSafeDate(session.date))} - ${escapeHtml(session.type)}</h3>
+              <p><strong>Duracion:</strong> ${escapeHtml(String(session.duration))} minutos</p>
+              <p><strong>Objetivos:</strong><br/>${renderText(session.objectives, "Sin objetivos registrados")}</p>
+              <p><strong>Tecnicas:</strong><br/>${renderText(session.techniques, "Sin tecnicas registradas")}</p>
+              <p><strong>Evolucion:</strong><br/>${renderText(session.evolution, "Sin evolucion registrada")}</p>
+              <p><strong>Notas:</strong><br/>${renderText(session.notes, "Sin notas")}</p>
+            </section>
+          `)
+          .join("")
+
+    const html = `
+      <!doctype html>
+      <html lang="es">
+        <head>
+          <meta charset="utf-8" />
+          <title>Historial clinico - ${escapeHtml(patientName)}</title>
+          <style>
+            body { font-family: Arial, sans-serif; padding: 24px; color: #111827; }
+            h1 { margin: 0 0 8px; font-size: 22px; }
+            h2 { margin: 24px 0 8px; font-size: 18px; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; }
+            h3 { margin: 0 0 10px; font-size: 16px; }
+            p { margin: 6px 0; line-height: 1.4; font-size: 13px; }
+            .meta { color: #4b5563; font-size: 12px; margin-bottom: 14px; }
+            .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; }
+            .session { border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; margin-bottom: 12px; page-break-inside: avoid; }
+            @media print { body { padding: 8mm; } }
+          </style>
+        </head>
+        <body>
+          <h1>Historial Clinico del Paciente</h1>
+          <div class="meta">Generado el ${escapeHtml(format(new Date(), "dd/MM/yyyy HH:mm"))}</div>
+
+          <h2>Datos Generales</h2>
+          <div class="grid">
+            <p><strong>Nombre:</strong> ${escapeHtml(patientName)}</p>
+            <p><strong>Cedula:</strong> ${escapeHtml(patient.cedula)}</p>
+            <p><strong>Edad:</strong> ${escapeHtml(String(age))} anos</p>
+            <p><strong>Genero:</strong> ${renderText(patient.gender)}</p>
+            <p><strong>Telefono:</strong> ${renderText(patient.phone)}</p>
+            <p><strong>Email:</strong> ${renderText(patient.email, "No registrado")}</p>
+            <p><strong>Direccion:</strong> ${renderText(patient.address, "No registrada")}</p>
+            <p><strong>Paciente desde:</strong> ${escapeHtml(formatSafeDate(patient.createdAt))}</p>
+            <p><strong>Diagnostico:</strong> ${renderText(patient.diagnosis, "Sin diagnostico registrado")}</p>
+            <p><strong>Alergias:</strong> ${renderText(patient.allergies, "Ninguna conocida")}</p>
+            <p><strong>Contraindicaciones:</strong> ${renderText(patient.contraindications, "No tiene.")}</p>
+            <p><strong>Medicacion actual:</strong> ${renderText(patient.currentMedications, "Ninguna")}</p>
+          </div>
+
+          <h2>Historial de Sesiones</h2>
+          ${renderedSessions}
+        </body>
+      </html>
+    `
+
+    const printWindow = window.open("", "_blank")
+    if (!printWindow) {
+      toast.error("No se pudo abrir la vista de impresion. Habilita pop-ups e intenta de nuevo.")
+      return
+    }
+
+    printWindow.document.open()
+    printWindow.document.write(html)
+    printWindow.document.close()
+    printWindow.focus()
+    printWindow.print()
+  }
+
   return (
     <div className="flex flex-col gap-6">
       {/* Header */}
@@ -83,6 +168,10 @@ export function PatientProfile({ patient }: PatientProfileProps) {
             </p>
           </div>
         </div>
+        <Button variant="outline" onClick={handleExportClinicalHistory}>
+          <FileDown className="mr-2 h-4 w-4" />
+          Exportar Historial Clinico
+        </Button>
       </div>
 
       {/* Quick Info Cards */}
@@ -142,6 +231,10 @@ export function PatientProfile({ patient }: PatientProfileProps) {
             <div>
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Alergias</p>
               <p className="text-sm">{patient.allergies || "Ninguna conocida"}</p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Contraindicaciones</p>
+              <p className="text-sm">{patient.contraindications || "No tiene."}</p>
             </div>
             <div>
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Medicacion actual</p>

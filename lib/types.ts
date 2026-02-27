@@ -27,6 +27,7 @@ export interface Patient {
   emergencyContact: { name: string; phone: string; relationship: string }
   medicalHistory: string
   allergies: string
+  contraindications: string
   currentMedications: string
   diagnosis: string
   referredBy: string

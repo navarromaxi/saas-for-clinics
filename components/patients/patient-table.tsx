@@ -46,6 +46,7 @@ export function PatientTable({ patients, onDelete }: PatientTableProps) {
             <TableHead>Cedula</TableHead>
             <TableHead>Nombre</TableHead>
             <TableHead className="hidden md:table-cell">Telefono</TableHead>
+            <TableHead className="hidden lg:table-cell">Contraindicaciones</TableHead>
             <TableHead className="hidden lg:table-cell">Diagnostico</TableHead>
             <TableHead>Estado</TableHead>
             <TableHead className="w-10">
@@ -66,6 +67,9 @@ export function PatientTable({ patients, onDelete }: PatientTableProps) {
                 </Link>
               </TableCell>
               <TableCell className="hidden md:table-cell text-muted-foreground">{patient.phone}</TableCell>
+              <TableCell className="hidden lg:table-cell text-muted-foreground max-w-[220px] truncate">
+                {patient.contraindications || "No tiene."}
+              </TableCell>
               <TableCell className="hidden lg:table-cell text-muted-foreground max-w-[200px] truncate">
                 {patient.diagnosis}
               </TableCell>

@@ -19,6 +19,7 @@ type PatientRow = {
   emergency_contact_relationship: string
   medical_history: string
   allergies: string
+  contraindications: string | null
   current_medications: string
   diagnosis: string
   referred_by: string
@@ -72,6 +73,7 @@ function mapPatientRow(row: PatientRow, documents: Attachment[]): Patient {
     },
     medicalHistory: row.medical_history,
     allergies: row.allergies,
+    contraindications: row.contraindications ?? "",
     currentMedications: row.current_medications,
     diagnosis: row.diagnosis,
     referredBy: row.referred_by,
@@ -103,6 +105,7 @@ function mapPatientToInsert(
     emergency_contact_relationship: patient.emergencyContact.relationship,
     medical_history: patient.medicalHistory,
     allergies: patient.allergies,
+    contraindications: patient.contraindications,
     current_medications: patient.currentMedications,
     diagnosis: patient.diagnosis,
     referred_by: patient.referredBy,
@@ -190,11 +193,19 @@ export async function createPatientInSupabase(
 ): Promise<Patient> {
   const supabase = getSupabaseClient() as any
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("patients")
     .insert(mapPatientToInsert(patient, clinicId))
     .select("*")
     .single()
+
+  if (error && (String(error.code) === "42703" || String(error.message ?? "").toLowerCase().includes("contraindications"))) {
+    const fallbackPayload = mapPatientToInsert(patient, clinicId)
+    delete (fallbackPayload as any).contraindications
+    const retry = await supabase.from("patients").insert(fallbackPayload).select("*").single()
+    data = retry.data
+    error = retry.error
+  }
 
   if (error || !data) throw error ?? new Error("No se pudo crear paciente")
 
@@ -222,6 +233,7 @@ export async function updatePatientInSupabase(id: string, data: Partial<Patient>
   if (data.occupation !== undefined) payload.occupation = data.occupation
   if (data.medicalHistory !== undefined) payload.medical_history = data.medicalHistory
   if (data.allergies !== undefined) payload.allergies = data.allergies
+  if (data.contraindications !== undefined) payload.contraindications = data.contraindications
   if (data.currentMedications !== undefined) payload.current_medications = data.currentMedications
   if (data.diagnosis !== undefined) payload.diagnosis = data.diagnosis
   if (data.referredBy !== undefined) payload.referred_by = data.referredBy
@@ -234,7 +246,12 @@ export async function updatePatientInSupabase(id: string, data: Partial<Patient>
   }
 
   if (Object.keys(payload).length > 0) {
-    const { error } = await supabase.from("patients").update(payload).eq("id", id)
+    let { error } = await supabase.from("patients").update(payload).eq("id", id)
+    if (error && (String(error.code) === "42703" || String(error.message ?? "").toLowerCase().includes("contraindications"))) {
+      delete payload.contraindications
+      const retry = await supabase.from("patients").update(payload).eq("id", id)
+      error = retry.error
+    }
     if (error) throw error
   }
 
