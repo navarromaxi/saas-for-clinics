@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -22,6 +23,17 @@ import { toast } from "sonner"
 const toMinutes = (value: string) => {
   const [hour, minute] = value.split(":").map(Number)
   return hour * 60 + minute
+}
+
+const addMinutesToTime = (value: string, minutesToAdd: number) => {
+  if (!value) return ""
+  const [hour, minute] = value.split(":").map(Number)
+  if (Number.isNaN(hour) || Number.isNaN(minute)) return ""
+  const total = hour * 60 + minute + minutesToAdd
+  const normalized = ((total % 1440) + 1440) % 1440
+  const newHour = Math.floor(normalized / 60).toString().padStart(2, "0")
+  const newMinute = (normalized % 60).toString().padStart(2, "0")
+  return `${newHour}:${newMinute}`
 }
 
 const appointmentSchema = z.object({
@@ -105,6 +117,15 @@ export function AppointmentForm({
 
   const patientId = watch("patientId")
   const status = watch("status")
+  const startTime = watch("startTime")
+
+  useEffect(() => {
+    if (!startTime) {
+      setValue("endTime", "", { shouldDirty: true, shouldValidate: true })
+      return
+    }
+    setValue("endTime", addMinutesToTime(startTime, 60), { shouldDirty: true, shouldValidate: true })
+  }, [setValue, startTime])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -159,7 +180,7 @@ export function AppointmentForm({
               {errors.startTime && <p className="text-xs text-destructive">{errors.startTime.message}</p>}
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label>Hora fin *</Label>
+              <Label>Hora fin</Label>
               <Input type="time" {...register("endTime")} />
               {errors.endTime && <p className="text-xs text-destructive">{errors.endTime.message}</p>}
             </div>

@@ -34,7 +34,7 @@ import { toast } from "sonner"
 
 const paymentSchema = z.object({
   patientId: z.string().min(1, "Seleccione un paciente"),
-  sessionId: z.string().optional().transform((value) => (value === "none" ? "" : value)),
+  sessionId: z.string().optional().transform((value) => (value && value !== "none" ? value : undefined)),
   amount: z.coerce.number().positive("El monto debe ser mayor a 0"),
   method: z.enum(["efectivo", "tarjeta", "transferencia", "seguro"], {
     required_error: "Seleccione un metodo de pago",

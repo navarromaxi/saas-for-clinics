@@ -27,11 +27,22 @@ function mapPaymentRow(row: PaymentRow): Payment {
   }
 }
 
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+}
+
+function normalizeSessionId(value: string | undefined): string | null {
+  if (!value) return null
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  return isUuid(trimmed) ? trimmed : null
+}
+
 function mapPaymentToInsert(clinicId: string, payment: Omit<Payment, "id" | "clinicId">) {
   return {
     clinic_id: clinicId,
     patient_id: payment.patientId,
-    session_id: payment.sessionId ?? null,
+    session_id: normalizeSessionId(payment.sessionId),
     amount: payment.amount,
     method: payment.method,
     status: payment.status,
@@ -72,7 +83,7 @@ export async function updatePaymentInSupabase(id: string, data: Partial<Payment>
   const payload: Record<string, unknown> = {}
 
   if (data.patientId !== undefined) payload.patient_id = data.patientId
-  if (data.sessionId !== undefined) payload.session_id = data.sessionId || null
+  if (data.sessionId !== undefined) payload.session_id = normalizeSessionId(data.sessionId)
   if (data.amount !== undefined) payload.amount = data.amount
   if (data.method !== undefined) payload.method = data.method
   if (data.status !== undefined) payload.status = data.status
@@ -90,4 +101,3 @@ export async function deletePaymentInSupabase(id: string): Promise<void> {
   const { error } = await supabase.from("payments").delete().eq("id", id)
   if (error) throw error
 }
-
