@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from "react"
 import type {
   Patient,
+  PatientReport,
   Session,
   Appointment,
   Payment,
@@ -17,6 +18,7 @@ import type {
 import {
   mockClinic,
   mockPatients,
+  mockPatientReports,
   mockSessions,
   mockAppointments,
   mockPayments,
@@ -90,10 +92,12 @@ import { getCurrentClinicContext } from "./supabase/context"
 import { isUserActive } from "./supabase/auth-access"
 import { updateClinicInSupabase } from "./supabase/clinics"
 import { fetchCurrentUserProfileFromSupabase, updateCurrentUserProfileInSupabase } from "./supabase/profile"
+import { createPatientReportInSupabase, fetchPatientReportsFromSupabase } from "./supabase/patient-reports"
 
 interface ClinicState {
   clinic: Clinic
   patients: Patient[]
+  patientReports: PatientReport[]
   sessions: Session[]
   appointments: Appointment[]
   payments: Payment[]
@@ -119,6 +123,8 @@ interface ClinicActions {
   deletePatient: (id: string) => void
   getPatient: (id: string) => Patient | undefined
   searchPatients: (query: string) => Patient[]
+  addPatientReport: (report: Omit<PatientReport, "id" | "clinicId" | "createdAt">) => PatientReport
+  getPatientReports: (patientId: string) => PatientReport[]
   // Sessions
   addSession: (session: Omit<Session, "id" | "clinicId" | "createdAt">) => Session
   updateSession: (id: string, data: Partial<Session>) => void
@@ -194,6 +200,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const supabaseEnabled = isSupabaseConfigured()
   const [clinic, setClinic] = useState<Clinic>(() => (supabaseEnabled ? mockClinic : loadFromStorage("clinic", mockClinic)))
   const [patients, setPatients] = useState<Patient[]>(() => (supabaseEnabled ? [] : loadFromStorage("patients", mockPatients)))
+  const [patientReports, setPatientReports] = useState<PatientReport[]>(() => (supabaseEnabled ? [] : loadFromStorage("patientReports", mockPatientReports)))
   const [sessions, setSessions] = useState<Session[]>(() => (supabaseEnabled ? [] : loadFromStorage("sessions", mockSessions)))
   const [appointments, setAppointments] = useState<Appointment[]>(() => (supabaseEnabled ? [] : loadFromStorage("appointments", mockAppointments)))
   const [payments, setPayments] = useState<Payment[]>(() => (supabaseEnabled ? [] : loadFromStorage("payments", mockPayments)))
@@ -213,6 +220,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   // Persist to localStorage
   useEffect(() => { saveToStorage("clinic", clinic) }, [clinic])
   useEffect(() => { saveToStorage("patients", patients) }, [patients])
+  useEffect(() => { saveToStorage("patientReports", patientReports) }, [patientReports])
   useEffect(() => { saveToStorage("sessions", sessions) }, [sessions])
   useEffect(() => { saveToStorage("appointments", appointments) }, [appointments])
   useEffect(() => { saveToStorage("payments", payments) }, [payments])
@@ -305,6 +313,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
 
         const [
           remotePatients,
+          remotePatientReports,
           remoteSessions,
           remoteAppointments,
           remotePayments,
@@ -317,6 +326,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
           profile,
         ] = await Promise.all([
           fetchPatientsFromSupabase(clinicContext.clinicId),
+          fetchPatientReportsFromSupabase(clinicContext.clinicId),
           fetchSessionsFromSupabase(clinicContext.clinicId),
           fetchAppointmentsFromSupabase(clinicContext.clinicId),
           fetchPaymentsFromSupabase(clinicContext.clinicId),
@@ -330,6 +340,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         ])
         if (cancelled) return
         setPatients(remotePatients)
+        setPatientReports(remotePatientReports)
         setSessions(remoteSessions)
         setAppointments(remoteAppointments)
         setPayments(remotePayments)
@@ -454,6 +465,35 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
       `${p.firstName} ${p.lastName}`.toLowerCase().includes(q)
     )
   }, [patients])
+
+  const addPatientReport = useCallback((data: Omit<PatientReport, "id" | "clinicId" | "createdAt">) => {
+    const createdAt = new Date().toISOString().split("T")[0]
+    const report: PatientReport = {
+      ...data,
+      id: generateId("rep"),
+      clinicId: clinic.id,
+      createdAt,
+    }
+    setPatientReports((prev) => [report, ...prev])
+
+    if (supabaseEnabled) {
+      void createPatientReportInSupabase(clinic.id, data)
+        .then((remoteReport) => {
+          setPatientReports((prev) => prev.map((item) => (item.id === report.id ? remoteReport : item)))
+        })
+        .catch((error) => {
+          console.error("No se pudo crear informe de paciente en Supabase", error)
+        })
+    }
+
+    return report
+  }, [clinic.id, supabaseEnabled])
+
+  const getPatientReports = useCallback((patientId: string) => {
+    return patientReports
+      .filter((report) => report.patientId === patientId)
+      .sort((a, b) => b.date.localeCompare(a.date))
+  }, [patientReports])
 
   // Sessions
   const addSession = useCallback((data: Omit<Session, "id" | "clinicId" | "createdAt">) => {
@@ -832,11 +872,11 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   }, [supabaseEnabled])
 
   const value: ClinicContextType = {
-    clinic, patients, sessions, appointments, payments, expenses, waitingList, exercises, exerciseCategories, exerciseSubcategories, routines, templates,
+    clinic, patients, patientReports, sessions, appointments, payments, expenses, waitingList, exercises, exerciseCategories, exerciseSubcategories, routines, templates,
     authReady,
     isAuthenticated, currentUser,
     login, logout,
-    addPatient, updatePatient, deletePatient, getPatient, searchPatients,
+    addPatient, updatePatient, deletePatient, getPatient, searchPatients, addPatientReport, getPatientReports,
     addSession, updateSession, deleteSession, getPatientSessions,
     addAppointment, updateAppointment, deleteAppointment, getAppointmentsByDate,
     addPayment, updatePayment, deletePayment, getPatientPayments,

@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Phone, Mail, MapPin, Calendar, Paperclip, FileImage, FileText, Pencil, FileDown } from "lucide-react"
+import { ArrowLeft, Phone, Mail, MapPin, Calendar, Paperclip, FileImage, FileText, Pencil, FileDown, FilePlus2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -16,9 +16,10 @@ import { useClinic } from "@/lib/store"
 import { format, parseISO, differenceInYears, isValid } from "date-fns"
 import { es } from "date-fns/locale"
 import { toast } from "sonner"
-import type { Patient, Session } from "@/lib/types"
+import type { Patient, PatientReport, Session } from "@/lib/types"
 import Link from "next/link"
 import { formatMeasurementLabel, getMeasurementComparisonsBySession } from "@/lib/session-measurements"
+import { PatientReportDialog } from "./patient-report-dialog"
 
 interface PatientProfileProps {
   patient: Patient
@@ -26,12 +27,14 @@ interface PatientProfileProps {
 
 export function PatientProfile({ patient }: PatientProfileProps) {
   const router = useRouter()
-  const { updatePatient, updateSession, getPatientSessions, getPatientPayments } = useClinic()
+  const { updatePatient, updateSession, getPatientSessions, getPatientPayments, addPatientReport, getPatientReports } = useClinic()
   const [activeTab, setActiveTab] = useState("historia")
   const [editingSession, setEditingSession] = useState<Session | null>(null)
+  const [reportDialogOpen, setReportDialogOpen] = useState(false)
 
   const sessions = getPatientSessions(patient.id)
   const payments = getPatientPayments(patient.id)
+  const reports = getPatientReports(patient.id)
   const measurementComparisons = getMeasurementComparisonsBySession(sessions)
   const age = differenceInYears(new Date(), parseISO(patient.dateOfBirth))
   const patientAttachments = Array.isArray(patient.attachments) ? patient.attachments : []
@@ -80,6 +83,86 @@ export function PatientProfile({ patient }: PatientProfileProps) {
 
   const renderText = (value: string | undefined, fallback = "No registrado") =>
     escapeHtml((value || "").trim() || fallback).replaceAll("\n", "<br/>")
+
+  const openPrintHtml = (html: string) => {
+    const printWindow = window.open("", "_blank")
+    if (!printWindow) {
+      toast.error("No se pudo abrir la vista de impresion. Habilita pop-ups e intenta de nuevo.")
+      return
+    }
+
+    printWindow.document.open()
+    printWindow.document.write(html)
+    printWindow.document.close()
+    printWindow.focus()
+    printWindow.print()
+  }
+
+  const buildPatientReportHtml = (report: Pick<PatientReport, "date" | "diagnosis" | "additionalDetails" | "attachments">) => `
+    <!doctype html>
+    <html lang="es">
+      <head>
+        <meta charset="utf-8" />
+        <title>Informe - ${escapeHtml(`${patient.firstName} ${patient.lastName}`)}</title>
+        <style>
+          body { font-family: Arial, sans-serif; padding: 24px; color: #111827; }
+          h1 { margin: 0 0 8px; font-size: 22px; }
+          h2 { margin: 24px 0 8px; font-size: 18px; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; }
+          p { margin: 6px 0; line-height: 1.45; font-size: 13px; }
+          .meta { color: #4b5563; font-size: 12px; margin-bottom: 14px; }
+          .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; }
+          .section { border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; margin-top: 12px; }
+          ul { padding-left: 18px; }
+        </style>
+      </head>
+      <body>
+        <h1>Informe para paciente</h1>
+        <div class="meta">Emitido el ${escapeHtml(formatSafeDate(report.date))}</div>
+
+        <h2>Datos del paciente</h2>
+        <div class="grid">
+          <p><strong>Nombre:</strong> ${escapeHtml(`${patient.firstName} ${patient.lastName}`)}</p>
+          <p><strong>Cedula:</strong> ${escapeHtml(patient.cedula)}</p>
+          <p><strong>Telefono:</strong> ${renderText(patient.phone)}</p>
+          <p><strong>Email:</strong> ${renderText(patient.email, "No registrado")}</p>
+          <p><strong>Diagnostico base:</strong> ${renderText(patient.diagnosis, "Sin diagnostico registrado")}</p>
+          <p><strong>Contraindicaciones:</strong> ${renderText(patient.contraindications, "No tiene.")}</p>
+        </div>
+
+        <div class="section">
+          <h2>Diagnostico</h2>
+          <p>${renderText(report.diagnosis, "Sin diagnostico adicional")}</p>
+        </div>
+
+        <div class="section">
+          <h2>Detalles adicionales</h2>
+          <p>${renderText(report.additionalDetails, "Sin detalles adicionales")}</p>
+        </div>
+
+        <div class="section">
+          <h2>Adjuntos</h2>
+          ${
+            report.attachments.length === 0
+              ? "<p>Sin adjuntos.</p>"
+              : `<ul>${report.attachments.map((attachment) => `<li>${escapeHtml(attachment.name)}</li>`).join("")}</ul>`
+          }
+        </div>
+      </body>
+    </html>
+  `
+
+  const handleCreatePatientReport = (reportData: Omit<PatientReport, "id" | "clinicId" | "patientId" | "createdAt"> & { attachments: PatientReport["attachments"] }) => {
+    const created = addPatientReport({
+      patientId: patient.id,
+      date: reportData.date,
+      diagnosis: reportData.diagnosis,
+      additionalDetails: reportData.additionalDetails,
+      attachments: reportData.attachments,
+    })
+    toast.success("Informe creado correctamente")
+    openPrintHtml(buildPatientReportHtml(created))
+    setActiveTab("informes")
+  }
 
   const handleExportClinicalHistory = () => {
     const patientName = `${patient.firstName} ${patient.lastName}`
@@ -211,17 +294,7 @@ export function PatientProfile({ patient }: PatientProfileProps) {
       </html>
     `
 
-    const printWindow = window.open("", "_blank")
-    if (!printWindow) {
-      toast.error("No se pudo abrir la vista de impresion. Habilita pop-ups e intenta de nuevo.")
-      return
-    }
-
-    printWindow.document.open()
-    printWindow.document.write(html)
-    printWindow.document.close()
-    printWindow.focus()
-    printWindow.print()
+    openPrintHtml(html)
   }
 
   return (
@@ -249,10 +322,16 @@ export function PatientProfile({ patient }: PatientProfileProps) {
             </p>
           </div>
         </div>
-        <Button variant="outline" onClick={handleExportClinicalHistory}>
-          <FileDown className="mr-2 h-4 w-4" />
-          Exportar Historial Clinico
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setReportDialogOpen(true)}>
+            <FilePlus2 className="mr-2 h-4 w-4" />
+            Emitir informe
+          </Button>
+          <Button variant="outline" onClick={handleExportClinicalHistory}>
+            <FileDown className="mr-2 h-4 w-4" />
+            Exportar Historial Clinico
+          </Button>
+        </div>
       </div>
 
       {/* Quick Info Cards */}
@@ -360,6 +439,7 @@ export function PatientProfile({ patient }: PatientProfileProps) {
           <TabsTrigger value="historia">Historia clinica</TabsTrigger>
           <TabsTrigger value="sesiones">Sesiones ({sessions.length})</TabsTrigger>
           <TabsTrigger value="pagos">Pagos ({payments.length})</TabsTrigger>
+          <TabsTrigger value="informes">Informes ({reports.length})</TabsTrigger>
           <TabsTrigger value="datos">Editar datos</TabsTrigger>
         </TabsList>
 
@@ -493,6 +573,50 @@ export function PatientProfile({ patient }: PatientProfileProps) {
           </div>
         </TabsContent>
 
+        <TabsContent value="informes" className="mt-4">
+          <div className="flex flex-col gap-3">
+            {reports.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">No hay informes emitidos</p>
+            ) : (
+              reports.map((report) => (
+                <Card key={report.id}>
+                  <CardContent className="p-4">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold">Informe del {formatSafeDate(report.date)}</p>
+                        <p className="mt-1 text-sm text-foreground">{report.diagnosis || "Sin diagnostico adicional"}</p>
+                        {report.additionalDetails && (
+                          <p className="mt-2 text-sm text-muted-foreground">{report.additionalDetails}</p>
+                        )}
+                        {report.attachments.length > 0 && (
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {report.attachments.map((attachment) => (
+                              <a
+                                key={attachment.id}
+                                href={attachment.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2.5 py-1.5 text-xs hover:underline"
+                              >
+                                <Paperclip className="h-3 w-3 text-muted-foreground" />
+                                {attachment.name}
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <Button variant="outline" size="sm" onClick={() => openPrintHtml(buildPatientReportHtml(report))}>
+                        <FileDown className="mr-1.5 h-3.5 w-3.5" />
+                        Descargar PDF
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))
+            )}
+          </div>
+        </TabsContent>
+
         <TabsContent value="datos" className="mt-4">
           <PatientForm
             patient={patient}
@@ -508,6 +632,13 @@ export function PatientProfile({ patient }: PatientProfileProps) {
         session={editingSession}
         onOpenChange={(open) => !open && setEditingSession(null)}
         onSave={saveEditedSession}
+      />
+
+      <PatientReportDialog
+        open={reportDialogOpen}
+        onOpenChange={setReportDialogOpen}
+        initialDiagnosis={patient.diagnosis}
+        onSubmit={handleCreatePatientReport}
       />
     </div>
   )

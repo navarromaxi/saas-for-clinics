@@ -2,6 +2,7 @@ import { format, addDays, subDays } from "date-fns"
 import type {
   Clinic,
   Patient,
+  PatientReport,
   Session,
   Appointment,
   Payment,
@@ -381,6 +382,8 @@ export const mockWaitingList: WaitingListEntry[] = [
   { id: "wl-002", patientId: "pat-008", clinicId: CLINIC_ID, reason: "Necesita sesion adicional esta semana por aumento de dolor", priority: "alta", preferredDays: ["martes", "jueves", "viernes"], preferredTime: "Cualquier horario", addedAt: format(subDays(today, 2), "yyyy-MM-dd"), status: "esperando", notes: "Dolor ciatico agudizado" },
   { id: "wl-003", patientId: "pat-007", clinicId: CLINIC_ID, reason: "Prefiere turno por la tarde para no perder ensayo", priority: "media", preferredDays: ["lunes", "martes", "jueves"], preferredTime: "15:00 - 18:00", addedAt: format(subDays(today, 3), "yyyy-MM-dd"), status: "contactado", notes: "Se le ofrecio turno el jueves a las 16hs" },
 ]
+
+export const mockPatientReports: PatientReport[] = []
 
 export const mockExpenses: Expense[] = [
   { id: "exp-001", clinicId: CLINIC_ID, date: format(subDays(today, 20), "yyyy-MM-dd"), category: "alquiler", amount: 180000, description: "Alquiler del consultorio", notes: "Mensual" },

@@ -38,6 +38,17 @@ export interface Patient {
   status: "activo" | "inactivo" | "alta"
 }
 
+export interface PatientReport {
+  id: string
+  clinicId: string
+  patientId: string
+  date: string
+  diagnosis: string
+  additionalDetails: string
+  attachments: Attachment[]
+  createdAt: string
+}
+
 export interface Session {
   id: string
   patientId: string
