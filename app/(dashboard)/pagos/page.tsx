@@ -33,6 +33,17 @@ export default function PagosPage() {
     setSearch(value)
   }, [])
 
+  const matchesMethodFilter = (methodFilterValue: string, payment: (typeof payments)[number]) => {
+    if (methodFilterValue === "todos") return true
+    if (methodFilterValue === "tarjeta_credito") {
+      return payment.method === "tarjeta" && payment.cardType === "credito"
+    }
+    if (methodFilterValue === "tarjeta_debito") {
+      return payment.method === "tarjeta" && payment.cardType === "debito"
+    }
+    return payment.method === methodFilterValue
+  }
+
   const filtered = useMemo(() => {
     let result = [...payments]
 
@@ -53,9 +64,7 @@ export default function PagosPage() {
       result = result.filter((p) => p.status === statusFilter)
     }
 
-    if (methodFilter !== "todos") {
-      result = result.filter((p) => p.method === methodFilter)
-    }
+    result = result.filter((p) => matchesMethodFilter(methodFilter, p))
 
     return result.sort((a, b) => b.date.localeCompare(a.date))
   }, [payments, patients, search, statusFilter, methodFilter])
@@ -117,7 +126,8 @@ export default function PagosPage() {
           <SelectContent>
             <SelectItem value="todos">Todos los metodos</SelectItem>
             <SelectItem value="efectivo">Efectivo</SelectItem>
-            <SelectItem value="tarjeta">Tarjeta</SelectItem>
+            <SelectItem value="tarjeta_debito">Tarjeta de Debito</SelectItem>
+            <SelectItem value="tarjeta_credito">Tarjeta de Credito</SelectItem>
             <SelectItem value="transferencia">Transferencia</SelectItem>
             <SelectItem value="seguro">Seguro</SelectItem>
           </SelectContent>

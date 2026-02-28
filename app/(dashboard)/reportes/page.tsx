@@ -12,6 +12,8 @@ import { Badge } from "@/components/ui/badge"
 const paymentMethodLabel: Record<string, string> = {
   efectivo: "Efectivo",
   tarjeta: "Tarjeta",
+  tarjeta_credito: "Tarjeta de Credito",
+  tarjeta_debito: "Tarjeta de Debito",
   transferencia: "Transferencia",
   seguro: "Seguro",
 }
@@ -78,7 +80,8 @@ export default function ReportesPage() {
   const incomeByMethod = useMemo(() => {
     const summary = new Map<string, number>()
     for (const payment of payments.filter((item) => item.date.startsWith(selectedMonth) && item.status === "pagado")) {
-      summary.set(payment.method, (summary.get(payment.method) ?? 0) + payment.amount)
+      const key = payment.method === "tarjeta" && payment.cardType ? `tarjeta_${payment.cardType}` : payment.method
+      summary.set(key, (summary.get(key) ?? 0) + payment.amount)
     }
     return Array.from(summary.entries())
       .map(([method, amount]) => ({ method, amount }))

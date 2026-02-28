@@ -9,6 +9,7 @@ type PaymentRow = {
   amount: number | string
   method: Payment["method"]
   card_type: Payment["cardType"] | null
+  card_brand: string | null
   status: Payment["status"]
   date: string
   description: string | null
@@ -23,6 +24,7 @@ function mapPaymentRow(row: PaymentRow): Payment {
     amount: Number(row.amount),
     method: row.method,
     cardType: row.card_type ?? undefined,
+    cardBrand: row.card_brand ?? undefined,
     status: row.status,
     date: row.date,
     description: row.description ?? "",
@@ -48,7 +50,9 @@ function isMissingCardTypeColumnError(error: any): boolean {
     code === "42703" ||
     code === "PGRST204" ||
     details.includes("card_type") ||
-    message.includes("card_type")
+    message.includes("card_type") ||
+    details.includes("card_brand") ||
+    message.includes("card_brand")
   )
 }
 
@@ -60,6 +64,7 @@ function mapPaymentToInsert(clinicId: string, payment: Omit<Payment, "id" | "cli
     amount: payment.amount,
     method: payment.method,
     card_type: payment.method === "tarjeta" ? (payment.cardType ?? "otra") : null,
+    card_brand: payment.method === "tarjeta" ? (payment.cardBrand ?? null) : null,
     status: payment.status,
     date: payment.date,
     description: payment.description ?? "",
@@ -92,6 +97,7 @@ export async function createPaymentInSupabase(
   if (error && isMissingCardTypeColumnError(error)) {
     const fallbackPayload = mapPaymentToInsert(clinicId, payment)
     delete (fallbackPayload as any).card_type
+    delete (fallbackPayload as any).card_brand
     const retry = await supabase.from("payments").insert(fallbackPayload).select("*").single()
     data = retry.data
     error = retry.error
@@ -110,7 +116,9 @@ export async function updatePaymentInSupabase(id: string, data: Partial<Payment>
   if (data.amount !== undefined) payload.amount = data.amount
   if (data.method !== undefined) payload.method = data.method
   if (data.cardType !== undefined) payload.card_type = data.cardType || null
+  if (data.cardBrand !== undefined) payload.card_brand = data.cardBrand || null
   if (data.method !== undefined && data.method !== "tarjeta") payload.card_type = null
+  if (data.method !== undefined && data.method !== "tarjeta") payload.card_brand = null
   if (data.status !== undefined) payload.status = data.status
   if (data.date !== undefined) payload.date = data.date
   if (data.description !== undefined) payload.description = data.description ?? ""
@@ -118,8 +126,9 @@ export async function updatePaymentInSupabase(id: string, data: Partial<Payment>
   if (Object.keys(payload).length === 0) return
 
   let { error } = await supabase.from("payments").update(payload).eq("id", id)
-  if (error && isMissingCardTypeColumnError(error) && "card_type" in payload) {
+  if (error && isMissingCardTypeColumnError(error) && ("card_type" in payload || "card_brand" in payload)) {
     delete payload.card_type
+    delete payload.card_brand
     const retry = await supabase.from("payments").update(payload).eq("id", id)
     error = retry.error
   }

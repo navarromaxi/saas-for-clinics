@@ -99,8 +99,10 @@ export function PaymentTable({ payments, onDelete, onViewPatient }: PaymentTable
                   ${payment.amount.toLocaleString("es-AR")}
                 </TableCell>
                 <TableCell>
-                  {methodLabels[payment.method] || payment.method}
-                  {payment.method === "tarjeta" && payment.cardType ? ` (${cardTypeLabels[payment.cardType] || payment.cardType})` : ""}
+                  {payment.method === "tarjeta" && payment.cardType
+                    ? `Tarjeta de ${cardTypeLabels[payment.cardType] || payment.cardType}`
+                    : (methodLabels[payment.method] || payment.method)}
+                  {payment.method === "tarjeta" && payment.cardBrand ? ` - ${payment.cardBrand}` : ""}
                 </TableCell>
                 <TableCell>
                   <StatusBadge status={payment.status} />

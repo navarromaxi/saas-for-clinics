@@ -74,6 +74,7 @@ export interface Payment {
   amount: number
   method: "efectivo" | "tarjeta" | "transferencia" | "seguro"
   cardType?: "credito" | "debito" | "otra"
+  cardBrand?: string
   status: "pendiente" | "pagado" | "anulado"
   date: string
   description?: string

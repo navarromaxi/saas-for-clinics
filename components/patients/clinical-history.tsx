@@ -85,25 +85,24 @@ export function ClinicalHistory({ patientId }: ClinicalHistoryProps) {
                 )}
 
                 {attachments.length > 0 && (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {attachments.map((att) => (
-                    <div
-                      key={att.id}
-                      className="flex items-center gap-1.5 rounded-md bg-muted px-2.5 py-1.5 text-xs"
-                    >
-                      <Paperclip className="h-3 w-3 text-muted-foreground" />
-                      <a
-                        href={att.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-foreground hover:underline"
-                      >
-                        {att.name}
-                      </a>
+                  <div className="mb-2">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Documentos de la sesion</p>
+                    <div className="flex flex-col gap-2">
+                      {attachments.map((att) => (
+                        <a
+                          key={att.id}
+                          href={att.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex w-fit items-center gap-1.5 rounded-md bg-muted px-2.5 py-1.5 text-xs text-foreground hover:underline"
+                        >
+                          <Paperclip className="h-3 w-3 text-muted-foreground" />
+                          {att.name}
+                        </a>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              )}
+                  </div>
+                )}
               </CardContent>
             </Card>
           </div>

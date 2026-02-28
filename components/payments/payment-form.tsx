@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -32,15 +32,34 @@ import { Textarea } from "@/components/ui/textarea"
 import { useClinic } from "@/lib/store"
 import { format } from "date-fns"
 import { toast } from "sonner"
+import type { Payment } from "@/lib/types"
+
+const cardBrandsFromGym = [
+  "VISA",
+  "OCA",
+  "MASTER",
+  "CABAL",
+  "AMEX",
+  "TARJETA D",
+  "MERCADO PAGO",
+] as const
+
+const paymentMethodOptions = [
+  { value: "efectivo", label: "Efectivo" },
+  { value: "transferencia", label: "Transferencia" },
+  { value: "seguro", label: "Seguro" },
+  { value: "tarjeta_debito", label: "Tarjeta de Debito" },
+  { value: "tarjeta_credito", label: "Tarjeta de Credito" },
+] as const
 
 const paymentSchema = z.object({
   patientId: z.string().min(1, "Seleccione un paciente"),
   sessionId: z.string().optional().transform((value) => (value && value !== "none" ? value : undefined)),
   amount: z.coerce.number().positive("El monto debe ser mayor a 0"),
-  method: z.enum(["efectivo", "tarjeta", "transferencia", "seguro"], {
+  method: z.enum(["efectivo", "transferencia", "seguro", "tarjeta_debito", "tarjeta_credito"], {
     required_error: "Seleccione un metodo de pago",
   }),
-  cardType: z.enum(["credito", "debito", "otra"]).optional(),
+  cardBrand: z.string().optional(),
   status: z.enum(["pendiente", "pagado", "anulado"], {
     required_error: "Seleccione un estado",
   }),
@@ -65,21 +84,26 @@ const paymentSchema = z.object({
     })
   }
 
-  if (data.method === "tarjeta" && !data.cardType) {
+  if (data.method.startsWith("tarjeta_") && !data.cardBrand) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      path: ["cardType"],
-      message: "Seleccione el tipo de tarjeta",
+      path: ["cardBrand"],
+      message: "Seleccione la marca de tarjeta",
     })
   }
 })
 
 type PaymentFormData = z.infer<typeof paymentSchema>
+type PaymentFormSubmitData = Omit<PaymentFormData, "method" | "cardType" | "cardBrand"> & {
+  method: Payment["method"]
+  cardType?: Payment["cardType"]
+  cardBrand?: string
+}
 
 interface PaymentFormProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSubmit: (data: PaymentFormData) => void
+  onSubmit: (data: PaymentFormSubmitData) => void
 }
 
 export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) {
@@ -93,7 +117,7 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
       sessionId: "",
       amount: 15000,
       method: "efectivo",
-      cardType: undefined,
+      cardBrand: undefined,
       status: "pagado",
       date: format(new Date(), "yyyy-MM-dd"),
       description: "",
@@ -102,6 +126,12 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
 
   const selectedPatientId = form.watch("patientId")
   const selectedMethod = form.watch("method")
+  const selectedMethodIsCard = selectedMethod.startsWith("tarjeta_")
+
+  useEffect(() => {
+    if (selectedMethodIsCard) return
+    form.setValue("cardBrand", undefined, { shouldDirty: true, shouldValidate: false })
+  }, [form, selectedMethodIsCard])
   const filteredPatients = useMemo(() => {
     if (!patientSearch.trim()) return patients
     const q = patientSearch.toLowerCase()
@@ -116,10 +146,20 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
     : []
 
   const handleSubmit = (data: PaymentFormData) => {
-    onSubmit({
+    const cardType = data.method === "tarjeta_credito" ? "credito" : data.method === "tarjeta_debito" ? "debito" : undefined
+    const normalizedMethod: Payment["method"] =
+      cardType
+        ? "tarjeta"
+        : data.method === "efectivo" || data.method === "transferencia" || data.method === "seguro"
+          ? data.method
+          : "tarjeta"
+    const submitData: PaymentFormSubmitData = {
       ...data,
-      cardType: data.method === "tarjeta" ? data.cardType : undefined,
-    })
+      method: normalizedMethod,
+      cardType,
+      cardBrand: cardType ? data.cardBrand : undefined,
+    }
+    onSubmit(submitData)
     form.reset()
     setPatientSearch("")
     onOpenChange(false)
@@ -239,10 +279,9 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="efectivo">Efectivo</SelectItem>
-                        <SelectItem value="tarjeta">Tarjeta</SelectItem>
-                        <SelectItem value="transferencia">Transferencia</SelectItem>
-                        <SelectItem value="seguro">Seguro</SelectItem>
+                        {paymentMethodOptions.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                     <FormMessage />
@@ -273,29 +312,31 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
               />
             </div>
 
-            {selectedMethod === "tarjeta" && (
-              <FormField
-                control={form.control}
-                name="cardType"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Tipo de tarjeta</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Seleccionar tipo de tarjeta" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="credito">Credito</SelectItem>
-                        <SelectItem value="debito">Debito</SelectItem>
-                        <SelectItem value="otra">Otra</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+            {selectedMethodIsCard && (
+              <div className="grid grid-cols-1 gap-4">
+                <FormField
+                  control={form.control}
+                  name="cardBrand"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Marca de tarjeta</FormLabel>
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Seleccionar tarjeta" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {cardBrandsFromGym.map((brand) => (
+                            <SelectItem key={brand} value={brand}>{brand}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
             )}
 
             <FormField

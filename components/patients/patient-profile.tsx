@@ -33,6 +33,16 @@ export function PatientProfile({ patient }: PatientProfileProps) {
   const payments = getPatientPayments(patient.id)
   const age = differenceInYears(new Date(), parseISO(patient.dateOfBirth))
   const patientAttachments = Array.isArray(patient.attachments) ? patient.attachments : []
+  const formatPaymentMethod = (method: string, cardType?: string, cardBrand?: string) => {
+    if (method === "tarjeta") {
+      const label = cardType === "credito" ? "Tarjeta de credito" : cardType === "debito" ? "Tarjeta de debito" : "Tarjeta"
+      return cardBrand ? `${label} - ${cardBrand}` : label
+    }
+    if (method === "transferencia") return "Transferencia"
+    if (method === "efectivo") return "Efectivo"
+    if (method === "seguro") return "Seguro"
+    return method
+  }
 
   const formatSafeDate = (value: string) => {
     const parsed = parseISO(value)
@@ -369,7 +379,7 @@ export function PatientProfile({ patient }: PatientProfileProps) {
                     <div>
                       <p className="text-sm font-medium">{payment.description || "Sin descripcion"}</p>
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        {format(parseISO(payment.date), "d MMM yyyy", { locale: es })} | {payment.method}
+                        {format(parseISO(payment.date), "d MMM yyyy", { locale: es })} | {formatPaymentMethod(payment.method, payment.cardType, payment.cardBrand)}
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
