@@ -121,6 +121,8 @@ export default function EjerciciosPage() {
       const found = exercises.find((exercise) => exercise.id === item.exerciseId)
       return {
         name: found?.name || `Ejercicio ${item.exerciseId}`,
+        repetitions: found?.repetitions || "",
+        instructions: found?.instructions || "",
         videoUrl: item.videoUrl || found?.videoUrl || "",
       }
     })
@@ -149,13 +151,15 @@ export default function EjerciciosPage() {
     const rows = getRoutineExerciseRows(routine)
     downloadExcelWorkbook(`rutina_${routine.name.replace(/\s+/g, "_")}.xls`, [{
       name: "Rutina",
-      headers: ["Rutina", "Objetivo", "Dificultad", "Orden", "Ejercicio", "Dosificacion", "Video"],
+      headers: ["Rutina", "Objetivo", "Dificultad", "Orden", "Ejercicio", "Repeticiones / Duracion", "Instrucciones", "Dosificacion", "Video"],
       rows: routine.exerciseItems.map((item, index) => [
         routine.name,
         routine.goal,
         routine.difficulty,
         item.order || index + 1,
         rows[index]?.name || item.exerciseId,
+        rows[index]?.repetitions || "",
+        rows[index]?.instructions || "",
         item.prescription || "",
         item.videoUrl || rows[index]?.videoUrl || "",
       ]),
