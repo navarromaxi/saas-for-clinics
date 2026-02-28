@@ -11,7 +11,7 @@ import { toast } from "sonner"
 import type { Appointment } from "@/lib/types"
 
 export default function AgendaPage() {
-  const { addAppointment, updateAppointment } = useClinic()
+  const { addAppointment, updateAppointment, deleteAppointment } = useClinic()
   const [formOpen, setFormOpen] = useState(false)
   const [editingAppointment, setEditingAppointment] = useState<Appointment | undefined>()
   const [defaultDate, setDefaultDate] = useState<string>()
@@ -75,6 +75,16 @@ export default function AgendaPage() {
         defaultDate={defaultDate}
         defaultTime={defaultTime}
         onSubmit={handleSubmit}
+        onDelete={
+          editingAppointment
+            ? () => {
+                deleteAppointment(editingAppointment.id)
+                toast.success("Turno eliminado")
+                setFormOpen(false)
+                setEditingAppointment(undefined)
+              }
+            : undefined
+        }
       />
     </div>
   )

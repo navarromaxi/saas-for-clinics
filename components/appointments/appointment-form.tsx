@@ -72,6 +72,7 @@ interface AppointmentFormProps {
   defaultDate?: string
   defaultTime?: string
   onSubmit: (data: AppointmentFormData) => void
+  onDelete?: () => void
 }
 
 export function AppointmentForm({
@@ -81,9 +82,13 @@ export function AppointmentForm({
   defaultDate,
   defaultTime,
   onSubmit,
+  onDelete,
 }: AppointmentFormProps) {
   const { patients } = useClinic()
   const activePatients = patients.filter((p) => p.status === "activo")
+  const selectablePatients = appointment
+    ? Array.from(new Map([...activePatients, ...patients.filter((p) => p.id === appointment.patientId)].map((p) => [p.id, p])).values())
+    : activePatients
 
   const {
     register,
@@ -120,6 +125,20 @@ export function AppointmentForm({
   const startTime = watch("startTime")
 
   useEffect(() => {
+    if (!open) return
+
+    reset({
+      patientId: appointment?.patientId ?? "",
+      date: appointment?.date ?? defaultDate ?? "",
+      startTime: appointment?.startTime ?? defaultTime ?? "",
+      endTime: appointment?.endTime ?? (appointment?.startTime ?? defaultTime ? addMinutesToTime(appointment?.startTime ?? defaultTime ?? "", 60) : ""),
+      type: appointment?.type ?? "Sesion de tratamiento",
+      status: appointment?.status ?? "programado",
+      notes: appointment?.notes ?? "",
+    })
+  }, [appointment, defaultDate, defaultTime, open, reset])
+
+  useEffect(() => {
     if (!startTime) {
       setValue("endTime", "", { shouldDirty: true, shouldValidate: true })
       return
@@ -141,7 +160,7 @@ export function AppointmentForm({
                 <SelectValue placeholder="Seleccionar paciente" />
               </SelectTrigger>
               <SelectContent>
-                {activePatients.map((p) => (
+                {selectablePatients.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
                     {p.firstName} {p.lastName} - {p.cedula}
                   </SelectItem>
@@ -209,6 +228,11 @@ export function AppointmentForm({
           </div>
 
           <div className="flex justify-end gap-2">
+            {appointment && onDelete && (
+              <Button type="button" variant="destructive" onClick={onDelete} disabled={isSubmitting}>
+                Eliminar turno
+              </Button>
+            )}
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
               Cancelar
             </Button>
