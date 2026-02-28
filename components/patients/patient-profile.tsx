@@ -2,16 +2,15 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Phone, Mail, MapPin, Calendar, Paperclip, FileImage, FileText, Pencil, FileDown, FilePlus2 } from "lucide-react"
+import { ArrowLeft, Phone, Mail, MapPin, Calendar, Paperclip, FileImage, FileText, FileDown, FilePlus2, Eye } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { StatusBadge } from "@/components/shared/status-badge"
 import { ClinicalHistory } from "./clinical-history"
 import { PatientForm } from "./patient-form"
 import type { PatientFormData } from "./patient-form"
-import { SessionEditDialog } from "@/components/sessions/session-edit-dialog"
 import { useClinic } from "@/lib/store"
 import { format, parseISO, differenceInYears, isValid } from "date-fns"
 import { es } from "date-fns/locale"
@@ -20,6 +19,7 @@ import type { Patient, PatientReport, Session } from "@/lib/types"
 import Link from "next/link"
 import { formatMeasurementLabel, getMeasurementComparisonsBySession } from "@/lib/session-measurements"
 import { PatientReportDialog } from "./patient-report-dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 
 interface PatientProfileProps {
   patient: Patient
@@ -27,9 +27,9 @@ interface PatientProfileProps {
 
 export function PatientProfile({ patient }: PatientProfileProps) {
   const router = useRouter()
-  const { updatePatient, updateSession, getPatientSessions, getPatientPayments, addPatientReport, getPatientReports } = useClinic()
+  const { updatePatient, getPatientSessions, getPatientPayments, addPatientReport, getPatientReports } = useClinic()
   const [activeTab, setActiveTab] = useState("historia")
-  const [editingSession, setEditingSession] = useState<Session | null>(null)
+  const [selectedSession, setSelectedSession] = useState<Session | null>(null)
   const [reportDialogOpen, setReportDialogOpen] = useState(false)
 
   const sessions = getPatientSessions(patient.id)
@@ -38,6 +38,7 @@ export function PatientProfile({ patient }: PatientProfileProps) {
   const measurementComparisons = getMeasurementComparisonsBySession(sessions)
   const age = differenceInYears(new Date(), parseISO(patient.dateOfBirth))
   const patientAttachments = Array.isArray(patient.attachments) ? patient.attachments : []
+
   const formatPaymentMethod = (method: string, cardType?: string, cardBrand?: string) => {
     if (method === "tarjeta") {
       const label = cardType === "credito" ? "Tarjeta de credito" : cardType === "debito" ? "Tarjeta de debito" : "Tarjeta"
@@ -53,11 +54,6 @@ export function PatientProfile({ patient }: PatientProfileProps) {
     const parsed = parseISO(value)
     if (!isValid(parsed)) return value
     return format(parsed, "d MMM yyyy", { locale: es })
-  }
-
-  const saveEditedSession = (sessionId: string, data: Partial<Session>) => {
-    updateSession(sessionId, data)
-    toast.success("Sesion actualizada correctamente")
   }
 
   const handleEditSubmit = (data: PatientFormData) => {
@@ -194,10 +190,10 @@ export function PatientProfile({ patient }: PatientProfileProps) {
                         .map(
                           (measurement) => `
                             <li>
-                              ${escapeHtml(formatMeasurementLabel(measurement))}: ${escapeHtml(String(measurement.valueDegrees))}째
+                              ${escapeHtml(formatMeasurementLabel(measurement))}: ${escapeHtml(String(measurement.valueDegrees))}�
                               ${
                                 typeof measurement.delta === "number"
-                                  ? ` (${measurement.delta > 0 ? "+" : ""}${escapeHtml(String(measurement.delta))}째 vs previa)`
+                                  ? ` (${measurement.delta > 0 ? "+" : ""}${escapeHtml(String(measurement.delta))}� vs previa)`
                                   : ""
                               }
                               ${measurement.notes ? ` - ${escapeHtml(measurement.notes)}` : ""}
@@ -235,8 +231,8 @@ export function PatientProfile({ patient }: PatientProfileProps) {
                       <td>${escapeHtml(measurement.joint)}</td>
                       <td>${escapeHtml(measurement.movement)}</td>
                       <td>${escapeHtml(measurement.side)}</td>
-                      <td>${escapeHtml(String(measurement.valueDegrees))}째</td>
-                      <td>${typeof measurement.delta === "number" ? `${measurement.delta > 0 ? "+" : ""}${escapeHtml(String(measurement.delta))}째` : "-"}</td>
+                      <td>${escapeHtml(String(measurement.valueDegrees))}�</td>
+                      <td>${typeof measurement.delta === "number" ? `${measurement.delta > 0 ? "+" : ""}${escapeHtml(String(measurement.delta))}�` : "-"}</td>
                     </tr>`,
                 )
                 .join("")}
@@ -299,7 +295,6 @@ export function PatientProfile({ patient }: PatientProfileProps) {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Header */}
       <div className="flex items-center gap-3">
         <Button variant="ghost" size="icon" onClick={() => router.push("/pacientes")}>
           <ArrowLeft className="h-4 w-4" />
@@ -334,7 +329,6 @@ export function PatientProfile({ patient }: PatientProfileProps) {
         </div>
       </div>
 
-      {/* Quick Info Cards */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardContent className="flex items-center gap-3 p-4">
@@ -376,7 +370,6 @@ export function PatientProfile({ patient }: PatientProfileProps) {
         </Card>
       </div>
 
-      {/* Diagnosis Card */}
       <Card>
         <CardContent className="p-4">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -433,7 +426,6 @@ export function PatientProfile({ patient }: PatientProfileProps) {
         </CardContent>
       </Card>
 
-      {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
           <TabsTrigger value="historia">Historia clinica</TabsTrigger>
@@ -452,98 +444,66 @@ export function PatientProfile({ patient }: PatientProfileProps) {
             {sessions.length === 0 ? (
               <p className="py-8 text-center text-sm text-muted-foreground">No hay sesiones registradas</p>
             ) : (
-              sessions.map((session) => (
-                <Card key={session.id}>
-                  <CardContent className="p-4">
-                    {(() => {
-                      const sessionMeasurements = measurementComparisons.get(session.id) ?? []
-                      return (
-                        <>
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold">
-                          {formatSafeDate(session.date)} - {session.type}
-                        </p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          {session.duration} minutos
-                          {session.templateUsed ? ` | Plantilla: ${session.templateUsed}` : ""}
-                        </p>
+              sessions.map((session) => {
+                const attachments = Array.isArray(session.attachments) ? session.attachments : []
+                return (
+                  <Card key={session.id}>
+                    <CardContent className="p-4">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold">
+                            {formatSafeDate(session.date)} - {session.type}
+                          </p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            {session.duration} minutos
+                            {session.templateUsed ? ` | Plantilla: ${session.templateUsed}` : ""}
+                          </p>
+                        </div>
+                        <Button size="sm" variant="outline" onClick={() => setSelectedSession(session)}>
+                          <Eye className="mr-1.5 h-3.5 w-3.5" />
+                          Ver detalles de la sesion
+                        </Button>
                       </div>
-                      <Button size="sm" variant="outline" onClick={() => setEditingSession(session)}>
-                        <Pencil className="mr-1.5 h-3.5 w-3.5" />
-                        Editar sesion
-                      </Button>
-                    </div>
 
-                    {session.objectives && (
-                      <div className="mt-3">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Objetivos</p>
-                        <p className="text-sm text-foreground">{session.objectives}</p>
-                      </div>
-                    )}
-                    {session.techniques && (
-                      <div className="mt-2">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tecnicas</p>
-                        <p className="text-sm text-foreground">{session.techniques}</p>
-                      </div>
-                    )}
-                    {session.evolution && (
-                      <div className="mt-2">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Evolucion</p>
-                        <p className="text-sm text-foreground">{session.evolution}</p>
-                      </div>
-                    )}
-                    {session.notes && (
-                      <div className="mt-2">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Notas</p>
-                        <p className="text-sm text-muted-foreground">{session.notes}</p>
-                      </div>
-                    )}
+                      {session.objectives && (
+                        <div className="mt-3">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Objetivos</p>
+                          <p className="text-sm text-foreground">{session.objectives}</p>
+                        </div>
+                      )}
+                      {session.evolution && (
+                        <div className="mt-2">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Evolucion</p>
+                          <p className="text-sm text-foreground">{session.evolution}</p>
+                        </div>
+                      )}
+                      {session.notes && (
+                        <div className="mt-2">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Notas</p>
+                          <p className="text-sm text-muted-foreground">{session.notes}</p>
+                        </div>
+                      )}
 
-                    {sessionMeasurements.length > 0 && (
-                      <div className="mt-3">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Rangos articulares</p>
-                        <div className="mt-1 space-y-2">
-                          {sessionMeasurements.map((measurement) => (
-                            <div key={measurement.id} className="rounded-md border bg-muted/20 px-3 py-2">
-                              <p className="text-sm font-medium">
-                                {formatMeasurementLabel(measurement)}: {measurement.valueDegrees}째
-                              </p>
-                              {typeof measurement.delta === "number" && (
-                                <p className={`text-xs ${measurement.delta > 0 ? "text-emerald-600" : measurement.delta < 0 ? "text-amber-600" : "text-muted-foreground"}`}>
-                                  {measurement.delta > 0 ? "+" : ""}
-                                  {measurement.delta}째 vs sesion previa
-                                </p>
-                              )}
-                              {measurement.notes && <p className="text-xs text-muted-foreground">{measurement.notes}</p>}
-                            </div>
+                      {attachments.length > 0 && (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {attachments.map((att) => (
+                            <a
+                              key={att.id}
+                              href={att.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2.5 py-1.5 text-xs hover:underline"
+                            >
+                              <Paperclip className="h-3 w-3 text-muted-foreground" />
+                              {att.name}
+                            </a>
                           ))}
                         </div>
-                      </div>
-                    )}
-
-                    {Array.isArray(session.attachments) && session.attachments.length > 0 && (
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        {session.attachments.map((att) => (
-                          <a
-                            key={att.id}
-                            href={att.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2.5 py-1.5 text-xs hover:underline"
-                          >
-                            <Paperclip className="h-3 w-3 text-muted-foreground" />
-                            {att.name}
-                          </a>
-                        ))}
-                      </div>
-                    )}
-                        </>
-                      )
-                    })()}
-                  </CardContent>
-                </Card>
-              ))
+                      )}
+                    </CardContent>
+                  </Card>
+                )
+              })
             )}
           </div>
         </TabsContent>
@@ -626,13 +586,90 @@ export function PatientProfile({ patient }: PatientProfileProps) {
         </TabsContent>
       </Tabs>
 
-      <SessionEditDialog
-        key={editingSession?.id ?? "patient-session-edit"}
-        open={!!editingSession}
-        session={editingSession}
-        onOpenChange={(open) => !open && setEditingSession(null)}
-        onSave={saveEditedSession}
-      />
+      <Dialog open={!!selectedSession} onOpenChange={(open) => !open && setSelectedSession(null)}>
+        <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
+          {selectedSession && (
+            <>
+              <DialogHeader>
+                <DialogTitle>
+                  {formatSafeDate(selectedSession.date)} - {selectedSession.type}
+                </DialogTitle>
+              </DialogHeader>
+              <div className="flex flex-col gap-4">
+                <p className="text-sm text-muted-foreground">
+                  {selectedSession.duration} minutos
+                  {selectedSession.templateUsed ? ` | Plantilla: ${selectedSession.templateUsed}` : ""}
+                </p>
+
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Objetivos</p>
+                  <p className="text-sm text-foreground">{selectedSession.objectives || "Sin objetivos registrados"}</p>
+                </div>
+
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tecnicas</p>
+                  <p className="text-sm text-foreground">{selectedSession.techniques || "Sin tecnicas registradas"}</p>
+                </div>
+
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Evolucion</p>
+                  <p className="text-sm text-foreground">{selectedSession.evolution || "Sin evolucion registrada"}</p>
+                </div>
+
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Notas</p>
+                  <p className="text-sm text-muted-foreground">{selectedSession.notes || "Sin notas"}</p>
+                </div>
+
+                {(() => {
+                  const sessionMeasurements = measurementComparisons.get(selectedSession.id) ?? []
+                  return sessionMeasurements.length > 0 ? (
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Rangos articulares</p>
+                      <div className="mt-2 space-y-2">
+                        {sessionMeasurements.map((measurement) => (
+                          <div key={measurement.id} className="rounded-md border bg-muted/20 px-3 py-2">
+                            <p className="text-sm font-medium">
+                              {formatMeasurementLabel(measurement)}: {measurement.valueDegrees}�
+                            </p>
+                            {typeof measurement.delta === "number" && (
+                              <p className={`text-xs ${measurement.delta > 0 ? "text-emerald-600" : measurement.delta < 0 ? "text-amber-600" : "text-muted-foreground"}`}>
+                                {measurement.delta > 0 ? "+" : ""}
+                                {measurement.delta}� vs sesion previa
+                              </p>
+                            )}
+                            {measurement.notes && <p className="text-xs text-muted-foreground">{measurement.notes}</p>}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null
+                })()}
+
+                {Array.isArray(selectedSession.attachments) && selectedSession.attachments.length > 0 && (
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Documentos de la sesion</p>
+                    <div className="mt-2 flex flex-col gap-2">
+                      {selectedSession.attachments.map((att) => (
+                        <a
+                          key={att.id}
+                          href={att.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex w-fit items-center gap-1.5 rounded-md bg-muted px-2.5 py-1.5 text-xs hover:underline"
+                        >
+                          <Paperclip className="h-3 w-3 text-muted-foreground" />
+                          {att.name}
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <PatientReportDialog
         open={reportDialogOpen}
