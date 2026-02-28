@@ -109,12 +109,30 @@ export interface Exercise {
   name: string
   description: string
   category: string
+  subcategory?: string
   muscleGroup: string
   difficulty: "basico" | "intermedio" | "avanzado"
   instructions: string
   repetitions: string
   videoUrl?: string
   imageUrl?: string
+}
+
+export interface ExerciseCategory {
+  id: string
+  clinicId: string
+  name: string
+  sortOrder: number
+  isActive: boolean
+}
+
+export interface ExerciseSubcategory {
+  id: string
+  clinicId: string
+  categoryId: string
+  name: string
+  sortOrder: number
+  isActive: boolean
 }
 
 export interface RoutineExerciseItem {

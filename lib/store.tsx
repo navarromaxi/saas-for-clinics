@@ -9,6 +9,8 @@ import type {
   Expense,
   WaitingListEntry,
   Exercise,
+  ExerciseCategory,
+  ExerciseSubcategory,
   Routine,
   Clinic,
 } from "./types"
@@ -21,6 +23,8 @@ import {
   mockWaitingList,
   mockExpenses,
   mockExercises,
+  defaultExerciseCategories,
+  defaultExerciseSubcategories,
   mockRoutines,
   sessionTemplates as defaultTemplates,
 } from "./mock-data"
@@ -69,6 +73,13 @@ import {
   updateExerciseInSupabase,
 } from "./supabase/exercises"
 import {
+  createExerciseCategoryInSupabase,
+  createExerciseSubcategoryInSupabase,
+  ensureDefaultExerciseTaxonomyInSupabase,
+  updateExerciseCategoryInSupabase,
+  updateExerciseSubcategoryInSupabase,
+} from "./supabase/exercise-taxonomy"
+import {
   createRoutineInSupabase,
   deleteRoutineInSupabase,
   fetchRoutinesFromSupabase,
@@ -88,6 +99,8 @@ interface ClinicState {
   expenses: Expense[]
   waitingList: WaitingListEntry[]
   exercises: Exercise[]
+  exerciseCategories: ExerciseCategory[]
+  exerciseSubcategories: ExerciseSubcategory[]
   routines: Routine[]
   templates: SessionTemplate[]
   authReady: boolean
@@ -132,6 +145,10 @@ interface ClinicActions {
   addExercise: (exercise: Omit<Exercise, "id" | "clinicId">) => Exercise
   updateExercise: (id: string, data: Partial<Exercise>) => void
   deleteExercise: (id: string) => void
+  addExerciseCategory: (data: Omit<ExerciseCategory, "id" | "clinicId">) => ExerciseCategory
+  updateExerciseCategory: (id: string, data: Partial<ExerciseCategory>) => void
+  addExerciseSubcategory: (data: Omit<ExerciseSubcategory, "id" | "clinicId">) => ExerciseSubcategory
+  updateExerciseSubcategory: (id: string, data: Partial<ExerciseSubcategory>) => void
   // Routines
   addRoutine: (routine: Omit<Routine, "id" | "clinicId" | "createdAt" | "updatedAt">) => Routine
   updateRoutine: (id: string, data: Partial<Routine>) => void
@@ -181,6 +198,8 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const [expenses, setExpenses] = useState<Expense[]>(() => (supabaseEnabled ? [] : loadFromStorage("expenses", mockExpenses)))
   const [waitingList, setWaitingList] = useState<WaitingListEntry[]>(() => (supabaseEnabled ? [] : loadFromStorage("waitingList", mockWaitingList)))
   const [exercises, setExercises] = useState<Exercise[]>(() => (supabaseEnabled ? [] : loadFromStorage("exercises", mockExercises)))
+  const [exerciseCategories, setExerciseCategories] = useState<ExerciseCategory[]>(() => (supabaseEnabled ? [] : loadFromStorage("exerciseCategories", defaultExerciseCategories)))
+  const [exerciseSubcategories, setExerciseSubcategories] = useState<ExerciseSubcategory[]>(() => (supabaseEnabled ? [] : loadFromStorage("exerciseSubcategories", defaultExerciseSubcategories)))
   const [routines, setRoutines] = useState<Routine[]>(() => (supabaseEnabled ? [] : loadFromStorage("routines", mockRoutines)))
   const [templates, setTemplates] = useState<SessionTemplate[]>(() => (supabaseEnabled ? [] : defaultTemplates))
   const [authReady, setAuthReady] = useState(() => !supabaseEnabled)
@@ -196,6 +215,8 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { saveToStorage("expenses", expenses) }, [expenses])
   useEffect(() => { saveToStorage("waitingList", waitingList) }, [waitingList])
   useEffect(() => { saveToStorage("exercises", exercises) }, [exercises])
+  useEffect(() => { saveToStorage("exerciseCategories", exerciseCategories) }, [exerciseCategories])
+  useEffect(() => { saveToStorage("exerciseSubcategories", exerciseSubcategories) }, [exerciseSubcategories])
   useEffect(() => { saveToStorage("routines", routines) }, [routines])
   useEffect(() => {
     if (!supabaseEnabled) {
@@ -283,6 +304,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
           remoteExpenses,
           remoteWaitingList,
           remoteExercises,
+          remoteTaxonomy,
           remoteRoutines,
           remoteTemplates,
         ] = await Promise.all([
@@ -293,6 +315,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
           fetchExpensesFromSupabase(clinicContext.clinicId),
           fetchWaitingListFromSupabase(clinicContext.clinicId),
           fetchExercisesFromSupabase(clinicContext.clinicId),
+          ensureDefaultExerciseTaxonomyInSupabase(clinicContext.clinicId, defaultExerciseCategories, defaultExerciseSubcategories),
           fetchRoutinesFromSupabase(clinicContext.clinicId),
           ensureDefaultSessionTemplatesInSupabase(clinicContext.clinicId, defaultTemplates),
         ])
@@ -304,6 +327,8 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         setExpenses(remoteExpenses)
         setWaitingList(remoteWaitingList)
         setExercises(remoteExercises)
+        setExerciseCategories(remoteTaxonomy.categories)
+        setExerciseSubcategories(remoteTaxonomy.subcategories)
         setRoutines(remoteRoutines)
         setTemplates(remoteTemplates)
       } catch (error) {
@@ -656,6 +681,76 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     }
   }, [supabaseEnabled])
 
+  const addExerciseCategory = useCallback((data: Omit<ExerciseCategory, "id" | "clinicId">) => {
+    const category: ExerciseCategory = { ...data, id: generateId("ecat"), clinicId: clinic.id }
+    setExerciseCategories((prev) => [...prev, category].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)))
+
+    if (supabaseEnabled) {
+      void createExerciseCategoryInSupabase(clinic.id, data)
+        .then((remoteCategory) => {
+          setExerciseCategories((prev) =>
+            prev
+              .map((item) => (item.id === category.id ? remoteCategory : item))
+              .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
+          )
+        })
+        .catch((error) => {
+          console.error("No se pudo crear categoria en Supabase", error)
+        })
+    }
+
+    return category
+  }, [clinic.id, supabaseEnabled])
+
+  const updateExerciseCategory = useCallback((id: string, data: Partial<ExerciseCategory>) => {
+    setExerciseCategories((prev) =>
+      prev
+        .map((category) => (category.id === id ? { ...category, ...data } : category))
+        .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
+    )
+
+    if (supabaseEnabled && isUuid(id)) {
+      void updateExerciseCategoryInSupabase(id, data).catch((error) => {
+        console.error("No se pudo actualizar categoria en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
+
+  const addExerciseSubcategory = useCallback((data: Omit<ExerciseSubcategory, "id" | "clinicId">) => {
+    const subcategory: ExerciseSubcategory = { ...data, id: generateId("esub"), clinicId: clinic.id }
+    setExerciseSubcategories((prev) => [...prev, subcategory].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)))
+
+    if (supabaseEnabled) {
+      void createExerciseSubcategoryInSupabase(clinic.id, data)
+        .then((remoteSubcategory) => {
+          setExerciseSubcategories((prev) =>
+            prev
+              .map((item) => (item.id === subcategory.id ? remoteSubcategory : item))
+              .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
+          )
+        })
+        .catch((error) => {
+          console.error("No se pudo crear subcategoria en Supabase", error)
+        })
+    }
+
+    return subcategory
+  }, [clinic.id, supabaseEnabled])
+
+  const updateExerciseSubcategory = useCallback((id: string, data: Partial<ExerciseSubcategory>) => {
+    setExerciseSubcategories((prev) =>
+      prev
+        .map((subcategory) => (subcategory.id === id ? { ...subcategory, ...data } : subcategory))
+        .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
+    )
+
+    if (supabaseEnabled && isUuid(id)) {
+      void updateExerciseSubcategoryInSupabase(id, data).catch((error) => {
+        console.error("No se pudo actualizar subcategoria en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
+
   // Routines
   const addRoutine = useCallback((data: Omit<Routine, "id" | "clinicId" | "createdAt" | "updatedAt">) => {
     const now = new Date().toISOString().split("T")[0]
@@ -708,7 +803,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   }, [clinic.id, supabaseEnabled])
 
   const value: ClinicContextType = {
-    clinic, patients, sessions, appointments, payments, expenses, waitingList, exercises, routines, templates,
+    clinic, patients, sessions, appointments, payments, expenses, waitingList, exercises, exerciseCategories, exerciseSubcategories, routines, templates,
     authReady,
     isAuthenticated, currentUser,
     login, logout,
@@ -718,7 +813,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     addPayment, updatePayment, deletePayment, getPatientPayments,
     addExpense, updateExpense, deleteExpense,
     addToWaitingList, updateWaitingListEntry, removeFromWaitingList,
-    addExercise, updateExercise, deleteExercise,
+    addExercise, updateExercise, deleteExercise, addExerciseCategory, updateExerciseCategory, addExerciseSubcategory, updateExerciseSubcategory,
     addRoutine, updateRoutine, deleteRoutine,
     updateClinic,
   }

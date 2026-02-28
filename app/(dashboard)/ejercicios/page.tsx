@@ -33,7 +33,16 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { downloadExcelWorkbook } from "@/lib/excel"
 
 export default function EjerciciosPage() {
-  const { exercises, routines, addExercise, updateExercise, addRoutine, updateRoutine, deleteRoutine } = useClinic()
+  const {
+    exercises,
+    exerciseCategories,
+    routines,
+    addExercise,
+    updateExercise,
+    addRoutine,
+    updateRoutine,
+    deleteRoutine,
+  } = useClinic()
   const [exerciseFormOpen, setExerciseFormOpen] = useState(false)
   const [routineFormOpen, setRoutineFormOpen] = useState(false)
   const [editingExercise, setEditingExercise] = useState<Exercise | null>(null)
@@ -49,8 +58,14 @@ export default function EjerciciosPage() {
   }, [])
 
   const categories = useMemo(
-    () => [...new Set(exercises.map((e) => e.category))],
-    [exercises]
+    () => {
+      const configured = exerciseCategories
+        .filter((category) => category.isActive)
+        .map((category) => category.name)
+      const existing = exercises.map((exercise) => exercise.category)
+      return [...new Set([...configured, ...existing])].sort((a, b) => a.localeCompare(b))
+    },
+    [exerciseCategories, exercises]
   )
 
   const filtered = useMemo(() => {
@@ -62,7 +77,8 @@ export default function EjerciciosPage() {
         (e) =>
           e.name.toLowerCase().includes(q) ||
           e.muscleGroup.toLowerCase().includes(q) ||
-          e.category.toLowerCase().includes(q)
+          e.category.toLowerCase().includes(q) ||
+          (e.subcategory ?? "").toLowerCase().includes(q)
       )
     }
 
@@ -113,10 +129,11 @@ export default function EjerciciosPage() {
   const exportExercisesExcel = (rows: Exercise[]) => {
     downloadExcelWorkbook("ejercicios_forclinics.xls", [{
       name: "Ejercicios",
-      headers: ["Nombre", "Categoria", "Grupo muscular", "Dificultad", "Repeticiones", "Descripcion", "Instrucciones", "Video"],
+      headers: ["Nombre", "Categoria", "Subcategoria", "Grupo muscular", "Dificultad", "Repeticiones", "Descripcion", "Instrucciones", "Video"],
       rows: rows.map((exercise) => [
         exercise.name,
         exercise.category,
+        exercise.subcategory || "",
         exercise.muscleGroup,
         exercise.difficulty,
         exercise.repetitions,
@@ -351,6 +368,7 @@ export default function EjerciciosPage() {
               <div className="flex flex-col gap-4">
               <div className="flex flex-wrap gap-2">
                 <Badge variant="outline">{viewExercise.category}</Badge>
+                {viewExercise.subcategory && <Badge variant="secondary">{viewExercise.subcategory}</Badge>}
                 <Badge variant="outline">{viewExercise.muscleGroup}</Badge>
                 <StatusBadge status={viewExercise.difficulty} />
               </div>

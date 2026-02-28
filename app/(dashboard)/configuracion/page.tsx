@@ -2,6 +2,7 @@
 
 import { PageHeader } from "@/components/shared/page-header"
 import { ClinicForm } from "@/components/settings/clinic-form"
+import { ExerciseTaxonomySettings } from "@/components/settings/exercise-taxonomy-settings"
 import { ScheduleSettings } from "@/components/settings/schedule-settings"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -37,6 +38,7 @@ export default function ConfiguracionPage() {
               </div>
             </CardContent>
           </Card>
+          <ExerciseTaxonomySettings />
         </div>
 
         <div className="flex flex-col gap-6">

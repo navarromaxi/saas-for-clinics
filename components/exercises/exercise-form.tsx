@@ -1,5 +1,6 @@
 "use client"
 
+import { useMemo } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -27,12 +28,16 @@ import {
 } from "@/components/ui/select"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
+import { useClinic } from "@/lib/store"
 import type { Exercise } from "@/lib/types"
+
+const NO_SUBCATEGORY = "__none__"
 
 const exerciseSchema = z.object({
   name: z.string().min(1, "Ingrese el nombre del ejercicio"),
   description: z.string().min(1, "Ingrese una descripcion"),
   category: z.string().min(1, "Seleccione una categoria"),
+  subcategory: z.string().optional(),
   muscleGroup: z.string().min(1, "Ingrese el grupo muscular"),
   difficulty: z.enum(["basico", "intermedio", "avanzado"], {
     required_error: "Seleccione la dificultad",
@@ -51,22 +56,15 @@ interface ExerciseFormProps {
   onSubmit: (data: ExerciseFormData) => void
 }
 
-const categories = [
-  "Estiramiento",
-  "Fortalecimiento",
-  "Movilidad",
-  "Propiocepcion",
-  "Respiracion",
-  "Funcional",
-]
-
 export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: ExerciseFormProps) {
+  const { exerciseCategories, exerciseSubcategories } = useClinic()
   const form = useForm<ExerciseFormData>({
     resolver: zodResolver(exerciseSchema),
     defaultValues: {
       name: "",
       description: "",
       category: "",
+      subcategory: "",
       muscleGroup: "",
       difficulty: "basico",
       instructions: "",
@@ -75,8 +73,74 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
     },
   })
 
+  const selectedCategory = form.watch("category")
+
+  const categoryOptions = useMemo(() => {
+    const activeCategories = exerciseCategories
+      .filter((category) => category.isActive)
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+
+    if (initialExercise?.category && !activeCategories.some((category) => category.name === initialExercise.category)) {
+      return [
+        ...activeCategories,
+        {
+          id: `legacy-category-${initialExercise.category}`,
+          clinicId: initialExercise.clinicId,
+          name: initialExercise.category,
+          sortOrder: 9999,
+          isActive: false,
+        },
+      ]
+    }
+
+    return activeCategories
+  }, [exerciseCategories, initialExercise])
+
+  const selectedCategoryRecord = useMemo(
+    () => categoryOptions.find((category) => category.name === selectedCategory),
+    [categoryOptions, selectedCategory],
+  )
+
+  const subcategoryOptions = useMemo(() => {
+    if (!selectedCategoryRecord) {
+      if (!initialExercise?.subcategory) return []
+      return [{
+        id: `legacy-subcategory-${initialExercise.subcategory}`,
+        clinicId: initialExercise.clinicId,
+        categoryId: "",
+        name: initialExercise.subcategory,
+        sortOrder: 9999,
+        isActive: false,
+      }]
+    }
+
+    const matchingSubcategories = exerciseSubcategories
+      .filter((subcategory) => subcategory.categoryId === selectedCategoryRecord.id && subcategory.isActive)
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+
+    const currentSubcategory = form.getValues("subcategory")
+    if (currentSubcategory && !matchingSubcategories.some((subcategory) => subcategory.name === currentSubcategory)) {
+      return [
+        ...matchingSubcategories,
+        {
+          id: `legacy-subcategory-${currentSubcategory}`,
+          clinicId: selectedCategoryRecord.clinicId,
+          categoryId: selectedCategoryRecord.id,
+          name: currentSubcategory,
+          sortOrder: 9999,
+          isActive: false,
+        },
+      ]
+    }
+
+    return matchingSubcategories
+  }, [exerciseSubcategories, form, initialExercise, selectedCategoryRecord])
+
   const handleSubmit = (data: ExerciseFormData) => {
-    onSubmit(data)
+    onSubmit({
+      ...data,
+      subcategory: data.subcategory || "",
+    })
     form.reset()
     onOpenChange(false)
   }
@@ -87,6 +151,7 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
         name: "",
         description: "",
         category: "",
+        subcategory: "",
         muscleGroup: "",
         difficulty: "basico",
         instructions: "",
@@ -100,6 +165,7 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
       name: exercise.name,
       description: exercise.description,
       category: exercise.category,
+      subcategory: exercise.subcategory ?? "",
       muscleGroup: exercise.muscleGroup,
       difficulty: exercise.difficulty,
       instructions: exercise.instructions,
@@ -154,23 +220,29 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
               )}
             />
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <FormField
                 control={form.control}
                 name="category"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Categoria</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <Select
+                      value={field.value}
+                      onValueChange={(value) => {
+                        field.onChange(value)
+                        form.setValue("subcategory", "")
+                      }}
+                    >
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue placeholder="Seleccionar" />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {categories.map((cat) => (
-                          <SelectItem key={cat} value={cat}>
-                            {cat}
+                        {categoryOptions.map((category) => (
+                          <SelectItem key={category.id} value={category.name}>
+                            {category.name}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -179,6 +251,39 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
                   </FormItem>
                 )}
               />
+
+              <FormField
+                control={form.control}
+                name="subcategory"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Subcategoria</FormLabel>
+                    <Select
+                      value={field.value || NO_SUBCATEGORY}
+                      onValueChange={(value) => field.onChange(value === NO_SUBCATEGORY ? "" : value)}
+                      disabled={!selectedCategory}
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder={selectedCategory ? "Seleccionar" : "Primero elige categoria"} />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value={NO_SUBCATEGORY}>Sin subcategoria</SelectItem>
+                        {subcategoryOptions.map((subcategory) => (
+                          <SelectItem key={subcategory.id} value={subcategory.name}>
+                            {subcategory.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
               <FormField
                 control={form.control}
                 name="muscleGroup"
@@ -192,16 +297,14 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
                   </FormItem>
                 )}
               />
-            </div>
 
-            <div className="grid grid-cols-2 gap-4">
               <FormField
                 control={form.control}
                 name="difficulty"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Dificultad</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <Select value={field.value} onValueChange={field.onChange}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue />
@@ -217,20 +320,21 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
                   </FormItem>
                 )}
               />
-              <FormField
-                control={form.control}
-                name="repetitions"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Repeticiones</FormLabel>
-                    <FormControl>
-                      <Input placeholder="Ej: 3 series x 15 rep" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
             </div>
+
+            <FormField
+              control={form.control}
+              name="repetitions"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Repeticiones</FormLabel>
+                  <FormControl>
+                    <Input placeholder="Ej: 3 series x 15 rep" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
             <FormField
               control={form.control}

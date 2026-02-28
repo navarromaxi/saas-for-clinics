@@ -34,6 +34,11 @@ export function ExerciseCard({ exercise, onView, onDownload, onEdit }: ExerciseC
           <Badge variant="outline" className="text-xs">
             {exercise.category}
           </Badge>
+          {exercise.subcategory && (
+            <Badge variant="secondary" className="text-xs">
+              {exercise.subcategory}
+            </Badge>
+          )}
           <Badge variant="outline" className="text-xs">
             {exercise.muscleGroup}
           </Badge>
