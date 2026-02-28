@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Pencil, Plus, Power, PowerOff } from "lucide-react"
+import { Pencil, Plus, Power, PowerOff, Search } from "lucide-react"
 import { toast } from "sonner"
 import { useClinic } from "@/lib/store"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -31,6 +31,7 @@ type SubcategoryFormState = {
 
 const emptyCategoryForm: CategoryFormState = { name: "", isActive: true }
 const emptySubcategoryForm: SubcategoryFormState = { categoryId: "", name: "", isActive: true }
+const INITIAL_VISIBLE_ITEMS = 5
 
 export function ExerciseTaxonomySettings() {
   const {
@@ -46,6 +47,10 @@ export function ExerciseTaxonomySettings() {
   const [subcategoryForm, setSubcategoryForm] = useState<SubcategoryFormState>(emptySubcategoryForm)
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null)
   const [editingSubcategoryId, setEditingSubcategoryId] = useState<string | null>(null)
+  const [categorySearch, setCategorySearch] = useState("")
+  const [subcategorySearch, setSubcategorySearch] = useState("")
+  const [showAllCategories, setShowAllCategories] = useState(false)
+  const [showAllSubcategories, setShowAllSubcategories] = useState(false)
 
   const sortedCategories = useMemo(
     () => [...exerciseCategories].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
@@ -66,6 +71,27 @@ export function ExerciseTaxonomySettings() {
       }),
     [categoryMap, exerciseSubcategories],
   )
+
+  const filteredCategories = useMemo(() => {
+    const query = categorySearch.trim().toLowerCase()
+    if (!query) return sortedCategories
+    return sortedCategories.filter((category) => category.name.toLowerCase().includes(query))
+  }, [categorySearch, sortedCategories])
+
+  const filteredSubcategories = useMemo(() => {
+    const query = subcategorySearch.trim().toLowerCase()
+    if (!query) return sortedSubcategories
+    return sortedSubcategories.filter((subcategory) => {
+      const categoryName = categoryMap.get(subcategory.categoryId)?.name ?? ""
+      return (
+        subcategory.name.toLowerCase().includes(query) ||
+        categoryName.toLowerCase().includes(query)
+      )
+    })
+  }, [categoryMap, sortedSubcategories, subcategorySearch])
+
+  const visibleCategories = showAllCategories ? filteredCategories : filteredCategories.slice(0, INITIAL_VISIBLE_ITEMS)
+  const visibleSubcategories = showAllSubcategories ? filteredSubcategories : filteredSubcategories.slice(0, INITIAL_VISIBLE_ITEMS)
 
   const activeCategories = useMemo(() => {
     const selectedCategory = sortedCategories.find((category) => category.id === subcategoryForm.categoryId)
@@ -215,8 +241,21 @@ export function ExerciseTaxonomySettings() {
             )}
           </div>
 
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={categorySearch}
+              onChange={(event) => {
+                setCategorySearch(event.target.value)
+                setShowAllCategories(false)
+              }}
+              placeholder="Buscar categoria..."
+              className="pl-9"
+            />
+          </div>
+
           <div className="flex flex-col gap-3">
-            {sortedCategories.map((category) => (
+            {visibleCategories.map((category) => (
               <div key={category.id} className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-2">
                   <span className="font-medium">{category.name}</span>
@@ -237,6 +276,14 @@ export function ExerciseTaxonomySettings() {
               </div>
             ))}
           </div>
+
+          {filteredCategories.length > INITIAL_VISIBLE_ITEMS && (
+            <div className="flex justify-end">
+              <Button variant="ghost" size="sm" onClick={() => setShowAllCategories((prev) => !prev)}>
+                {showAllCategories ? "Ver menos" : `Ver mas (${filteredCategories.length - INITIAL_VISIBLE_ITEMS} mas)`}
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -288,8 +335,21 @@ export function ExerciseTaxonomySettings() {
             )}
           </div>
 
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={subcategorySearch}
+              onChange={(event) => {
+                setSubcategorySearch(event.target.value)
+                setShowAllSubcategories(false)
+              }}
+              placeholder="Buscar subcategoria o categoria..."
+              className="pl-9"
+            />
+          </div>
+
           <div className="flex flex-col gap-3">
-            {sortedSubcategories.map((subcategory) => (
+            {visibleSubcategories.map((subcategory) => (
               <div key={subcategory.id} className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{subcategory.name}</span>
@@ -311,6 +371,14 @@ export function ExerciseTaxonomySettings() {
               </div>
             ))}
           </div>
+
+          {filteredSubcategories.length > INITIAL_VISIBLE_ITEMS && (
+            <div className="flex justify-end">
+              <Button variant="ghost" size="sm" onClick={() => setShowAllSubcategories((prev) => !prev)}>
+                {showAllSubcategories ? "Ver menos" : `Ver mas (${filteredSubcategories.length - INITIAL_VISIBLE_ITEMS} mas)`}
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
     </>

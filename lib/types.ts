@@ -108,6 +108,7 @@ export interface Exercise {
   clinicId: string
   name: string
   description: string
+  detail?: string
   category: string
   subcategory?: string
   muscleGroup: string

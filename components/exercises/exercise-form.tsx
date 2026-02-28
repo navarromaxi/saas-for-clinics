@@ -36,6 +36,7 @@ const NO_SUBCATEGORY = "__none__"
 const exerciseSchema = z.object({
   name: z.string().min(1, "Ingrese el nombre del ejercicio"),
   description: z.string().min(1, "Ingrese una descripcion"),
+  detail: z.string().optional(),
   category: z.string().min(1, "Seleccione una categoria"),
   subcategory: z.string().optional(),
   muscleGroup: z.string().min(1, "Ingrese el grupo muscular"),
@@ -63,6 +64,7 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
     defaultValues: {
       name: "",
       description: "",
+      detail: "",
       category: "",
       subcategory: "",
       muscleGroup: "",
@@ -137,10 +139,11 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
   }, [exerciseSubcategories, form, initialExercise, selectedCategoryRecord])
 
   const handleSubmit = (data: ExerciseFormData) => {
-    onSubmit({
-      ...data,
-      subcategory: data.subcategory || "",
-    })
+      onSubmit({
+        ...data,
+        detail: data.detail || "",
+        subcategory: data.subcategory || "",
+      })
     form.reset()
     onOpenChange(false)
   }
@@ -150,6 +153,7 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
       form.reset({
         name: "",
         description: "",
+        detail: "",
         category: "",
         subcategory: "",
         muscleGroup: "",
@@ -164,6 +168,7 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
     form.reset({
       name: exercise.name,
       description: exercise.description,
+      detail: exercise.detail ?? "",
       category: exercise.category,
       subcategory: exercise.subcategory ?? "",
       muscleGroup: exercise.muscleGroup,
@@ -214,6 +219,20 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
                   <FormLabel>Descripcion</FormLabel>
                   <FormControl>
                     <Textarea rows={2} placeholder="Breve descripcion del ejercicio..." {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="detail"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Detalle</FormLabel>
+                  <FormControl>
+                    <Textarea rows={2} placeholder="Detalle libre para aclaraciones, contexto o recomendaciones..." {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

@@ -6,6 +6,7 @@ type ExerciseRow = {
   clinic_id: string
   name: string
   description: string
+  detail?: string | null
   category: string
   subcategory?: string | null
   muscle_group: string
@@ -21,6 +22,7 @@ function mapExerciseRow(row: ExerciseRow): Exercise {
     clinicId: row.clinic_id,
     name: row.name,
     description: row.description,
+    detail: row.detail ?? undefined,
     category: row.category,
     subcategory: row.subcategory ?? undefined,
     muscleGroup: row.muscle_group,
@@ -36,6 +38,7 @@ function mapExerciseToInsert(clinicId: string, exercise: Omit<Exercise, "id" | "
     clinic_id: clinicId,
     name: exercise.name,
     description: exercise.description,
+    detail: exercise.detail ?? null,
     category: exercise.category,
     subcategory: exercise.subcategory ?? null,
     muscle_group: exercise.muscleGroup,
@@ -46,8 +49,8 @@ function mapExerciseToInsert(clinicId: string, exercise: Omit<Exercise, "id" | "
   }
 }
 
-function hasMissingSubcategoryColumn(error: { code?: string; message?: string } | null | undefined) {
-  return error?.code === "PGRST204" || /column .*subcategory.* does not exist|Could not find the .*subcategory/i.test(error?.message ?? "")
+function hasMissingOptionalExerciseColumn(error: { code?: string; message?: string } | null | undefined) {
+  return error?.code === "PGRST204" || /column .*subcategory.* does not exist|column .*detail.* does not exist|Could not find the .*subcategory|Could not find the .*detail/i.test(error?.message ?? "")
 }
 
 export async function fetchExercisesFromSupabase(clinicId: string): Promise<Exercise[]> {
@@ -73,9 +76,10 @@ export async function createExerciseInSupabase(
     .select("*")
     .single()
 
-  if (error && hasMissingSubcategoryColumn(error)) {
+  if (error && hasMissingOptionalExerciseColumn(error)) {
     const payload = mapExerciseToInsert(clinicId, exercise)
     delete (payload as { subcategory?: string | null }).subcategory
+    delete (payload as { detail?: string | null }).detail
 
     const fallback = await supabase
       .from("exercises")
@@ -100,6 +104,7 @@ export async function updateExerciseInSupabase(id: string, data: Partial<Exercis
 
   if (data.name !== undefined) payload.name = data.name
   if (data.description !== undefined) payload.description = data.description
+  if (data.detail !== undefined) payload.detail = data.detail || null
   if (data.category !== undefined) payload.category = data.category
   if (data.subcategory !== undefined) payload.subcategory = data.subcategory || null
   if (data.muscleGroup !== undefined) payload.muscle_group = data.muscleGroup
@@ -111,7 +116,8 @@ export async function updateExerciseInSupabase(id: string, data: Partial<Exercis
   if (Object.keys(payload).length === 0) return
 
   const { error } = await supabase.from("exercises").update(payload).eq("id", id)
-  if (error && hasMissingSubcategoryColumn(error)) {
+  if (error && hasMissingOptionalExerciseColumn(error)) {
+    delete payload.detail
     delete payload.subcategory
     const fallback = await supabase.from("exercises").update(payload).eq("id", id)
     if (fallback.error) throw fallback.error

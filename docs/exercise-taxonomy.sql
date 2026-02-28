@@ -1,6 +1,9 @@
 alter table public.exercises
 add column if not exists subcategory text;
 
+alter table public.exercises
+add column if not exists detail text;
+
 create table if not exists public.exercise_categories (
   id uuid primary key default gen_random_uuid(),
   clinic_id uuid not null references public.clinics(id) on delete cascade,

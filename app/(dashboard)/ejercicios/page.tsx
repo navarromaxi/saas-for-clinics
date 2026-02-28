@@ -129,7 +129,7 @@ export default function EjerciciosPage() {
   const exportExercisesExcel = (rows: Exercise[]) => {
     downloadExcelWorkbook("ejercicios_forclinics.xls", [{
       name: "Ejercicios",
-      headers: ["Nombre", "Categoria", "Subcategoria", "Grupo muscular", "Dificultad", "Repeticiones", "Descripcion", "Instrucciones", "Video"],
+      headers: ["Nombre", "Categoria", "Subcategoria", "Grupo muscular", "Dificultad", "Repeticiones", "Descripcion", "Detalle", "Instrucciones", "Video"],
       rows: rows.map((exercise) => [
         exercise.name,
         exercise.category,
@@ -138,6 +138,7 @@ export default function EjerciciosPage() {
         exercise.difficulty,
         exercise.repetitions,
         exercise.description,
+        exercise.detail || "",
         exercise.instructions,
         exercise.videoUrl || "",
       ]),
@@ -383,6 +384,12 @@ export default function EjerciciosPage() {
                 </a>
               )}
               <p className="text-sm text-muted-foreground">{viewExercise.description}</p>
+              {viewExercise.detail && (
+                <div className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">
+                  <span className="font-semibold text-foreground">Detalle: </span>
+                  {viewExercise.detail}
+                </div>
+              )}
                 <Separator />
                 <div>
                   <h4 className="text-sm font-semibold mb-2">Instrucciones</h4>
