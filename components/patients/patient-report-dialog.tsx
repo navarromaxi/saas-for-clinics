@@ -18,7 +18,7 @@ interface PatientReportDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   initialDiagnosis?: string
-  onSubmit: (data: Omit<PatientReport, "id" | "clinicId" | "patientId" | "createdAt"> & { attachments: Attachment[] }) => void
+  onSubmit: (data: Omit<PatientReport, "id" | "clinicId" | "patientId" | "createdAt"> & { attachments: Attachment[] }) => Promise<void>
 }
 
 export function PatientReportDialog({ open, onOpenChange, initialDiagnosis = "", onSubmit }: PatientReportDialogProps) {
@@ -28,6 +28,7 @@ export function PatientReportDialog({ open, onOpenChange, initialDiagnosis = "",
   const [additionalDetails, setAdditionalDetails] = useState("")
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [uploading, setUploading] = useState(false)
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     if (!open) return
@@ -70,14 +71,21 @@ export function PatientReportDialog({ open, onOpenChange, initialDiagnosis = "",
     }
   }
 
-  const handleSave = () => {
-    onSubmit({
-      date: new Date().toISOString().split("T")[0],
-      diagnosis: diagnosis.trim(),
-      additionalDetails: additionalDetails.trim(),
-      attachments,
-    })
-    onOpenChange(false)
+  const handleSave = async () => {
+    try {
+      setSaving(true)
+      await onSubmit({
+        date: new Date().toISOString().split("T")[0],
+        diagnosis: diagnosis.trim(),
+        additionalDetails: additionalDetails.trim(),
+        attachments,
+      })
+      onOpenChange(false)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo crear el informe")
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -114,7 +122,7 @@ export function PatientReportDialog({ open, onOpenChange, initialDiagnosis = "",
               id="patientReportAttachment"
               type="file"
               accept=".pdf,image/*"
-              disabled={uploading}
+              disabled={uploading || saving}
               onChange={handleFilesSelected}
             />
             <p className="text-xs text-muted-foreground">
@@ -135,11 +143,11 @@ export function PatientReportDialog({ open, onOpenChange, initialDiagnosis = "",
           </div>
 
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
               Cancelar
             </Button>
-            <Button type="button" onClick={handleSave}>
-              Crear informe
+            <Button type="button" onClick={() => void handleSave()} disabled={saving || uploading}>
+              {saving ? "Guardando..." : "Crear informe"}
             </Button>
           </div>
         </div>

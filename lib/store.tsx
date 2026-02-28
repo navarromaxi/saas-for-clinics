@@ -123,7 +123,7 @@ interface ClinicActions {
   deletePatient: (id: string) => void
   getPatient: (id: string) => Patient | undefined
   searchPatients: (query: string) => Patient[]
-  addPatientReport: (report: Omit<PatientReport, "id" | "clinicId" | "createdAt">) => PatientReport
+  addPatientReport: (report: Omit<PatientReport, "id" | "clinicId" | "createdAt">) => Promise<PatientReport>
   getPatientReports: (patientId: string) => PatientReport[]
   // Sessions
   addSession: (session: Omit<Session, "id" | "clinicId" | "createdAt">) => Session
@@ -466,7 +466,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     )
   }, [patients])
 
-  const addPatientReport = useCallback((data: Omit<PatientReport, "id" | "clinicId" | "createdAt">) => {
+  const addPatientReport = useCallback(async (data: Omit<PatientReport, "id" | "clinicId" | "createdAt">) => {
     const createdAt = new Date().toISOString().split("T")[0]
     const report: PatientReport = {
       ...data,
@@ -474,18 +474,14 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
       clinicId: clinic.id,
       createdAt,
     }
-    setPatientReports((prev) => [report, ...prev])
 
     if (supabaseEnabled) {
-      void createPatientReportInSupabase(clinic.id, data)
-        .then((remoteReport) => {
-          setPatientReports((prev) => prev.map((item) => (item.id === report.id ? remoteReport : item)))
-        })
-        .catch((error) => {
-          console.error("No se pudo crear informe de paciente en Supabase", error)
-        })
+      const remoteReport = await createPatientReportInSupabase(clinic.id, data)
+      setPatientReports((prev) => [remoteReport, ...prev])
+      return remoteReport
     }
 
+    setPatientReports((prev) => [report, ...prev])
     return report
   }, [clinic.id, supabaseEnabled])
 

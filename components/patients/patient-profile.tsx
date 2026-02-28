@@ -151,8 +151,8 @@ export function PatientProfile({ patient }: PatientProfileProps) {
     </html>
   `
 
-  const handleCreatePatientReport = (reportData: Omit<PatientReport, "id" | "clinicId" | "patientId" | "createdAt"> & { attachments: PatientReport["attachments"] }) => {
-    const created = addPatientReport({
+  const handleCreatePatientReport = async (reportData: Omit<PatientReport, "id" | "clinicId" | "patientId" | "createdAt"> & { attachments: PatientReport["attachments"] }) => {
+    const created = await addPatientReport({
       patientId: patient.id,
       date: reportData.date,
       diagnosis: reportData.diagnosis,
