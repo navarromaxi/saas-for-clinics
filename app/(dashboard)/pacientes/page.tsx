@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback } from "react"
+import { useState, useCallback, useEffect } from "react"
 import Link from "next/link"
 import { Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -13,10 +13,12 @@ import { useClinic } from "@/lib/store"
 import { toast } from "sonner"
 
 export default function PacientesPage() {
+  const PAGE_SIZE = 10
   const { searchPatients, patients, deletePatient } = useClinic()
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("todos")
   const [deleteId, setDeleteId] = useState<string | null>(null)
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
 
   const handleSearch = useCallback((value: string) => {
     setSearch(value)
@@ -26,6 +28,11 @@ export default function PacientesPage() {
   if (statusFilter !== "todos") {
     filtered = filtered.filter((p) => p.status === statusFilter)
   }
+  const visiblePatients = filtered.slice(0, visibleCount)
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE)
+  }, [search, statusFilter])
 
   const handleDelete = () => {
     if (deleteId) {
@@ -65,7 +72,15 @@ export default function PacientesPage() {
         </Select>
       </div>
 
-      <PatientTable patients={filtered} onDelete={(id) => setDeleteId(id)} />
+      <PatientTable patients={visiblePatients} onDelete={(id) => setDeleteId(id)} />
+
+      {filtered.length > visiblePatients.length && (
+        <div className="flex justify-center">
+          <Button variant="outline" onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}>
+            Cargar 10 mas
+          </Button>
+        </div>
+      )}
 
       <ConfirmDialog
         open={!!deleteId}

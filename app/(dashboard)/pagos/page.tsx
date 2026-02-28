@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo, useCallback } from "react"
+import { useState, useMemo, useCallback, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Plus, Printer } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -21,6 +21,7 @@ import { useClinic } from "@/lib/store"
 import { toast } from "sonner"
 
 export default function PagosPage() {
+  const PAGE_SIZE = 10
   const router = useRouter()
   const { payments, patients, addPayment, deletePayment } = useClinic()
   const [formOpen, setFormOpen] = useState(false)
@@ -28,6 +29,7 @@ export default function PagosPage() {
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState<string>("todos")
   const [methodFilter, setMethodFilter] = useState<string>("todos")
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
 
   const handleSearch = useCallback((value: string) => {
     setSearch(value)
@@ -82,6 +84,12 @@ export default function PagosPage() {
     return { totalPaid, totalPending, totalVoided }
   }, [payments])
 
+  const visiblePayments = filtered.slice(0, visibleCount)
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE)
+  }, [search, statusFilter, methodFilter])
+
   const handleExportPDF = () => {
     window.print()
     toast.success("Reporte enviado a impresion")
@@ -135,10 +143,18 @@ export default function PagosPage() {
       </div>
 
       <PaymentTable
-        payments={filtered}
+        payments={visiblePayments}
         onDelete={(id) => setDeleteId(id)}
         onViewPatient={(patientId) => router.push(`/pacientes/${patientId}`)}
       />
+
+      {filtered.length > visiblePayments.length && (
+        <div className="flex justify-center no-print">
+          <Button variant="outline" onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}>
+            Cargar 10 mas
+          </Button>
+        </div>
+      )}
 
       <PaymentForm
         open={formOpen}

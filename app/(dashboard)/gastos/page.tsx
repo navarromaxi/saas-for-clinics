@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { z } from "zod"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
@@ -49,11 +49,13 @@ const expenseSchema = z.object({
 type ExpenseFormData = z.infer<typeof expenseSchema>
 
 export default function GastosPage() {
+  const PAGE_SIZE = 10
   const { expenses, addExpense, updateExpense, deleteExpense } = useClinic()
   const [search, setSearch] = useState("")
   const [categoryFilter, setCategoryFilter] = useState<string>("todas")
   const [formOpen, setFormOpen] = useState(false)
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null)
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
 
   const form = useForm<ExpenseFormData>({
     resolver: zodResolver(expenseSchema),
@@ -80,6 +82,12 @@ export default function GastosPage() {
     }
     return result.sort((a, b) => b.date.localeCompare(a.date))
   }, [categoryFilter, expenses, search])
+
+  const visibleExpenses = filteredExpenses.slice(0, visibleCount)
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE)
+  }, [search, categoryFilter])
 
   const monthExpense = useMemo(() => {
     const currentMonth = format(new Date(), "yyyy-MM")
@@ -197,7 +205,7 @@ export default function GastosPage() {
                   No hay gastos para mostrar.
                 </TableCell>
               </TableRow>
-            ) : filteredExpenses.map((expense) => (
+            ) : visibleExpenses.map((expense) => (
               <TableRow key={expense.id}>
                 <TableCell className="font-medium">{expense.date}</TableCell>
                 <TableCell>
@@ -237,6 +245,14 @@ export default function GastosPage() {
           </TableBody>
         </Table>
       </div>
+
+      {filteredExpenses.length > visibleExpenses.length && (
+        <div className="flex justify-center">
+          <Button variant="outline" onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}>
+            Cargar 10 mas
+          </Button>
+        </div>
+      )}
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent className="sm:max-w-[520px]">

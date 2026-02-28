@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo, useCallback } from "react"
+import { useState, useMemo, useCallback, useEffect } from "react"
 import { Download, Plus, Dumbbell } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -33,6 +33,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { downloadExcelWorkbook } from "@/lib/excel"
 
 export default function EjerciciosPage() {
+  const PAGE_SIZE = 10
   const {
     exercises,
     exerciseCategories,
@@ -52,6 +53,8 @@ export default function EjerciciosPage() {
   const [search, setSearch] = useState("")
   const [categoryFilter, setCategoryFilter] = useState<string>("todas")
   const [difficultyFilter, setDifficultyFilter] = useState<string>("todas")
+  const [visibleExerciseCount, setVisibleExerciseCount] = useState(PAGE_SIZE)
+  const [visibleRoutineCount, setVisibleRoutineCount] = useState(PAGE_SIZE)
 
   const handleSearch = useCallback((value: string) => {
     setSearch(value)
@@ -115,6 +118,17 @@ export default function EjerciciosPage() {
     }
     return result
   }, [routines, exercises, search, difficultyFilter])
+
+  const visibleExercises = filtered.slice(0, visibleExerciseCount)
+  const visibleRoutines = filteredRoutines.slice(0, visibleRoutineCount)
+
+  useEffect(() => {
+    setVisibleExerciseCount(PAGE_SIZE)
+  }, [search, categoryFilter, difficultyFilter])
+
+  useEffect(() => {
+    setVisibleRoutineCount(PAGE_SIZE)
+  }, [search, difficultyFilter])
 
   const getRoutineExerciseRows = useCallback((routine: Routine) => {
     return routine.exerciseItems.map((item) => {
@@ -282,7 +296,7 @@ export default function EjerciciosPage() {
 
       {activeTab === "exercises" && filtered.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((exercise) => (
+          {visibleExercises.map((exercise) => (
             <ExerciseCard
               key={exercise.id}
               exercise={exercise}
@@ -297,6 +311,14 @@ export default function EjerciciosPage() {
         </div>
       )}
 
+      {activeTab === "exercises" && filtered.length > visibleExercises.length && (
+        <div className="flex justify-center">
+          <Button variant="outline" onClick={() => setVisibleExerciseCount((prev) => prev + PAGE_SIZE)}>
+            Cargar 10 mas
+          </Button>
+        </div>
+      )}
+
       {activeTab === "routines" && filteredRoutines.length === 0 && (
         <EmptyState
           icon={Dumbbell}
@@ -307,7 +329,7 @@ export default function EjerciciosPage() {
 
       {activeTab === "routines" && filteredRoutines.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredRoutines.map((routine) => (
+          {visibleRoutines.map((routine) => (
             <RoutineCard
               key={routine.id}
               routine={routine}
@@ -321,6 +343,14 @@ export default function EjerciciosPage() {
               onDuplicate={handleDuplicateRoutine}
             />
           ))}
+        </div>
+      )}
+
+      {activeTab === "routines" && filteredRoutines.length > visibleRoutines.length && (
+        <div className="flex justify-center">
+          <Button variant="outline" onClick={() => setVisibleRoutineCount((prev) => prev + PAGE_SIZE)}>
+            Cargar 10 mas
+          </Button>
         </div>
       )}
 

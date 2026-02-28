@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback } from "react"
+import { useState, useCallback, useEffect } from "react"
 import { Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/shared/page-header"
@@ -14,11 +14,13 @@ import type { Attachment, Session, SessionMeasurement } from "@/lib/types"
 import { toast } from "sonner"
 
 export default function SesionesPage() {
+  const PAGE_SIZE = 10
   const { sessions, patients, addSession, updateSession, deleteSession } = useClinic()
   const [formOpen, setFormOpen] = useState(false)
   const [search, setSearch] = useState("")
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [editingSession, setEditingSession] = useState<Session | null>(null)
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
 
   const handleSearch = useCallback((value: string) => {
     setSearch(value)
@@ -37,6 +39,11 @@ export default function SesionesPage() {
     : sessions
 
   const sortedSessions = [...filtered].sort((a, b) => b.date.localeCompare(a.date))
+  const visibleSessions = sortedSessions.slice(0, visibleCount)
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE)
+  }, [search])
 
   const handleSubmit = (data: {
     patientId: string
@@ -76,10 +83,18 @@ export default function SesionesPage() {
       />
 
       <SessionList
-        sessions={sortedSessions}
+        sessions={visibleSessions}
         onOpen={setEditingSession}
         onDelete={(id) => setDeleteId(id)}
       />
+
+      {sortedSessions.length > visibleSessions.length && (
+        <div className="flex justify-center">
+          <Button variant="outline" onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}>
+            Cargar 10 mas
+          </Button>
+        </div>
+      )}
 
       <SessionForm
         open={formOpen}
