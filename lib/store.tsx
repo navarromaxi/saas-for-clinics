@@ -89,6 +89,7 @@ import { ensureDefaultSessionTemplatesInSupabase } from "./supabase/session-temp
 import { getCurrentClinicContext } from "./supabase/context"
 import { isUserActive } from "./supabase/auth-access"
 import { updateClinicInSupabase } from "./supabase/clinics"
+import { fetchCurrentUserProfileFromSupabase, updateCurrentUserProfileInSupabase } from "./supabase/profile"
 
 interface ClinicState {
   clinic: Clinic
@@ -155,6 +156,7 @@ interface ClinicActions {
   deleteRoutine: (id: string) => void
   // Clinic
   updateClinic: (data: Partial<Clinic>) => void
+  updateCurrentUser: (data: Partial<{ name: string; email: string; role: string }>) => void
 }
 
 type ClinicContextType = ClinicState & ClinicActions
@@ -204,7 +206,9 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const [templates, setTemplates] = useState<SessionTemplate[]>(() => (supabaseEnabled ? [] : defaultTemplates))
   const [authReady, setAuthReady] = useState(() => !supabaseEnabled)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
-  const [currentUser, setCurrentUser] = useState({ name: "Dra. Laura Mendez", email: "laura@fisiointegral.com", role: "Fisioterapeuta" })
+  const [currentUser, setCurrentUser] = useState(() =>
+    loadFromStorage("currentUser", { name: "Dra. Laura Mendez", email: "laura@fisiointegral.com", role: "Fisioterapeuta" }),
+  )
 
   // Persist to localStorage
   useEffect(() => { saveToStorage("clinic", clinic) }, [clinic])
@@ -228,6 +232,9 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
       saveToStorage("isAuthenticated", isAuthenticated)
     }
   }, [isAuthenticated, supabaseEnabled])
+  useEffect(() => {
+    saveToStorage("currentUser", currentUser)
+  }, [currentUser])
 
   useEffect(() => {
     if (!supabaseEnabled) return
@@ -307,6 +314,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
           remoteTaxonomy,
           remoteRoutines,
           remoteTemplates,
+          profile,
         ] = await Promise.all([
           fetchPatientsFromSupabase(clinicContext.clinicId),
           fetchSessionsFromSupabase(clinicContext.clinicId),
@@ -318,6 +326,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
           ensureDefaultExerciseTaxonomyInSupabase(clinicContext.clinicId, defaultExerciseCategories, defaultExerciseSubcategories),
           fetchRoutinesFromSupabase(clinicContext.clinicId),
           ensureDefaultSessionTemplatesInSupabase(clinicContext.clinicId, defaultTemplates),
+          fetchCurrentUserProfileFromSupabase().catch(() => null),
         ])
         if (cancelled) return
         setPatients(remotePatients)
@@ -331,6 +340,13 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         setExerciseSubcategories(remoteTaxonomy.subcategories)
         setRoutines(remoteRoutines)
         setTemplates(remoteTemplates)
+        if (profile) {
+          setCurrentUser((prev) => ({
+            ...prev,
+            name: profile.fullName || prev.name,
+            role: profile.jobTitle || prev.role,
+          }))
+        }
       } catch (error) {
         console.error("No se pudo sincronizar desde Supabase", error)
       }
@@ -802,6 +818,19 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     }
   }, [clinic.id, supabaseEnabled])
 
+  const updateCurrentUser = useCallback((data: Partial<{ name: string; email: string; role: string }>) => {
+    setCurrentUser((prev) => ({ ...prev, ...data }))
+
+    if (supabaseEnabled) {
+      void updateCurrentUserProfileInSupabase({
+        fullName: data.name,
+        jobTitle: data.role,
+      }).catch((error) => {
+        console.error("No se pudo actualizar perfil de usuario en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
+
   const value: ClinicContextType = {
     clinic, patients, sessions, appointments, payments, expenses, waitingList, exercises, exerciseCategories, exerciseSubcategories, routines, templates,
     authReady,
@@ -815,7 +844,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     addToWaitingList, updateWaitingListEntry, removeFromWaitingList,
     addExercise, updateExercise, deleteExercise, addExerciseCategory, updateExerciseCategory, addExerciseSubcategory, updateExerciseSubcategory,
     addRoutine, updateRoutine, deleteRoutine,
-    updateClinic,
+    updateClinic, updateCurrentUser,
   }
 
   return <ClinicContext.Provider value={value}>{children}</ClinicContext.Provider>

@@ -26,12 +26,14 @@ const clinicSchema = z.object({
   address: z.string().min(1, "Ingrese la direccion"),
   phone: z.string().min(1, "Ingrese el telefono"),
   email: z.string().email("Ingrese un email valido"),
+  professionalName: z.string().min(1, "Ingrese el nombre visible"),
+  professionalRole: z.string().min(1, "Ingrese el cargo o profesion"),
 })
 
 type ClinicFormData = z.infer<typeof clinicSchema>
 
 export function ClinicForm() {
-  const { clinic, updateClinic } = useClinic()
+  const { clinic, currentUser, updateClinic, updateCurrentUser } = useClinic()
   const supabaseEnabled = isSupabaseConfigured()
   const [logoPreview, setLogoPreview] = useState(clinic.logo || "")
   const [uploadingLogo, setUploadingLogo] = useState(false)
@@ -43,6 +45,8 @@ export function ClinicForm() {
       address: clinic.address,
       phone: clinic.phone,
       email: clinic.email,
+      professionalName: currentUser.name,
+      professionalRole: currentUser.role,
     },
   })
 
@@ -53,8 +57,10 @@ export function ClinicForm() {
       address: clinic.address,
       phone: clinic.phone,
       email: clinic.email,
+      professionalName: currentUser.name,
+      professionalRole: currentUser.role,
     })
-  }, [clinic, form])
+  }, [clinic, currentUser, form])
 
   const handleLogoChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files
@@ -86,7 +92,14 @@ export function ClinicForm() {
   }
 
   const onSubmit = (data: ClinicFormData) => {
-    updateClinic({ ...data, logo: logoPreview || undefined })
+    updateClinic({
+      name: data.name,
+      address: data.address,
+      phone: data.phone,
+      email: data.email,
+      logo: logoPreview || undefined,
+    })
+    updateCurrentUser({ name: data.professionalName, role: data.professionalRole })
     toast.success("Datos de la clinica actualizados")
   }
 
@@ -163,6 +176,34 @@ export function ClinicForm() {
                     <FormLabel>Email</FormLabel>
                     <FormControl>
                       <Input type="email" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <FormField
+                control={form.control}
+                name="professionalName"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Nombre visible en el panel</FormLabel>
+                    <FormControl>
+                      <Input {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="professionalRole"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Cargo o profesion</FormLabel>
+                    <FormControl>
+                      <Input {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
