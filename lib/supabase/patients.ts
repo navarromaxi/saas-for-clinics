@@ -39,6 +39,19 @@ type PatientDocumentRow = {
   uploaded_at: string
 }
 
+export type FetchPatientsPageOptions = {
+  clinicId: string
+  from: number
+  to: number
+  search?: string
+  status?: Patient["status"] | "todos"
+}
+
+export type FetchPatientsPageResult = {
+  patients: Patient[]
+  total: number
+}
+
 async function mapDocumentRow(row: PatientDocumentRow): Promise<Attachment> {
   const storagePath = isStoragePath(row.url) ? row.url : undefined
   const resolvedUrl = storagePath ? await getSignedDocumentUrl(storagePath) : row.url
@@ -185,6 +198,52 @@ export async function fetchPatientsFromSupabase(clinicId: string): Promise<Patie
       return mapPatientRow(row as PatientRow, attachments)
     }),
   )
+}
+
+export async function fetchPatientsPageFromSupabase({
+  clinicId,
+  from,
+  to,
+  search,
+  status = "todos",
+}: FetchPatientsPageOptions): Promise<FetchPatientsPageResult> {
+  const supabase = getSupabaseClient() as any
+
+  let query = supabase
+    .from("patients")
+    .select("*, patient_documents(*)", { count: "exact" })
+    .eq("clinic_id", clinicId)
+
+  if (status !== "todos") {
+    query = query.eq("status", status)
+  }
+
+  const normalizedSearch = (search ?? "").trim()
+  if (normalizedSearch) {
+    const escapedSearch = normalizedSearch.replaceAll(",", "\\,")
+    query = query.or(
+      `cedula.ilike.%${escapedSearch}%,first_name.ilike.%${escapedSearch}%,last_name.ilike.%${escapedSearch}%`,
+    )
+  }
+
+  const { data, error, count } = await query
+    .order("created_at", { ascending: false })
+    .range(from, to)
+
+  if (error) throw error
+
+  const patients = await Promise.all(
+    (data ?? []).map(async (row: any) => {
+      const rawDocuments = ((row as { patient_documents?: PatientDocumentRow[] }).patient_documents ?? [])
+      const attachments = await Promise.all(rawDocuments.map(mapDocumentRow))
+      return mapPatientRow(row as PatientRow, attachments)
+    }),
+  )
+
+  return {
+    patients,
+    total: count ?? patients.length,
+  }
 }
 
 export async function createPatientInSupabase(
