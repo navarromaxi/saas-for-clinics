@@ -43,18 +43,19 @@ const exerciseSchema = z.object({
   difficulty: z.enum(["basico", "intermedio", "avanzado"], {
     required_error: "Seleccione la dificultad",
   }),
-  instructions: z.string().min(1, "Ingrese las instrucciones"),
+  instructions: z.string().optional(),
   repetitions: z.string().min(1, "Ingrese las repeticiones"),
   videoUrl: z.string().url("Ingresa una URL valida").or(z.literal("")),
 })
 
 type ExerciseFormData = z.infer<typeof exerciseSchema>
+type ExerciseSubmitData = Omit<Exercise, "id" | "clinicId">
 
 interface ExerciseFormProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   initialExercise?: Exercise | null
-  onSubmit: (data: ExerciseFormData) => void
+  onSubmit: (data: ExerciseSubmitData) => void
 }
 
 export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: ExerciseFormProps) {
@@ -139,11 +140,18 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
   }, [exerciseSubcategories, form, initialExercise, selectedCategoryRecord])
 
   const handleSubmit = (data: ExerciseFormData) => {
-      onSubmit({
-        ...data,
-        detail: data.detail || "",
-        subcategory: data.subcategory || "",
-      })
+    onSubmit({
+      name: data.name,
+      description: data.description,
+      detail: data.detail || "",
+      category: data.category,
+      subcategory: data.subcategory || "",
+      muscleGroup: data.muscleGroup,
+      difficulty: data.difficulty,
+      instructions: data.instructions || "",
+      repetitions: data.repetitions,
+      videoUrl: data.videoUrl,
+    })
     form.reset()
     onOpenChange(false)
   }

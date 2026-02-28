@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import type { Exercise, Routine } from "@/lib/types"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
@@ -70,6 +70,11 @@ export function RoutineForm({ open, onOpenChange, exercises, initialRoutine, onS
     setSelected(selectedMap)
   }
 
+  useEffect(() => {
+    if (!open) return
+    syncFromRoutine(initialRoutine)
+  }, [open, initialRoutine])
+
   const handleSave = () => {
     if (!name.trim()) {
       toast.error("Ingrese un nombre para la rutina")
@@ -92,9 +97,7 @@ export function RoutineForm({ open, onOpenChange, exercises, initialRoutine, onS
   }
 
   const handleDialogChange = (nextOpen: boolean) => {
-    if (nextOpen) {
-      syncFromRoutine(initialRoutine)
-    } else {
+    if (!nextOpen) {
       reset()
     }
     onOpenChange(nextOpen)
