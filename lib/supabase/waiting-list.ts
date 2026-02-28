@@ -4,7 +4,9 @@ import { getSupabaseClient } from "./client"
 type WaitingListRow = {
   id: string
   clinic_id: string
-  patient_id: string
+  patient_id: string | null
+  contact_name?: string | null
+  contact_phone?: string | null
   reason: string
   priority: WaitingListEntry["priority"]
   preferred_days: string[]
@@ -29,7 +31,9 @@ function mapWaitingListRow(row: WaitingListRow): WaitingListEntry {
   return {
     id: row.id,
     clinicId: row.clinic_id,
-    patientId: row.patient_id,
+    patientId: row.patient_id ?? undefined,
+    contactName: row.contact_name ?? undefined,
+    contactPhone: row.contact_phone ?? undefined,
     reason: row.reason,
     priority: row.priority,
     preferredDays: row.preferred_days ?? [],
@@ -43,7 +47,9 @@ function mapWaitingListRow(row: WaitingListRow): WaitingListEntry {
 function mapWaitingListToInsert(clinicId: string, entry: Omit<WaitingListEntry, "id" | "clinicId" | "addedAt">) {
   return {
     clinic_id: clinicId,
-    patient_id: entry.patientId,
+    patient_id: entry.patientId ?? null,
+    contact_name: entry.contactName ?? null,
+    contact_phone: entry.contactPhone ?? null,
     reason: entry.reason,
     priority: entry.priority,
     preferred_days: entry.preferredDays,
@@ -84,7 +90,9 @@ export async function updateWaitingListEntryInSupabase(id: string, data: Partial
   const supabase = getSupabaseClient() as any
   const payload: Record<string, unknown> = {}
 
-  if (data.patientId !== undefined) payload.patient_id = data.patientId
+  if (data.patientId !== undefined) payload.patient_id = data.patientId ?? null
+  if (data.contactName !== undefined) payload.contact_name = data.contactName ?? null
+  if (data.contactPhone !== undefined) payload.contact_phone = data.contactPhone ?? null
   if (data.reason !== undefined) payload.reason = data.reason
   if (data.priority !== undefined) payload.priority = data.priority
   if (data.preferredDays !== undefined) payload.preferred_days = data.preferredDays
@@ -103,4 +111,3 @@ export async function deleteWaitingListEntryInSupabase(id: string): Promise<void
   const { error } = await supabase.from("waiting_list_entries").delete().eq("id", id)
   if (error) throw error
 }
-

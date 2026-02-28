@@ -378,9 +378,10 @@ export const mockPayments: Payment[] = [
 ]
 
 export const mockWaitingList: WaitingListEntry[] = [
-  { id: "wl-001", patientId: "pat-003", clinicId: CLINIC_ID, reason: "Solicita turno mas temprano por la manana", priority: "baja", preferredDays: ["lunes", "miercoles"], preferredTime: "08:00 - 10:00", addedAt: format(subDays(today, 5), "yyyy-MM-dd"), status: "esperando", notes: "Tiene disponibilidad limitada por trabajo" },
-  { id: "wl-002", patientId: "pat-008", clinicId: CLINIC_ID, reason: "Necesita sesion adicional esta semana por aumento de dolor", priority: "alta", preferredDays: ["martes", "jueves", "viernes"], preferredTime: "Cualquier horario", addedAt: format(subDays(today, 2), "yyyy-MM-dd"), status: "esperando", notes: "Dolor ciatico agudizado" },
-  { id: "wl-003", patientId: "pat-007", clinicId: CLINIC_ID, reason: "Prefiere turno por la tarde para no perder ensayo", priority: "media", preferredDays: ["lunes", "martes", "jueves"], preferredTime: "15:00 - 18:00", addedAt: format(subDays(today, 3), "yyyy-MM-dd"), status: "contactado", notes: "Se le ofrecio turno el jueves a las 16hs" },
+  { id: "wl-001", patientId: "pat-003", contactName: "Maria Gonzalez", contactPhone: "098123456", clinicId: CLINIC_ID, reason: "Solicita turno mas temprano por la manana", priority: "baja", preferredDays: ["lunes", "miercoles"], preferredTime: "08:00 - 10:00", addedAt: format(subDays(today, 5), "yyyy-MM-dd"), status: "esperando", notes: "Tiene disponibilidad limitada por trabajo" },
+  { id: "wl-002", patientId: "pat-008", contactName: "Patricia Suarez", contactPhone: "095222333", clinicId: CLINIC_ID, reason: "Necesita sesion adicional esta semana por aumento de dolor", priority: "alta", preferredDays: ["martes", "jueves", "viernes"], preferredTime: "Cualquier horario", addedAt: format(subDays(today, 2), "yyyy-MM-dd"), status: "esperando", notes: "Dolor ciatico agudizado" },
+  { id: "wl-003", patientId: "pat-007", contactName: "Camila Lopez", contactPhone: "099555444", clinicId: CLINIC_ID, reason: "Prefiere turno por la tarde para no perder ensayo", priority: "media", preferredDays: ["lunes", "martes", "jueves"], preferredTime: "15:00 - 18:00", addedAt: format(subDays(today, 3), "yyyy-MM-dd"), status: "contactado", notes: "Se le ofrecio turno el jueves a las 16hs" },
+  { id: "wl-004", contactName: "Lucia Fernandez", contactPhone: "099777888", clinicId: CLINIC_ID, reason: "Consulta por primera vez y pide que la llamen cuando haya lugar", priority: "media", preferredDays: ["lunes", "martes"], preferredTime: "14:00 - 18:00", addedAt: format(subDays(today, 1), "yyyy-MM-dd"), status: "esperando", notes: "Todavia no es paciente" },
 ]
 
 export const mockPatientReports: PatientReport[] = []

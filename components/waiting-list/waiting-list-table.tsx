@@ -66,10 +66,15 @@ export function WaitingListTable({ entries, onDelete, onContact, onAssign }: Wai
         <TableBody>
           {entries.map((entry) => {
             const patient = patients.find((p) => p.id === entry.patientId)
+            const displayName = patient ? `${patient.firstName} ${patient.lastName}` : entry.contactName || "Sin nombre"
+            const displayPhone = patient?.phone || entry.contactPhone || "-"
             return (
               <TableRow key={entry.id}>
                 <TableCell className="font-medium">
-                  {patient ? `${patient.firstName} ${patient.lastName}` : "Desconocido"}
+                  <div className="flex flex-col">
+                    <span>{displayName}</span>
+                    <span className="text-xs text-muted-foreground">{displayPhone}</span>
+                  </div>
                 </TableCell>
                 <TableCell className="max-w-[200px] text-muted-foreground">
                   {entry.reason}

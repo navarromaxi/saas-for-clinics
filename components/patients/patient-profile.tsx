@@ -1,4 +1,4 @@
-"use client"
+ï»¿"use client"
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
@@ -190,10 +190,10 @@ export function PatientProfile({ patient }: PatientProfileProps) {
                         .map(
                           (measurement) => `
                             <li>
-                              ${escapeHtml(formatMeasurementLabel(measurement))}: ${escapeHtml(String(measurement.valueDegrees))}°
+                              ${escapeHtml(formatMeasurementLabel(measurement))}: ${escapeHtml(String(measurement.valueDegrees))} grados
                               ${
                                 typeof measurement.delta === "number"
-                                  ? ` (${measurement.delta > 0 ? "+" : ""}${escapeHtml(String(measurement.delta))}° vs previa)`
+                                  ? ` (${measurement.delta > 0 ? "+" : ""}${escapeHtml(String(measurement.delta))} grados vs previa)`
                                   : ""
                               }
                               ${measurement.notes ? ` - ${escapeHtml(measurement.notes)}` : ""}
@@ -231,8 +231,8 @@ export function PatientProfile({ patient }: PatientProfileProps) {
                       <td>${escapeHtml(measurement.joint)}</td>
                       <td>${escapeHtml(measurement.movement)}</td>
                       <td>${escapeHtml(measurement.side)}</td>
-                      <td>${escapeHtml(String(measurement.valueDegrees))}°</td>
-                      <td>${typeof measurement.delta === "number" ? `${measurement.delta > 0 ? "+" : ""}${escapeHtml(String(measurement.delta))}°` : "-"}</td>
+                      <td>${escapeHtml(String(measurement.valueDegrees))} grados</td>
+                      <td>${typeof measurement.delta === "number" ? `${measurement.delta > 0 ? "+" : ""}${escapeHtml(String(measurement.delta))} grados` : "-"}</td>
                     </tr>`,
                 )
                 .join("")}
@@ -630,12 +630,12 @@ export function PatientProfile({ patient }: PatientProfileProps) {
                         {sessionMeasurements.map((measurement) => (
                           <div key={measurement.id} className="rounded-md border bg-muted/20 px-3 py-2">
                             <p className="text-sm font-medium">
-                              {formatMeasurementLabel(measurement)}: {measurement.valueDegrees}°
+                              {formatMeasurementLabel(measurement)}: {measurement.valueDegrees} grados
                             </p>
                             {typeof measurement.delta === "number" && (
                               <p className={`text-xs ${measurement.delta > 0 ? "text-emerald-600" : measurement.delta < 0 ? "text-amber-600" : "text-muted-foreground"}`}>
                                 {measurement.delta > 0 ? "+" : ""}
-                                {measurement.delta}° vs sesion previa
+                                {measurement.delta} grados vs sesion previa
                               </p>
                             )}
                             {measurement.notes && <p className="text-xs text-muted-foreground">{measurement.notes}</p>}
@@ -680,3 +680,4 @@ export function PatientProfile({ patient }: PatientProfileProps) {
     </div>
   )
 }
+

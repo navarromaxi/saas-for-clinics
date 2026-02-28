@@ -40,7 +40,9 @@ const daysOfWeek = [
 ]
 
 const waitingListSchema = z.object({
-  patientId: z.string().min(1, "Seleccione un paciente"),
+  patientId: z.string().optional(),
+  contactName: z.string().optional(),
+  contactPhone: z.string().optional(),
   reason: z.string().min(1, "Ingrese el motivo"),
   priority: z.enum(["alta", "media", "baja"], {
     required_error: "Seleccione la prioridad",
@@ -48,6 +50,17 @@ const waitingListSchema = z.object({
   preferredDays: z.array(z.string()).min(1, "Seleccione al menos un dia"),
   preferredTime: z.string().min(1, "Ingrese el horario preferido"),
   notes: z.string(),
+}).superRefine((data, ctx) => {
+  const hasPatient = Boolean(data.patientId?.trim())
+  const hasContactName = Boolean(data.contactName?.trim())
+
+  if (!hasPatient && !hasContactName) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["contactName"],
+      message: "Selecciona un paciente o ingresa un nombre de contacto",
+    })
+  }
 })
 
 type WaitingListFormData = z.infer<typeof waitingListSchema>
@@ -65,6 +78,8 @@ export function WaitingListForm({ open, onOpenChange, onSubmit }: WaitingListFor
     resolver: zodResolver(waitingListSchema),
     defaultValues: {
       patientId: "",
+      contactName: "",
+      contactPhone: "",
       reason: "",
       priority: "media",
       preferredDays: [],
@@ -111,6 +126,38 @@ export function WaitingListForm({ open, onOpenChange, onSubmit }: WaitingListFor
                 </FormItem>
               )}
             />
+
+            <div className="rounded-md border border-dashed p-3">
+              <p className="text-xs font-medium text-muted-foreground">O cargar solo contacto nuevo</p>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <FormField
+                  control={form.control}
+                  name="contactName"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Nombre del contacto</FormLabel>
+                      <FormControl>
+                        <Input placeholder="Ej: Juan Perez" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="contactPhone"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Telefono</FormLabel>
+                      <FormControl>
+                        <Input placeholder="Ej: 099 123 456" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+            </div>
 
             <FormField
               control={form.control}

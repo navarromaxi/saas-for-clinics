@@ -113,7 +113,9 @@ export interface Expense {
 
 export interface WaitingListEntry {
   id: string
-  patientId: string
+  patientId?: string
+  contactName?: string
+  contactPhone?: string
   clinicId: string
   reason: string
   priority: "alta" | "media" | "baja"
