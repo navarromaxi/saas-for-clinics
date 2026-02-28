@@ -18,6 +18,7 @@ import { es } from "date-fns/locale"
 import { toast } from "sonner"
 import type { Patient, Session } from "@/lib/types"
 import Link from "next/link"
+import { formatMeasurementLabel, getMeasurementComparisonsBySession } from "@/lib/session-measurements"
 
 interface PatientProfileProps {
   patient: Patient
@@ -31,6 +32,7 @@ export function PatientProfile({ patient }: PatientProfileProps) {
 
   const sessions = getPatientSessions(patient.id)
   const payments = getPatientPayments(patient.id)
+  const measurementComparisons = getMeasurementComparisonsBySession(sessions)
   const age = differenceInYears(new Date(), parseISO(patient.dateOfBirth))
   const patientAttachments = Array.isArray(patient.attachments) ? patient.attachments : []
   const formatPaymentMethod = (method: string, cardType?: string, cardBrand?: string) => {
@@ -81,10 +83,18 @@ export function PatientProfile({ patient }: PatientProfileProps) {
 
   const handleExportClinicalHistory = () => {
     const patientName = `${patient.firstName} ${patient.lastName}`
+    const measurementRows = sessions.flatMap((session) =>
+      (measurementComparisons.get(session.id) ?? []).map((measurement) => ({
+        sessionDate: session.date,
+        ...measurement,
+      })),
+    )
     const renderedSessions = sessions.length === 0
       ? `<p>No hay sesiones registradas.</p>`
       : sessions
-          .map((session, index) => `
+          .map((session, index) => {
+            const sessionMeasurements = measurementComparisons.get(session.id) ?? []
+            return `
             <section class="session">
               <h3>Sesion ${index + 1}: ${escapeHtml(formatSafeDate(session.date))} - ${escapeHtml(session.type)}</h3>
               <p><strong>Duracion:</strong> ${escapeHtml(String(session.duration))} minutos</p>
@@ -92,9 +102,64 @@ export function PatientProfile({ patient }: PatientProfileProps) {
               <p><strong>Tecnicas:</strong><br/>${renderText(session.techniques, "Sin tecnicas registradas")}</p>
               <p><strong>Evolucion:</strong><br/>${renderText(session.evolution, "Sin evolucion registrada")}</p>
               <p><strong>Notas:</strong><br/>${renderText(session.notes, "Sin notas")}</p>
+              ${
+                sessionMeasurements.length > 0
+                  ? `
+                    <p><strong>Rangos articulares:</strong></p>
+                    <ul>
+                      ${sessionMeasurements
+                        .map(
+                          (measurement) => `
+                            <li>
+                              ${escapeHtml(formatMeasurementLabel(measurement))}: ${escapeHtml(String(measurement.valueDegrees))}°
+                              ${
+                                typeof measurement.delta === "number"
+                                  ? ` (${measurement.delta > 0 ? "+" : ""}${escapeHtml(String(measurement.delta))}° vs previa)`
+                                  : ""
+                              }
+                              ${measurement.notes ? ` - ${escapeHtml(measurement.notes)}` : ""}
+                            </li>`,
+                        )
+                        .join("")}
+                    </ul>
+                  `
+                  : ""
+              }
             </section>
-          `)
+          `
+          })
           .join("")
+    const renderedMeasurementSummary = measurementRows.length === 0
+      ? "<p>No hay mediciones articulares registradas.</p>"
+      : `
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Articulacion</th>
+                <th>Movimiento</th>
+                <th>Lado</th>
+                <th>Valor</th>
+                <th>Diferencia</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${measurementRows
+                .map(
+                  (measurement) => `
+                    <tr>
+                      <td>${escapeHtml(formatSafeDate(measurement.sessionDate))}</td>
+                      <td>${escapeHtml(measurement.joint)}</td>
+                      <td>${escapeHtml(measurement.movement)}</td>
+                      <td>${escapeHtml(measurement.side)}</td>
+                      <td>${escapeHtml(String(measurement.valueDegrees))}°</td>
+                      <td>${typeof measurement.delta === "number" ? `${measurement.delta > 0 ? "+" : ""}${escapeHtml(String(measurement.delta))}°` : "-"}</td>
+                    </tr>`,
+                )
+                .join("")}
+            </tbody>
+          </table>
+        `
 
     const html = `
       <!doctype html>
@@ -111,6 +176,9 @@ export function PatientProfile({ patient }: PatientProfileProps) {
             .meta { color: #4b5563; font-size: 12px; margin-bottom: 14px; }
             .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; }
             .session { border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; margin-bottom: 12px; page-break-inside: avoid; }
+            table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+            th, td { border: 1px solid #e5e7eb; padding: 6px 8px; text-align: left; font-size: 12px; }
+            th { background: #f9fafb; }
             @media print { body { padding: 8mm; } }
           </style>
         </head>
@@ -136,6 +204,9 @@ export function PatientProfile({ patient }: PatientProfileProps) {
 
           <h2>Historial de Sesiones</h2>
           ${renderedSessions}
+
+          <h2>Resumen de Rangos Articulares</h2>
+          ${renderedMeasurementSummary}
         </body>
       </html>
     `
@@ -304,6 +375,10 @@ export function PatientProfile({ patient }: PatientProfileProps) {
               sessions.map((session) => (
                 <Card key={session.id}>
                   <CardContent className="p-4">
+                    {(() => {
+                      const sessionMeasurements = measurementComparisons.get(session.id) ?? []
+                      return (
+                        <>
                     <div className="flex items-start justify-between gap-4">
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold">
@@ -345,6 +420,28 @@ export function PatientProfile({ patient }: PatientProfileProps) {
                       </div>
                     )}
 
+                    {sessionMeasurements.length > 0 && (
+                      <div className="mt-3">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Rangos articulares</p>
+                        <div className="mt-1 space-y-2">
+                          {sessionMeasurements.map((measurement) => (
+                            <div key={measurement.id} className="rounded-md border bg-muted/20 px-3 py-2">
+                              <p className="text-sm font-medium">
+                                {formatMeasurementLabel(measurement)}: {measurement.valueDegrees}°
+                              </p>
+                              {typeof measurement.delta === "number" && (
+                                <p className={`text-xs ${measurement.delta > 0 ? "text-emerald-600" : measurement.delta < 0 ? "text-amber-600" : "text-muted-foreground"}`}>
+                                  {measurement.delta > 0 ? "+" : ""}
+                                  {measurement.delta}° vs sesion previa
+                                </p>
+                              )}
+                              {measurement.notes && <p className="text-xs text-muted-foreground">{measurement.notes}</p>}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {Array.isArray(session.attachments) && session.attachments.length > 0 && (
                       <div className="mt-3 flex flex-wrap gap-2">
                         {session.attachments.map((att) => (
@@ -361,6 +458,9 @@ export function PatientProfile({ patient }: PatientProfileProps) {
                         ))}
                       </div>
                     )}
+                        </>
+                      )
+                    })()}
                   </CardContent>
                 </Card>
               ))

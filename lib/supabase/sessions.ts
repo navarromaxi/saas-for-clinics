@@ -1,4 +1,4 @@
-import type { Attachment, Session } from "@/lib/types"
+import type { Attachment, Session, SessionMeasurement } from "@/lib/types"
 import { getSupabaseClient } from "./client"
 import { deleteDocumentFromStorage, getSignedDocumentUrl, isStoragePath } from "./storage"
 
@@ -14,6 +14,7 @@ type SessionRow = {
   objectives: string
   techniques: string
   evolution: string
+  measurements?: SessionMeasurement[] | null
   created_at: string
 }
 
@@ -54,6 +55,7 @@ function mapSessionRow(row: SessionRow, documents: Attachment[]): Session {
     objectives: row.objectives,
     techniques: row.techniques,
     evolution: row.evolution,
+    measurements: row.measurements ?? [],
     attachments: documents,
     createdAt: row.created_at.slice(0, 10),
   }
@@ -71,6 +73,7 @@ function mapSessionToInsert(session: Omit<Session, "id" | "clinicId" | "createdA
     objectives: session.objectives,
     techniques: session.techniques,
     evolution: session.evolution,
+    measurements: session.measurements ?? [],
   }
 }
 
@@ -150,11 +153,22 @@ export async function createSessionInSupabase(
   session: Omit<Session, "id" | "clinicId" | "createdAt">,
 ): Promise<Session> {
   const supabase = getSupabaseClient() as any
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("sessions")
     .insert(mapSessionToInsert(session, clinicId))
     .select("*")
     .single()
+
+  if (
+    error &&
+    (String(error.code ?? "") === "42703" ||
+      String(error.message ?? "").toLowerCase().includes("measurements"))
+  ) {
+    const fallbackPayload = mapSessionToInsert({ ...session, measurements: [] }, clinicId)
+    const fallback = await supabase.from("sessions").insert(fallbackPayload).select("*").single()
+    data = fallback.data
+    error = fallback.error
+  }
 
   if (error || !data) throw error ?? new Error("No se pudo crear sesion")
 
@@ -179,9 +193,19 @@ export async function updateSessionInSupabase(id: string, data: Partial<Session>
   if (data.objectives !== undefined) payload.objectives = data.objectives
   if (data.techniques !== undefined) payload.techniques = data.techniques
   if (data.evolution !== undefined) payload.evolution = data.evolution
+  if (data.measurements !== undefined) payload.measurements = data.measurements
 
   if (Object.keys(payload).length > 0) {
-    const { error } = await supabase.from("sessions").update(payload).eq("id", id)
+    let { error } = await supabase.from("sessions").update(payload).eq("id", id)
+    if (
+      error &&
+      data.measurements !== undefined &&
+      (String(error.code ?? "") === "42703" || String(error.message ?? "").toLowerCase().includes("measurements"))
+    ) {
+      delete payload.measurements
+      const fallback = await supabase.from("sessions").update(payload).eq("id", id)
+      error = fallback.error
+    }
     if (error) throw error
   }
 

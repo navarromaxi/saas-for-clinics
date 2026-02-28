@@ -259,6 +259,7 @@ export const mockSessions: Session[] = [
     objectives: "Reducir dolor lumbar. Mejorar movilidad en flexion.",
     techniques: "Terapia manual: movilizacion lumbar. Electroterapia TENS 20min. Ejercicios de estabilizacion central.",
     evolution: "Dolor reducido a 3/10 post-sesion. Mejora en rango de flexion.",
+    measurements: [],
     attachments: [], createdAt: format(subDays(today, 7), "yyyy-MM-dd"),
   },
   {
@@ -267,6 +268,7 @@ export const mockSessions: Session[] = [
     objectives: "Progresion de ejercicios de fortalecimiento. Educacion postural.",
     techniques: "Ejercicios de core avanzados. Stretching cadena posterior. Educacion ergonomica.",
     evolution: "Buena tolerancia a la progresion. Se indica programa domiciliario actualizado.",
+    measurements: [],
     attachments: [{ id: "att-001", name: "Programa_ejercicios_domiciliarios.pdf", type: "pdf", url: "#", uploadedAt: format(subDays(today, 3), "yyyy-MM-dd") }],
     createdAt: format(subDays(today, 3), "yyyy-MM-dd"),
   },
@@ -277,6 +279,10 @@ export const mockSessions: Session[] = [
     objectives: "Evaluacion funcional completa del hombro derecho. Establecer linea base.",
     techniques: "Test de Neer (+), Test de Hawkins (+), Test de Jobe (+). ROM activo limitado en ABD (120°) y RE (30°). Fuerza de supraespinoso 3+/5.",
     evolution: "Se confirma tendinitis del supraespinoso. Plan: 12 sesiones, 3x semana. Inicio con manejo del dolor.",
+    measurements: [
+      { id: "meas-001", joint: "Hombro", movement: "Abduccion", side: "derecho", valueDegrees: 120, notes: "Dolor al final del recorrido" },
+      { id: "meas-002", joint: "Hombro", movement: "Rotacion externa", side: "derecho", valueDegrees: 30, notes: "" },
+    ],
     attachments: [{ id: "att-002", name: "RMN_hombro_derecho.pdf", type: "pdf", url: "#", uploadedAt: format(subDays(today, 5), "yyyy-MM-dd") }],
     createdAt: format(subDays(today, 5), "yyyy-MM-dd"),
   },
@@ -286,6 +292,10 @@ export const mockSessions: Session[] = [
     objectives: "Reducir inflamacion. Iniciar movilidad pasiva asistida.",
     techniques: "Ultrasonido terapeutico 1MHz 5min. Movilizacion glenohumeral grado II. Ejercicios pendulares de Codman.",
     evolution: "Mejoria en tolerancia al movimiento pasivo. Sin dolor en reposo.",
+    measurements: [
+      { id: "meas-003", joint: "Hombro", movement: "Abduccion", side: "derecho", valueDegrees: 132, notes: "Menor dolor" },
+      { id: "meas-004", joint: "Hombro", movement: "Rotacion externa", side: "derecho", valueDegrees: 38, notes: "" },
+    ],
     attachments: [], createdAt: format(subDays(today, 1), "yyyy-MM-dd"),
   },
   {
@@ -294,6 +304,7 @@ export const mockSessions: Session[] = [
     objectives: "Manejo del dolor articular. Mejorar fuerza de cuadriceps.",
     techniques: "Termoterapia 15min. Ejercicios isometricos de cuadriceps. Bicicleta estacionaria 10min sin resistencia.",
     evolution: "Buena respuesta a la termoterapia. Tolero bien los isometricos.",
+    measurements: [],
     attachments: [], createdAt: format(subDays(today, 10), "yyyy-MM-dd"),
   },
   {
@@ -303,6 +314,10 @@ export const mockSessions: Session[] = [
     objectives: "Evaluacion funcional del tobillo. Control del edema.",
     techniques: "Evaluacion ROM: DF 5°, PF 30°. Edema periarticular moderado. Dolor a la palpacion en LPAA. Test de cajon anterior (-). Inversion forzada (+) con dolor.",
     evolution: "Esguince grado II confirmado. Plan de rehabilitacion de 6-8 semanas con retorno deportivo gradual.",
+    measurements: [
+      { id: "meas-005", joint: "Tobillo", movement: "Dorsiflexion", side: "izquierdo", valueDegrees: 5, notes: "" },
+      { id: "meas-006", joint: "Tobillo", movement: "Flexion plantar", side: "izquierdo", valueDegrees: 30, notes: "" },
+    ],
     attachments: [], createdAt: format(subDays(today, 10), "yyyy-MM-dd"),
   },
   {
@@ -311,6 +326,10 @@ export const mockSessions: Session[] = [
     objectives: "Mejorar ROM. Iniciar propiocepcion basica.",
     techniques: "Crioterapia 15min. Movilizaciones de tobillo. Ejercicios de ABC con el pie. Plataforma propioceptiva basica.",
     evolution: "ROM mejorado: DF 10°, PF 40°. Tolera apoyo parcial sin dolor significativo.",
+    measurements: [
+      { id: "meas-007", joint: "Tobillo", movement: "Dorsiflexion", side: "izquierdo", valueDegrees: 10, notes: "" },
+      { id: "meas-008", joint: "Tobillo", movement: "Flexion plantar", side: "izquierdo", valueDegrees: 40, notes: "" },
+    ],
     attachments: [], createdAt: format(subDays(today, 2), "yyyy-MM-dd"),
   },
   {
@@ -319,6 +338,7 @@ export const mockSessions: Session[] = [
     objectives: "Aliviar contractura muscular. Reducir cefalea tensional.",
     techniques: "Terapia manual: inhibicion de puntos gatillo trapecio bilateral. Stretching cervical. Electroterapia TENS cervical 15min.",
     evolution: "Contractura parcialmente cedida. Cefalea aliviada. Dolor cervical 4/10 post-sesion.",
+    measurements: [],
     attachments: [], createdAt: format(subDays(today, 8), "yyyy-MM-dd"),
   },
   {
@@ -328,6 +348,7 @@ export const mockSessions: Session[] = [
     objectives: "Evaluacion completa de pie y tobillo. Plan de retorno gradual a la danza.",
     techniques: "Palpacion dolorosa en tuberosidad calcanea bilateral. Test de Windlass (+). ROM de tobillo normal. Evaluacion biomecanica de la marcha y el apoyo plantar.",
     evolution: "Fascitis plantar bilateral. Plan de 10 sesiones. Temporalmente reducir horas de practica.",
+    measurements: [],
     attachments: [], createdAt: format(subDays(today, 6), "yyyy-MM-dd"),
   },
   {
@@ -336,6 +357,7 @@ export const mockSessions: Session[] = [
     objectives: "Liberar tension del piriforme. Aliviar compresion ciatica.",
     techniques: "Liberacion miofascial de piriforme. Stretching de rotadores externos de cadera. Ejercicios de estabilizacion pelvica.",
     evolution: "Mejoria inmediata en test de FAIR. Dolor reducido al sentarse. Indicar pausas activas.",
+    measurements: [],
     attachments: [], createdAt: format(subDays(today, 4), "yyyy-MM-dd"),
   },
 ]

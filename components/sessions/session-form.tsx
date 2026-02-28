@@ -24,6 +24,8 @@ import type { Attachment } from "@/lib/types"
 import { filesToAttachments } from "@/lib/attachments"
 import { isSupabaseConfigured } from "@/lib/supabase/client"
 import { deleteDocumentFromStorage, uploadFilesToStorage } from "@/lib/supabase/storage"
+import { SessionMeasurementsField } from "@/components/sessions/session-measurements-field"
+import type { SessionMeasurement } from "@/lib/types"
 
 const sessionSchema = z.object({
   patientId: z.string().min(1, "Selecciona un paciente"),
@@ -47,7 +49,7 @@ const sessionSchema = z.object({
 })
 
 type SessionFormValues = z.infer<typeof sessionSchema>
-type SessionFormData = SessionFormValues & { attachments: Attachment[] }
+type SessionFormData = SessionFormValues & { attachments: Attachment[]; measurements: SessionMeasurement[] }
 
 interface SessionFormProps {
   open: boolean
@@ -74,6 +76,7 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
   const supabaseEnabled = isSupabaseConfigured()
   const activePatients = patients.filter((p) => p.status === "activo")
   const [attachments, setAttachments] = useState<Attachment[]>([])
+  const [measurements, setMeasurements] = useState<SessionMeasurement[]>([])
   const [uploadingDocs, setUploadingDocs] = useState(false)
 
   const {
@@ -155,9 +158,14 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
   }
 
   const handleFormSubmit = (data: SessionFormValues) => {
-    onSubmit({ ...data, attachments })
+    onSubmit({
+      ...data,
+      attachments,
+      measurements: measurements.filter((measurement) => measurement.joint.trim() && measurement.movement.trim()),
+    })
     reset()
     setAttachments([])
+    setMeasurements([])
     onOpenChange(false)
   }
 
@@ -169,6 +177,7 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
     if (!nextOpen) {
       reset()
       setAttachments([])
+      setMeasurements([])
     }
     onOpenChange(nextOpen)
   }
@@ -258,6 +267,8 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
             <Label>Notas</Label>
             <Textarea {...register("notes")} rows={2} placeholder="Notas adicionales..." />
           </div>
+
+          <SessionMeasurementsField measurements={measurements} onChange={setMeasurements} />
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="sessionDocuments">Cargar documentos (opcional)</Label>

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type ChangeEvent } from "react"
+import { useEffect, useState, type ChangeEvent } from "react"
 import { isValid, parseISO } from "date-fns"
 import { Paperclip, X } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -15,6 +15,7 @@ import { toast } from "sonner"
 import { useClinic } from "@/lib/store"
 import { isSupabaseConfigured } from "@/lib/supabase/client"
 import { deleteDocumentFromStorage, uploadFilesToStorage } from "@/lib/supabase/storage"
+import { SessionMeasurementsField } from "@/components/sessions/session-measurements-field"
 
 interface SessionEditDialogProps {
   open: boolean
@@ -42,7 +43,14 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
   const [attachments, setAttachments] = useState<Attachment[]>(() =>
     Array.isArray(session?.attachments) ? session.attachments : [],
   )
+  const [measurements, setMeasurements] = useState(() => session?.measurements ?? [])
   const [uploadingDocs, setUploadingDocs] = useState(false)
+
+  useEffect(() => {
+    setForm(createInitialForm(session))
+    setAttachments(Array.isArray(session?.attachments) ? session.attachments : [])
+    setMeasurements(session?.measurements ?? [])
+  }, [session])
 
   const handleFilesSelected = async (event: ChangeEvent<HTMLInputElement>) => {
     try {
@@ -102,6 +110,7 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
       techniques: form.techniques,
       evolution: form.evolution,
       notes: form.notes,
+      measurements: measurements.filter((measurement) => measurement.joint.trim() && measurement.movement.trim()),
       attachments,
     })
     onOpenChange(false)
@@ -168,6 +177,8 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
             <Label>Notas</Label>
             <Textarea rows={2} value={form.notes} onChange={(e) => setForm((prev) => ({ ...prev, notes: e.target.value }))} />
           </div>
+
+          <SessionMeasurementsField measurements={measurements} onChange={setMeasurements} />
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="sessionEditDocuments">Cargar documentos (opcional)</Label>

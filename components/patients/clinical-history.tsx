@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/shared/empty-state"
 import { useClinic } from "@/lib/store"
 import { format, isValid, parseISO } from "date-fns"
 import { es } from "date-fns/locale"
+import { getMeasurementComparisonsBySession, formatMeasurementLabel } from "@/lib/session-measurements"
 
 interface ClinicalHistoryProps {
   patientId: string
@@ -15,6 +16,7 @@ interface ClinicalHistoryProps {
 export function ClinicalHistory({ patientId }: ClinicalHistoryProps) {
   const { getPatientSessions } = useClinic()
   const sessions = getPatientSessions(patientId)
+  const measurementComparisons = getMeasurementComparisonsBySession(sessions)
 
   const formatSessionDate = (value: string) => {
     const parsedDate = parseISO(value)
@@ -37,6 +39,7 @@ export function ClinicalHistory({ patientId }: ClinicalHistoryProps) {
       <div className="absolute left-5 top-0 h-full w-px bg-border" aria-hidden="true" />
       {sessions.map((session) => {
         const attachments = Array.isArray(session.attachments) ? session.attachments : []
+        const measurements = measurementComparisons.get(session.id) ?? []
 
         return (
           <div key={session.id} className="relative flex gap-4 pb-8 last:pb-0">
@@ -81,6 +84,30 @@ export function ClinicalHistory({ patientId }: ClinicalHistoryProps) {
                   <div className="mb-2">
                     <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-0.5">Notas</p>
                     <p className="text-sm text-muted-foreground">{session.notes}</p>
+                  </div>
+                )}
+
+                {measurements.length > 0 && (
+                  <div className="mb-2">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Rangos articulares</p>
+                    <div className="space-y-2">
+                      {measurements.map((measurement) => (
+                        <div key={measurement.id} className="rounded-md border bg-muted/20 px-3 py-2 text-sm">
+                          <p className="font-medium text-foreground">
+                            {formatMeasurementLabel(measurement)}: {measurement.valueDegrees}°
+                          </p>
+                          {typeof measurement.delta === "number" && (
+                            <p className={`text-xs ${measurement.delta > 0 ? "text-emerald-600" : measurement.delta < 0 ? "text-amber-600" : "text-muted-foreground"}`}>
+                              {measurement.delta > 0 ? "+" : ""}
+                              {measurement.delta}° vs sesion previa
+                            </p>
+                          )}
+                          {measurement.notes && (
+                            <p className="text-xs text-muted-foreground">{measurement.notes}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
 

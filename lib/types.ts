@@ -50,8 +50,18 @@ export interface Session {
   objectives: string
   techniques: string
   evolution: string
+  measurements: SessionMeasurement[]
   attachments: Attachment[]
   createdAt: string
+}
+
+export interface SessionMeasurement {
+  id: string
+  joint: string
+  movement: string
+  side: "izquierdo" | "derecho" | "bilateral"
+  valueDegrees: number
+  notes?: string
 }
 
 export interface Appointment {
