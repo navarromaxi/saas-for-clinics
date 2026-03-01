@@ -1,4 +1,4 @@
-import type { Attachment, Patient } from "@/lib/types"
+﻿import type { Attachment, Patient } from "@/lib/types"
 import { getSupabaseClient } from "./client"
 import { deleteDocumentFromStorage, getSignedDocumentUrl, isStoragePath } from "./storage"
 
@@ -66,7 +66,7 @@ async function mapDocumentRow(row: PatientDocumentRow): Promise<Attachment> {
   }
 }
 
-function mapPatientRow(row: PatientRow, documents: Attachment[]): Patient {
+function mapPatientRow(row: PatientRow, documents: Attachment[] = []): Patient {
   return {
     id: row.id,
     clinicId: row.clinic_id,
@@ -185,19 +185,13 @@ export async function fetchPatientsFromSupabase(clinicId: string): Promise<Patie
 
   const { data, error } = await supabase
     .from("patients")
-    .select("*, patient_documents(*)")
+    .select("*")
     .eq("clinic_id", clinicId)
     .order("created_at", { ascending: false })
 
   if (error) throw error
 
-  return Promise.all(
-    (data ?? []).map(async (row: any) => {
-      const rawDocuments = ((row as { patient_documents?: PatientDocumentRow[] }).patient_documents ?? [])
-      const attachments = await Promise.all(rawDocuments.map(mapDocumentRow))
-      return mapPatientRow(row as PatientRow, attachments)
-    }),
-  )
+  return (data ?? []).map((row: PatientRow) => mapPatientRow(row))
 }
 
 export async function fetchPatientsPageFromSupabase({
@@ -211,7 +205,7 @@ export async function fetchPatientsPageFromSupabase({
 
   let query = supabase
     .from("patients")
-    .select("*, patient_documents(*)", { count: "exact" })
+    .select("*", { count: "exact" })
     .eq("clinic_id", clinicId)
 
   if (status !== "todos") {
@@ -232,18 +226,28 @@ export async function fetchPatientsPageFromSupabase({
 
   if (error) throw error
 
-  const patients = await Promise.all(
-    (data ?? []).map(async (row: any) => {
-      const rawDocuments = ((row as { patient_documents?: PatientDocumentRow[] }).patient_documents ?? [])
-      const attachments = await Promise.all(rawDocuments.map(mapDocumentRow))
-      return mapPatientRow(row as PatientRow, attachments)
-    }),
-  )
-
   return {
-    patients,
-    total: count ?? patients.length,
+    patients: (data ?? []).map((row: PatientRow) => mapPatientRow(row)),
+    total: count ?? data?.length ?? 0,
   }
+}
+
+export async function fetchPatientByIdFromSupabase(clinicId: string, patientId: string): Promise<Patient> {
+  const supabase = getSupabaseClient() as any
+
+  const { data, error } = await supabase
+    .from("patients")
+    .select("*, patient_documents(*)")
+    .eq("clinic_id", clinicId)
+    .eq("id", patientId)
+    .single()
+
+  if (error || !data) throw error ?? new Error("No se pudo cargar el paciente")
+
+  const rawDocuments = ((data as { patient_documents?: PatientDocumentRow[] }).patient_documents ?? [])
+  const attachments = await Promise.all(rawDocuments.map(mapDocumentRow))
+
+  return mapPatientRow(data as PatientRow, attachments)
 }
 
 export async function createPatientInSupabase(
