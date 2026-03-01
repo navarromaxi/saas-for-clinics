@@ -20,6 +20,7 @@ import Link from "next/link"
 import { formatMeasurementLabel, getMeasurementComparisonsBySession } from "@/lib/session-measurements"
 import { PatientReportDialog } from "./patient-report-dialog"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { getPackageUsage, isPackagePayment } from "@/lib/payment-packages"
 
 interface PatientProfileProps {
   patient: Patient
@@ -517,10 +518,19 @@ export function PatientProfile({ patient }: PatientProfileProps) {
                 <Card key={payment.id}>
                   <CardContent className="flex items-center justify-between p-4">
                     <div>
-                      <p className="text-sm font-medium">{payment.description || "Sin descripcion"}</p>
+                      <p className="text-sm font-medium">
+                        {isPackagePayment(payment)
+                          ? payment.description || `Cuponera de ${payment.packageSessionsTotal ?? 0} sesiones`
+                          : payment.description || "Sin descripcion"}
+                      </p>
                       <p className="text-xs text-muted-foreground mt-0.5">
                         {format(parseISO(payment.date), "d MMM yyyy", { locale: es })} | {formatPaymentMethod(payment.method, payment.cardType, payment.cardBrand)}
                       </p>
+                      {isPackagePayment(payment) && (
+                        <p className="mt-1 text-xs text-primary">
+                          Usadas: {getPackageUsage(payment).used}/{getPackageUsage(payment).total} | Disponibles: {getPackageUsage(payment).remaining}
+                        </p>
+                      )}
                     </div>
                     <div className="flex items-center gap-3">
                       <StatusBadge status={payment.status} />

@@ -93,6 +93,7 @@ import { isUserActive } from "./supabase/auth-access"
 import { updateClinicInSupabase } from "./supabase/clinics"
 import { fetchCurrentUserProfileFromSupabase, updateCurrentUserProfileInSupabase } from "./supabase/profile"
 import { createPatientReportInSupabase, fetchPatientReportsFromSupabase } from "./supabase/patient-reports"
+import { reassignSessionPackage } from "./payment-packages"
 
 interface ClinicState {
   clinic: Clinic
@@ -139,6 +140,7 @@ interface ClinicActions {
   addPayment: (payment: Omit<Payment, "id" | "clinicId">) => Payment
   updatePayment: (id: string, data: Partial<Payment>) => void
   deletePayment: (id: string) => void
+  assignSessionToPackage: (sessionId: string, paymentId?: string) => void
   getPatientPayments: (patientId: string) => Payment[]
   // Expenses
   addExpense: (expense: Omit<Expense, "id" | "clinicId">) => Expense
@@ -585,7 +587,16 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     if (supabaseEnabled) {
       void createPaymentInSupabase(clinic.id, data)
         .then((remotePayment) => {
-          setPayments((prev) => prev.map((item) => (item.id === payment.id ? remotePayment : item)))
+          setPayments((prev) =>
+            prev.map((item) =>
+              item.id === payment.id
+                ? {
+                    ...remotePayment,
+                    linkedSessionIds: item.linkedSessionIds ?? remotePayment.linkedSessionIds ?? [],
+                  }
+                : item,
+            ),
+          )
         })
         .catch((error) => {
           console.error("No se pudo crear pago en Supabase", error)
@@ -614,6 +625,30 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
       })
     }
   }, [supabaseEnabled])
+
+  const assignSessionToPackage = useCallback((sessionId: string, paymentId?: string) => {
+    const nextPayments = reassignSessionPackage(payments, sessionId, paymentId)
+    setPayments(nextPayments)
+
+    if (supabaseEnabled) {
+      const changedPayments = nextPayments.filter((nextPayment) => {
+        const previousPayment = payments.find((payment) => payment.id === nextPayment.id)
+        const previousLinked = previousPayment?.linkedSessionIds ?? []
+        const nextLinked = nextPayment.linkedSessionIds ?? []
+        return JSON.stringify(previousLinked) !== JSON.stringify(nextLinked)
+      })
+
+      changedPayments.forEach((payment) => {
+        if (!isUuid(payment.id)) return
+        void updatePaymentInSupabase(payment.id, {
+          linkedSessionIds: payment.linkedSessionIds ?? [],
+          paymentKind: payment.paymentKind,
+        }).catch((error) => {
+          console.error("No se pudo actualizar cuponera en Supabase", error)
+        })
+      })
+    }
+  }, [payments, supabaseEnabled])
 
   const getPatientPayments = useCallback((patientId: string) => {
     return payments.filter(p => p.patientId === patientId).sort((a, b) => b.date.localeCompare(a.date))
@@ -875,7 +910,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     addPatient, updatePatient, deletePatient, getPatient, searchPatients, addPatientReport, getPatientReports,
     addSession, updateSession, deleteSession, getPatientSessions,
     addAppointment, updateAppointment, deleteAppointment, getAppointmentsByDate,
-    addPayment, updatePayment, deletePayment, getPatientPayments,
+    addPayment, updatePayment, deletePayment, assignSessionToPackage, getPatientPayments,
     addExpense, updateExpense, deleteExpense,
     addToWaitingList, updateWaitingListEntry, removeFromWaitingList,
     addExercise, updateExercise, deleteExercise, addExerciseCategory, updateExerciseCategory, addExerciseSubcategory, updateExerciseSubcategory,

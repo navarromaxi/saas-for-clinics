@@ -21,6 +21,7 @@ import {
 import { StatusBadge } from "@/components/shared/status-badge"
 import { EmptyState } from "@/components/shared/empty-state"
 import { useClinic } from "@/lib/store"
+import { getPackageUsage, isPackagePayment } from "@/lib/payment-packages"
 import type { Payment } from "@/lib/types"
 import { CreditCard } from "lucide-react"
 
@@ -75,6 +76,7 @@ export function PaymentTable({ payments, onDelete, onViewPatient }: PaymentTable
         <TableBody>
           {payments.map((payment) => {
             const patient = patients.find((p) => p.id === payment.patientId)
+            const packageUsage = getPackageUsage(payment)
             return (
               <TableRow key={payment.id}>
                 <TableCell className="font-medium">
@@ -93,12 +95,22 @@ export function PaymentTable({ payments, onDelete, onViewPatient }: PaymentTable
                   )}
                 </TableCell>
                 <TableCell className="max-w-[200px] truncate text-muted-foreground">
-                  {payment.description || "Sin descripcion"}
+                  {isPackagePayment(payment)
+                    ? payment.description || `Cuponera de ${payment.packageSessionsTotal ?? 0} sesiones`
+                    : payment.description || "Sin descripcion"}
+                  {isPackagePayment(payment) && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Usadas: {packageUsage.used}/{packageUsage.total} | Disponibles: {packageUsage.remaining}
+                    </p>
+                  )}
                 </TableCell>
                 <TableCell className="text-right font-semibold tabular-nums">
                   ${payment.amount.toLocaleString("es-AR")}
                 </TableCell>
                 <TableCell>
+                  {isPackagePayment(payment) && (
+                    <p className="mb-1 text-xs font-medium text-primary">Cuponera</p>
+                  )}
                   {payment.method === "tarjeta" && payment.cardType
                     ? `Tarjeta de ${cardTypeLabels[payment.cardType] || payment.cardType}`
                     : (methodLabels[payment.method] || payment.method)}

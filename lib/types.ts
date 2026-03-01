@@ -92,6 +92,7 @@ export interface Payment {
   patientId: string
   sessionId?: string
   clinicId: string
+  paymentKind: "individual" | "cuponera"
   amount: number
   method: "efectivo" | "tarjeta" | "transferencia" | "seguro"
   cardType?: "credito" | "debito" | "otra"
@@ -99,6 +100,8 @@ export interface Payment {
   status: "pendiente" | "pagado" | "anulado"
   date: string
   description?: string
+  packageSessionsTotal?: number
+  linkedSessionIds?: string[]
 }
 
 export interface Expense {

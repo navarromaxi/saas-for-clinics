@@ -16,12 +16,13 @@ import { useClinic } from "@/lib/store"
 import { isSupabaseConfigured } from "@/lib/supabase/client"
 import { deleteDocumentFromStorage, uploadFilesToStorage } from "@/lib/supabase/storage"
 import { SessionMeasurementsField } from "@/components/sessions/session-measurements-field"
+import { getAssignedPackagePayment, getPackageUsage, getSessionPaymentCoverage, isPackagePayment } from "@/lib/payment-packages"
 
 interface SessionEditDialogProps {
   open: boolean
   session: Session | null
   onOpenChange: (open: boolean) => void
-  onSave: (sessionId: string, data: Partial<Session>) => void
+  onSave: (sessionId: string, data: Partial<Session>, packagePaymentId?: string) => void
 }
 
 function createInitialForm(session: Session | null) {
@@ -37,20 +38,37 @@ function createInitialForm(session: Session | null) {
 }
 
 export function SessionEditDialog({ open, session, onOpenChange, onSave }: SessionEditDialogProps) {
-  const { clinic } = useClinic()
+  const { clinic, payments } = useClinic()
   const supabaseEnabled = isSupabaseConfigured()
   const [form, setForm] = useState(() => createInitialForm(session))
   const [attachments, setAttachments] = useState<Attachment[]>(() =>
     Array.isArray(session?.attachments) ? session.attachments : [],
   )
   const [measurements, setMeasurements] = useState(() => session?.measurements ?? [])
+  const [packagePaymentId, setPackagePaymentId] = useState<string>("none")
   const [uploadingDocs, setUploadingDocs] = useState(false)
 
   useEffect(() => {
     setForm(createInitialForm(session))
     setAttachments(Array.isArray(session?.attachments) ? session.attachments : [])
     setMeasurements(session?.measurements ?? [])
-  }, [session])
+    setPackagePaymentId(session ? getAssignedPackagePayment(payments, session.id)?.id ?? "none" : "none")
+  }, [payments, session])
+
+  const directPaymentCoverage = session ? getSessionPaymentCoverage(payments, session.id) : null
+  const hasDirectIndividualPayment = Boolean(
+    directPaymentCoverage && directPaymentCoverage.type === "individual",
+  )
+  const packagePaymentsForPatient = session
+    ? payments.filter((payment) => {
+        if (!isPackagePayment(payment)) return false
+        if (payment.patientId !== session.patientId) return false
+        if (payment.status !== "pagado") return false
+        const usage = getPackageUsage(payment)
+        const currentlyAssigned = (payment.linkedSessionIds ?? []).includes(session.id)
+        return usage.remaining > 0 || currentlyAssigned
+      })
+    : []
 
   const handleFilesSelected = async (event: ChangeEvent<HTMLInputElement>) => {
     try {
@@ -112,7 +130,7 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
       notes: form.notes,
       measurements: measurements.filter((measurement) => measurement.joint.trim() && measurement.movement.trim()),
       attachments,
-    })
+    }, hasDirectIndividualPayment ? undefined : packagePaymentId === "none" ? undefined : packagePaymentId)
     onOpenChange(false)
   }
 
@@ -176,6 +194,37 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
           <div className="flex flex-col gap-1.5">
             <Label>Notas</Label>
             <Textarea rows={2} value={form.notes} onChange={(e) => setForm((prev) => ({ ...prev, notes: e.target.value }))} />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label>Cuponera asociada</Label>
+            {hasDirectIndividualPayment ? (
+              <p className="text-sm text-muted-foreground">
+                Esta sesion ya tiene un pago individual asociado. Si quieres usar cuponera, primero deja de cobrarla como pago individual.
+              </p>
+            ) : (
+              <>
+                <Select value={packagePaymentId} onValueChange={setPackagePaymentId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Sin cuponera asociada" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Sin cuponera asociada</SelectItem>
+                    {packagePaymentsForPatient.map((payment) => {
+                      const usage = getPackageUsage(payment)
+                      return (
+                        <SelectItem key={payment.id} value={payment.id}>
+                          {payment.description || `Cuponera de ${usage.total} sesiones`} - {usage.remaining} disponibles
+                        </SelectItem>
+                      )
+                    })}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Asocia esta sesion a una cuponera ya pagada del paciente. Se consumira 1 cupo.
+                </p>
+              </>
+            )}
           </div>
 
           <SessionMeasurementsField measurements={measurements} onChange={setMeasurements} />

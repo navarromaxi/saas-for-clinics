@@ -53,9 +53,13 @@ const paymentMethodOptions = [
 ] as const
 
 const paymentSchema = z.object({
+  paymentKind: z.enum(["individual", "cuponera"], {
+    required_error: "Seleccione el tipo de cobro",
+  }),
   patientId: z.string().min(1, "Seleccione un paciente"),
   sessionId: z.string().optional().transform((value) => (value && value !== "none" ? value : undefined)),
   amount: z.coerce.number().positive("El monto debe ser mayor a 0"),
+  packageSessionsTotal: z.coerce.number().optional(),
   method: z.enum(["efectivo", "transferencia", "seguro", "tarjeta_debito", "tarjeta_credito"], {
     required_error: "Seleccione un metodo de pago",
   }),
@@ -91,13 +95,26 @@ const paymentSchema = z.object({
       message: "Seleccione la marca de tarjeta",
     })
   }
+
+  if (data.paymentKind === "cuponera") {
+    if (!data.packageSessionsTotal || data.packageSessionsTotal < 2) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["packageSessionsTotal"],
+        message: "La cuponera debe tener al menos 2 sesiones",
+      })
+    }
+  }
 })
 
 type PaymentFormData = z.infer<typeof paymentSchema>
 type PaymentFormSubmitData = Omit<PaymentFormData, "method" | "cardType" | "cardBrand"> & {
   method: Payment["method"]
+  paymentKind: Payment["paymentKind"]
   cardType?: Payment["cardType"]
   cardBrand?: string
+  packageSessionsTotal?: number
+  linkedSessionIds?: string[]
 }
 
 interface PaymentFormProps {
@@ -114,8 +131,10 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
     resolver: zodResolver(paymentSchema),
     defaultValues: {
       patientId: "",
+      paymentKind: "individual",
       sessionId: "",
       amount: 15000,
+      packageSessionsTotal: undefined,
       method: "efectivo",
       cardBrand: undefined,
       status: "pagado",
@@ -125,6 +144,7 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
   })
 
   const selectedPatientId = form.watch("patientId")
+  const paymentKind = form.watch("paymentKind")
   const selectedMethod = form.watch("method")
   const selectedMethodIsCard = selectedMethod.startsWith("tarjeta_")
 
@@ -156,8 +176,12 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
     const submitData: PaymentFormSubmitData = {
       ...data,
       method: normalizedMethod,
+      paymentKind: data.paymentKind,
       cardType,
       cardBrand: cardType ? data.cardBrand : undefined,
+      sessionId: data.paymentKind === "cuponera" ? undefined : data.sessionId,
+      packageSessionsTotal: data.paymentKind === "cuponera" ? data.packageSessionsTotal : undefined,
+      linkedSessionIds: data.paymentKind === "cuponera" ? [] : undefined,
     }
     onSubmit(submitData)
     form.reset()
@@ -177,6 +201,28 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(handleSubmit, handleError)} className="flex flex-col gap-4">
+            <FormField
+              control={form.control}
+              name="paymentKind"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Tipo de cobro</FormLabel>
+                  <Select onValueChange={field.onChange} value={field.value}>
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      <SelectItem value="individual">Pago individual</SelectItem>
+                      <SelectItem value="cuponera">Cuponera</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
             <FormField
               control={form.control}
               name="patientId"
@@ -208,7 +254,21 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
               )}
             />
 
-            {patientSessions.length > 0 && (
+            {paymentKind === "cuponera" ? (
+              <FormField
+                control={form.control}
+                name="packageSessionsTotal"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Sesiones incluidas</FormLabel>
+                    <FormControl>
+                      <Input type="number" min={2} step={1} value={field.value ?? ""} onChange={field.onChange} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            ) : patientSessions.length > 0 ? (
               <FormField
                 control={form.control}
                 name="sessionId"
@@ -234,7 +294,7 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
                   </FormItem>
                 )}
               />
-            )}
+            ) : null}
 
             <div className="grid grid-cols-2 gap-4">
               <FormField

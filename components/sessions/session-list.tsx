@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { EmptyState } from "@/components/shared/empty-state"
 import { useClinic } from "@/lib/store"
+import { getSessionPaymentCoverage } from "@/lib/payment-packages"
 import { format, parseISO } from "date-fns"
 import { es } from "date-fns/locale"
 import type { Session } from "@/lib/types"
@@ -30,12 +31,6 @@ export function SessionList({ sessions, onDelete, onOpen }: SessionListProps) {
     const patient = patients.find((p) => p.id === patientId)
     return patient ? `${patient.firstName} ${patient.lastName}` : "Paciente"
   }
-
-  const paidSessionIds = new Set(
-    payments
-      .filter((payment) => payment.status === "pagado" && payment.sessionId)
-      .map((payment) => payment.sessionId as string),
-  )
 
   if (sessions.length === 0) {
     return (
@@ -65,7 +60,8 @@ export function SessionList({ sessions, onDelete, onOpen }: SessionListProps) {
         </TableHeader>
         <TableBody>
           {sessions.map((session) => {
-            const isPaid = paidSessionIds.has(session.id)
+            const coverage = getSessionPaymentCoverage(payments, session.id)
+            const isPaid = Boolean(coverage)
 
             return (
             <TableRow
@@ -92,7 +88,7 @@ export function SessionList({ sessions, onDelete, onOpen }: SessionListProps) {
                       : "border border-sky-700 bg-sky-700 text-white"
                   }
                 >
-                  {isPaid ? "Pagada" : "Sin pago"}
+                  {coverage?.type === "cuponera" ? "Cuponera" : isPaid ? "Pagada" : "Sin pago"}
                 </Badge>
               </TableCell>
               <TableCell className="hidden sm:table-cell text-muted-foreground">{session.duration} min</TableCell>

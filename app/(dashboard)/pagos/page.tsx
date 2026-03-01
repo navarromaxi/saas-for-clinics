@@ -160,11 +160,8 @@ export default function PagosPage() {
         open={formOpen}
         onOpenChange={setFormOpen}
         onSubmit={(data) => {
-          addPayment({
-            ...data,
-            sessionId: data.sessionId === "none" ? undefined : data.sessionId,
-          })
-          toast.success("Pago registrado correctamente")
+          addPayment(data)
+          toast.success(data.paymentKind === "cuponera" ? "Cuponera registrada correctamente" : "Pago registrado correctamente")
         }}
       />
 

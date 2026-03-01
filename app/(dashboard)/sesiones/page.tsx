@@ -15,7 +15,7 @@ import { toast } from "sonner"
 
 export default function SesionesPage() {
   const PAGE_SIZE = 10
-  const { sessions, patients, addSession, updateSession, deleteSession } = useClinic()
+  const { sessions, patients, addSession, updateSession, deleteSession, assignSessionToPackage } = useClinic()
   const [formOpen, setFormOpen] = useState(false)
   const [search, setSearch] = useState("")
   const [deleteId, setDeleteId] = useState<string | null>(null)
@@ -62,8 +62,9 @@ export default function SesionesPage() {
     toast.success("Sesion registrada correctamente")
   }
 
-  const handleSaveSession = (sessionId: string, data: Partial<Session>) => {
+  const handleSaveSession = (sessionId: string, data: Partial<Session>, packagePaymentId?: string) => {
     updateSession(sessionId, data)
+    assignSessionToPackage(sessionId, packagePaymentId)
     toast.success("Sesion actualizada correctamente")
   }
 
