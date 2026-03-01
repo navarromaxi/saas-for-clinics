@@ -26,7 +26,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/client"
 import { deleteDocumentFromStorage, uploadFilesToStorage } from "@/lib/supabase/storage"
 import { SessionMeasurementsField } from "@/components/sessions/session-measurements-field"
 import type { SessionMeasurement } from "@/lib/types"
-import { getPackageDisplayName, getPackageUsage, isPackagePayment } from "@/lib/payment-packages"
+import { getPackageUsage, isPackagePayment } from "@/lib/payment-packages"
 
 const sessionSchema = z.object({
   patientId: z.string().min(1, "Selecciona un paciente"),
@@ -76,12 +76,16 @@ const mapTemplateToSessionType = (name: string): SessionFormData["type"] => {
   return "Sesion de tratamiento"
 }
 
+const truncatePackageLabel = (value: string, maxLength = 36) =>
+  value.length > maxLength ? `${value.slice(0, maxLength - 1)}...` : value
+
 export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) {
   const { patients, templates, clinic, payments } = useClinic()
   const supabaseEnabled = isSupabaseConfigured()
   const activePatients = patients.filter((p) => p.status === "activo")
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [measurements, setMeasurements] = useState<SessionMeasurement[]>([])
+  const [patientSearch, setPatientSearch] = useState("")
   const [packagePaymentId, setPackagePaymentId] = useState("none")
   const [packageSearch, setPackageSearch] = useState("")
   const [uploadingDocs, setUploadingDocs] = useState(false)
@@ -115,6 +119,18 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
     const patient = patients.find((item) => item.id === patientId)
     return patient ? `${patient.firstName} ${patient.lastName}` : ""
   }, [patientId, patients])
+
+  const filteredPatients = useMemo(() => {
+    const query = patientSearch.trim().toLowerCase()
+    if (!query) return activePatients
+
+    return activePatients.filter((patient) => {
+      const fullName = `${patient.firstName} ${patient.lastName}`.toLowerCase()
+      const phone = patient.phone.toLowerCase()
+      const cedula = patient.cedula.toLowerCase()
+      return fullName.includes(query) || phone.includes(query) || cedula.includes(query)
+    })
+  }, [activePatients, patientSearch])
 
   const availablePackagePayments = useMemo(() => {
     if (!patientId) return []
@@ -210,6 +226,7 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
     reset()
     setAttachments([])
     setMeasurements([])
+    setPatientSearch("")
     setPackagePaymentId("none")
     setPackageSearch("")
     onOpenChange(false)
@@ -224,6 +241,7 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
       reset()
       setAttachments([])
       setMeasurements([])
+      setPatientSearch("")
       setPackagePaymentId("none")
       setPackageSearch("")
     }
@@ -232,25 +250,35 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
 
   return (
     <Dialog open={open} onOpenChange={handleDialogChange}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto overflow-x-hidden">
         <DialogHeader>
           <DialogTitle>Nueva sesion</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label>Paciente *</Label>
+            <Input
+              value={patientSearch}
+              onChange={(event) => setPatientSearch(event.target.value)}
+              placeholder="Buscar por nombre, telefono o cedula"
+            />
             <Select value={patientId} onValueChange={(v) => setValue("patientId", v, { shouldDirty: true, shouldValidate: true })}>
               <SelectTrigger>
                 <SelectValue placeholder="Seleccionar paciente" />
               </SelectTrigger>
               <SelectContent>
-                {activePatients.map((p) => (
+                {filteredPatients.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
-                    {p.firstName} {p.lastName} - {p.cedula}
+                    {p.firstName} {p.lastName} - {p.phone || p.cedula}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {filteredPatients.length === 0 && (
+              <p className="text-xs text-muted-foreground">
+                No hay pacientes que coincidan con la busqueda.
+              </p>
+            )}
             {errors.patientId && <p className="text-xs text-destructive">{errors.patientId.message}</p>}
           </div>
 
@@ -258,7 +286,7 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
             <div className="rounded-lg border border-dashed bg-muted/20 p-4">
               <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1">
-                  <Label>Asignar a cuponera (opcional)</Label>
+                  <Label>Asignar esta sesion a una cuponera (opcional)</Label>
                   <p className="text-xs text-muted-foreground">
                     Puedes elegir una cuponera del mismo paciente o de otra cuenta/institucion con cupos disponibles.
                   </p>
@@ -278,9 +306,10 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
                       const usage = getPackageUsage(payment)
                       const owner = patients.find((item) => item.id === payment.patientId)
                       const ownerName = owner ? `${owner.firstName} ${owner.lastName}` : "Sin paciente"
+                      const label = truncatePackageLabel(payment.accountName?.trim() || ownerName)
                       return (
                         <SelectItem key={payment.id} value={payment.id}>
-                          {getPackageDisplayName(payment)} - {usage.remaining} disponibles - {ownerName}
+                          {label} - {usage.remaining} disponibles
                         </SelectItem>
                       )
                     })}

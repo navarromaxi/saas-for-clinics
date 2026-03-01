@@ -18,7 +18,6 @@ import { deleteDocumentFromStorage, uploadFilesToStorage } from "@/lib/supabase/
 import { SessionMeasurementsField } from "@/components/sessions/session-measurements-field"
 import {
   getAssignedPackagePayment,
-  getPackageDisplayName,
   getPackageUsage,
   getSessionPaymentCoverage,
   isPackagePayment,
@@ -245,9 +244,10 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
                       const usage = getPackageUsage(payment)
                       const owner = patients.find((item) => item.id === payment.patientId)
                       const ownerName = owner ? `${owner.firstName} ${owner.lastName}` : "Sin paciente"
+                      const label = payment.accountName?.trim() || ownerName
                       return (
                         <SelectItem key={payment.id} value={payment.id}>
-                          {getPackageDisplayName(payment)} - {usage.remaining} disponibles - {ownerName}
+                          {label} - {usage.remaining} disponibles
                         </SelectItem>
                       )
                     })}
