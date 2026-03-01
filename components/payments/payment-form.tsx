@@ -361,7 +361,7 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
                   <FormItem>
                     <FormLabel>Monto ($)</FormLabel>
                     <FormControl>
-                      <Input type="number" min={0} step={100} {...field} />
+                      <Input type="number" min={0} step={1} {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

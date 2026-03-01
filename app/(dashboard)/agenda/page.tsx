@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -19,7 +19,7 @@ import type { Appointment } from "@/lib/types"
 
 export default function AgendaPage() {
   const { addAppointment, updateAppointment, deleteAppointment, branches } = useClinic()
-  const activeBranches = branches.filter((branch) => branch.isActive)
+  const activeBranches = useMemo(() => branches.filter((branch) => branch.isActive), [branches])
   const [formOpen, setFormOpen] = useState(false)
   const [editingAppointment, setEditingAppointment] = useState<Appointment | undefined>()
   const [defaultDate, setDefaultDate] = useState<string>()
@@ -27,8 +27,12 @@ export default function AgendaPage() {
   const [selectedBranchId, setSelectedBranchId] = useState("")
 
   useEffect(() => {
-    if (!selectedBranchId && activeBranches[0]) {
-      setSelectedBranchId(activeBranches[0].id)
+    const defaultBranchId = activeBranches[0]?.id
+    if (!defaultBranchId) return
+
+    const selectedBranchStillExists = activeBranches.some((branch) => branch.id === selectedBranchId)
+    if (!selectedBranchId || !selectedBranchStillExists) {
+      setSelectedBranchId(defaultBranchId)
     }
   }, [activeBranches, selectedBranchId])
 

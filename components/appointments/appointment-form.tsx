@@ -88,14 +88,15 @@ export function AppointmentForm({
   onDelete,
 }: AppointmentFormProps) {
   const { patients, branches } = useClinic()
-  const activeBranches = branches.filter((branch) => branch.isActive)
-  const activePatients = patients.filter((p) => p.status === "activo")
+  const activeBranches = useMemo(() => branches.filter((branch) => branch.isActive), [branches])
+  const activePatients = useMemo(() => patients.filter((p) => p.status === "activo"), [patients])
   const selectableBranches = useMemo(
     () => (appointment
       ? Array.from(new Map([...activeBranches, ...branches.filter((branch) => branch.id === appointment.branchId)].map((branch) => [branch.id, branch])).values())
       : activeBranches),
     [activeBranches, appointment, branches],
   )
+  const defaultBranchId = selectableBranches[0]?.id ?? ""
   const selectablePatients = useMemo(
     () => (appointment
       ? Array.from(new Map([...activePatients, ...patients.filter((p) => p.id === appointment.patientId)].map((p) => [p.id, p])).values())
@@ -113,7 +114,7 @@ export function AppointmentForm({
   } = useForm<AppointmentFormData>({
     resolver: zodResolver(appointmentSchema),
     defaultValues: {
-      branchId: appointment?.branchId ?? currentBranchId ?? selectableBranches[0]?.id ?? "",
+      branchId: appointment?.branchId ?? currentBranchId ?? defaultBranchId,
       patientId: appointment?.patientId ?? "",
       date: appointment?.date ?? defaultDate ?? "",
       startTime: appointment?.startTime ?? defaultTime ?? "",
@@ -142,7 +143,7 @@ export function AppointmentForm({
     if (!open) return
 
     reset({
-      branchId: appointment?.branchId ?? currentBranchId ?? selectableBranches[0]?.id ?? "",
+      branchId: appointment?.branchId ?? currentBranchId ?? defaultBranchId,
       patientId: appointment?.patientId ?? "",
       date: appointment?.date ?? defaultDate ?? "",
       startTime: appointment?.startTime ?? defaultTime ?? "",
@@ -151,7 +152,7 @@ export function AppointmentForm({
       status: appointment?.status ?? "programado",
       notes: appointment?.notes ?? "",
     })
-  }, [appointment, currentBranchId, defaultDate, defaultTime, open, reset, selectableBranches])
+  }, [appointment, currentBranchId, defaultBranchId, defaultDate, defaultTime, open, reset])
 
   useEffect(() => {
     if (!startTime) {
