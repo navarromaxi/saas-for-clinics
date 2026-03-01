@@ -8,6 +8,7 @@ import type {
   Appointment,
   Payment,
   Expense,
+  BillingPlan,
   WaitingListEntry,
   Exercise,
   ExerciseCategory,
@@ -24,6 +25,7 @@ import {
   mockPayments,
   mockWaitingList,
   mockExpenses,
+  mockBillingPlans,
   mockExercises,
   defaultExerciseCategories,
   defaultExerciseSubcategories,
@@ -62,6 +64,12 @@ import {
   fetchExpensesFromSupabase,
   updateExpenseInSupabase,
 } from "./supabase/expenses"
+import {
+  createBillingPlanInSupabase,
+  deleteBillingPlanInSupabase,
+  fetchBillingPlansFromSupabase,
+  updateBillingPlanInSupabase,
+} from "./supabase/plans"
 import {
   createWaitingListEntryInSupabase,
   deleteWaitingListEntryInSupabase,
@@ -103,6 +111,7 @@ interface ClinicState {
   appointments: Appointment[]
   payments: Payment[]
   expenses: Expense[]
+  billingPlans: BillingPlan[]
   waitingList: WaitingListEntry[]
   exercises: Exercise[]
   exerciseCategories: ExerciseCategory[]
@@ -146,6 +155,9 @@ interface ClinicActions {
   addExpense: (expense: Omit<Expense, "id" | "clinicId">) => Expense
   updateExpense: (id: string, data: Partial<Expense>) => void
   deleteExpense: (id: string) => void
+  addBillingPlan: (plan: Omit<BillingPlan, "id" | "clinicId" | "createdAt" | "updatedAt">) => BillingPlan
+  updateBillingPlan: (id: string, data: Partial<BillingPlan>) => void
+  deleteBillingPlan: (id: string) => void
   // Waiting List
   addToWaitingList: (entry: Omit<WaitingListEntry, "id" | "clinicId" | "addedAt">) => WaitingListEntry
   updateWaitingListEntry: (id: string, data: Partial<WaitingListEntry>) => void
@@ -207,6 +219,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const [appointments, setAppointments] = useState<Appointment[]>(() => (supabaseEnabled ? [] : loadFromStorage("appointments", mockAppointments)))
   const [payments, setPayments] = useState<Payment[]>(() => (supabaseEnabled ? [] : loadFromStorage("payments", mockPayments)))
   const [expenses, setExpenses] = useState<Expense[]>(() => (supabaseEnabled ? [] : loadFromStorage("expenses", mockExpenses)))
+  const [billingPlans, setBillingPlans] = useState<BillingPlan[]>(() => (supabaseEnabled ? [] : loadFromStorage("billingPlans", mockBillingPlans)))
   const [waitingList, setWaitingList] = useState<WaitingListEntry[]>(() => (supabaseEnabled ? [] : loadFromStorage("waitingList", mockWaitingList)))
   const [exercises, setExercises] = useState<Exercise[]>(() => (supabaseEnabled ? [] : loadFromStorage("exercises", mockExercises)))
   const [exerciseCategories, setExerciseCategories] = useState<ExerciseCategory[]>(() => (supabaseEnabled ? [] : loadFromStorage("exerciseCategories", defaultExerciseCategories)))
@@ -227,6 +240,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { saveToStorage("appointments", appointments) }, [appointments])
   useEffect(() => { saveToStorage("payments", payments) }, [payments])
   useEffect(() => { saveToStorage("expenses", expenses) }, [expenses])
+  useEffect(() => { saveToStorage("billingPlans", billingPlans) }, [billingPlans])
   useEffect(() => { saveToStorage("waitingList", waitingList) }, [waitingList])
   useEffect(() => { saveToStorage("exercises", exercises) }, [exercises])
   useEffect(() => { saveToStorage("exerciseCategories", exerciseCategories) }, [exerciseCategories])
@@ -320,6 +334,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
           remoteAppointments,
           remotePayments,
           remoteExpenses,
+          remoteBillingPlans,
           remoteWaitingList,
           remoteExercises,
           remoteTaxonomy,
@@ -333,6 +348,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
           fetchAppointmentsFromSupabase(clinicContext.clinicId),
           fetchPaymentsFromSupabase(clinicContext.clinicId),
           fetchExpensesFromSupabase(clinicContext.clinicId),
+          fetchBillingPlansFromSupabase(clinicContext.clinicId),
           fetchWaitingListFromSupabase(clinicContext.clinicId),
           fetchExercisesFromSupabase(clinicContext.clinicId),
           ensureDefaultExerciseTaxonomyInSupabase(clinicContext.clinicId, defaultExerciseCategories, defaultExerciseSubcategories),
@@ -347,6 +363,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         setAppointments(remoteAppointments)
         setPayments(remotePayments)
         setExpenses(remoteExpenses)
+        setBillingPlans(remoteBillingPlans)
         setWaitingList(remoteWaitingList)
         setExercises(remoteExercises)
         setExerciseCategories(remoteTaxonomy.categories)
@@ -692,6 +709,45 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     }
   }, [supabaseEnabled])
 
+  const addBillingPlan = useCallback((data: Omit<BillingPlan, "id" | "clinicId" | "createdAt" | "updatedAt">) => {
+    const now = new Date().toISOString().split("T")[0]
+    const plan: BillingPlan = { ...data, id: generateId("plan"), clinicId: clinic.id, createdAt: now, updatedAt: now }
+    setBillingPlans((prev) => [plan, ...prev])
+
+    if (supabaseEnabled) {
+      void createBillingPlanInSupabase(clinic.id, data)
+        .then((remotePlan) => {
+          setBillingPlans((prev) => prev.map((item) => (item.id === plan.id ? remotePlan : item)))
+        })
+        .catch((error) => {
+          console.error("No se pudo crear plan en Supabase", error)
+        })
+    }
+
+    return plan
+  }, [clinic.id, supabaseEnabled])
+
+  const updateBillingPlan = useCallback((id: string, data: Partial<BillingPlan>) => {
+    const now = new Date().toISOString().split("T")[0]
+    setBillingPlans((prev) => prev.map((plan) => (plan.id === id ? { ...plan, ...data, updatedAt: now } : plan)))
+
+    if (supabaseEnabled && isUuid(id)) {
+      void updateBillingPlanInSupabase(id, data).catch((error) => {
+        console.error("No se pudo actualizar plan en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
+
+  const deleteBillingPlan = useCallback((id: string) => {
+    setBillingPlans((prev) => prev.filter((plan) => plan.id !== id))
+
+    if (supabaseEnabled && isUuid(id)) {
+      void deleteBillingPlanInSupabase(id).catch((error) => {
+        console.error("No se pudo eliminar plan en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
+
   // Waiting List
   const addToWaitingList = useCallback((data: Omit<WaitingListEntry, "id" | "clinicId" | "addedAt">) => {
     const entry: WaitingListEntry = { ...data, id: generateId("wl"), clinicId: clinic.id, addedAt: new Date().toISOString().split("T")[0] }
@@ -903,7 +959,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   }, [supabaseEnabled])
 
   const value: ClinicContextType = {
-    clinic, patients, patientReports, sessions, appointments, payments, expenses, waitingList, exercises, exerciseCategories, exerciseSubcategories, routines, templates,
+    clinic, patients, patientReports, sessions, appointments, payments, expenses, billingPlans, waitingList, exercises, exerciseCategories, exerciseSubcategories, routines, templates,
     authReady,
     isAuthenticated, currentUser,
     login, logout,
@@ -911,7 +967,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     addSession, updateSession, deleteSession, getPatientSessions,
     addAppointment, updateAppointment, deleteAppointment, getAppointmentsByDate,
     addPayment, updatePayment, deletePayment, assignSessionToPackage, getPatientPayments,
-    addExpense, updateExpense, deleteExpense,
+    addExpense, updateExpense, deleteExpense, addBillingPlan, updateBillingPlan, deleteBillingPlan,
     addToWaitingList, updateWaitingListEntry, removeFromWaitingList,
     addExercise, updateExercise, deleteExercise, addExerciseCategory, updateExerciseCategory, addExerciseSubcategory, updateExerciseSubcategory,
     addRoutine, updateRoutine, deleteRoutine,

@@ -7,6 +7,7 @@ import type {
   Appointment,
   Payment,
   Expense,
+  BillingPlan,
   WaitingListEntry,
   Exercise,
   ExerciseCategory,
@@ -391,6 +392,43 @@ export const mockExpenses: Expense[] = [
   { id: "exp-002", clinicId: CLINIC_ID, date: format(subDays(today, 16), "yyyy-MM-dd"), category: "servicios", amount: 38000, description: "Luz, agua e internet", notes: "Factura mensual" },
   { id: "exp-003", clinicId: CLINIC_ID, date: format(subDays(today, 12), "yyyy-MM-dd"), category: "insumos", amount: 24500, description: "Bandas elasticas y consumibles", notes: "" },
   { id: "exp-004", clinicId: CLINIC_ID, date: format(subDays(today, 7), "yyyy-MM-dd"), category: "marketing", amount: 12000, description: "Publicidad en redes", notes: "Campana local" },
+]
+
+export const mockBillingPlans: BillingPlan[] = [
+  {
+    id: "plan-001",
+    clinicId: CLINIC_ID,
+    name: "Sesion individual",
+    planType: "sesion_individual",
+    price: 15000,
+    description: "Arancel base por sesion de tratamiento.",
+    isActive: true,
+    createdAt: format(subDays(today, 30), "yyyy-MM-dd"),
+    updatedAt: format(subDays(today, 5), "yyyy-MM-dd"),
+  },
+  {
+    id: "plan-002",
+    clinicId: CLINIC_ID,
+    name: "Cuponera 10 sesiones",
+    planType: "cuponera",
+    price: 120000,
+    sessionCount: 10,
+    description: "Paquete promocional para continuidad terapeutica.",
+    isActive: true,
+    createdAt: format(subDays(today, 25), "yyyy-MM-dd"),
+    updatedAt: format(subDays(today, 5), "yyyy-MM-dd"),
+  },
+  {
+    id: "plan-003",
+    clinicId: CLINIC_ID,
+    name: "Evaluacion inicial",
+    planType: "evaluacion",
+    price: 20000,
+    description: "Consulta inicial con evaluacion funcional.",
+    isActive: true,
+    createdAt: format(subDays(today, 40), "yyyy-MM-dd"),
+    updatedAt: format(subDays(today, 10), "yyyy-MM-dd"),
+  },
 ]
 
 export const defaultExerciseCategories: ExerciseCategory[] = [

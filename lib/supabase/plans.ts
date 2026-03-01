@@ -1,0 +1,96 @@
+import type { BillingPlan } from "@/lib/types"
+import { getSupabaseClient } from "./client"
+
+type BillingPlanRow = {
+  id: string
+  clinic_id: string
+  name: string
+  plan_type: BillingPlan["planType"]
+  price: number
+  session_count: number | null
+  description: string | null
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+function mapRow(row: BillingPlanRow): BillingPlan {
+  return {
+    id: row.id,
+    clinicId: row.clinic_id,
+    name: row.name,
+    planType: row.plan_type,
+    price: row.price,
+    sessionCount: row.session_count ?? undefined,
+    description: row.description ?? "",
+    isActive: row.is_active,
+    createdAt: row.created_at.slice(0, 10),
+    updatedAt: row.updated_at.slice(0, 10),
+  }
+}
+
+function mapInsert(clinicId: string, plan: Omit<BillingPlan, "id" | "clinicId" | "createdAt" | "updatedAt">) {
+  return {
+    clinic_id: clinicId,
+    name: plan.name,
+    plan_type: plan.planType,
+    price: plan.price,
+    session_count: plan.sessionCount ?? null,
+    description: plan.description?.trim() || null,
+    is_active: plan.isActive,
+  }
+}
+
+export async function fetchBillingPlansFromSupabase(clinicId: string): Promise<BillingPlan[]> {
+  const supabase = getSupabaseClient() as any
+  const { data, error } = await supabase
+    .from("billing_plans")
+    .select("*")
+    .eq("clinic_id", clinicId)
+    .order("is_active", { ascending: false })
+    .order("name", { ascending: true })
+
+  if (error) {
+    if (String(error.code ?? "") === "PGRST205") return []
+    throw error
+  }
+
+  return (data ?? []).map((row: BillingPlanRow) => mapRow(row))
+}
+
+export async function createBillingPlanInSupabase(
+  clinicId: string,
+  plan: Omit<BillingPlan, "id" | "clinicId" | "createdAt" | "updatedAt">,
+): Promise<BillingPlan> {
+  const supabase = getSupabaseClient() as any
+  const { data, error } = await supabase
+    .from("billing_plans")
+    .insert(mapInsert(clinicId, plan))
+    .select("*")
+    .single()
+
+  if (error || !data) throw error ?? new Error("No se pudo crear plan")
+  return mapRow(data as BillingPlanRow)
+}
+
+export async function updateBillingPlanInSupabase(id: string, data: Partial<BillingPlan>): Promise<void> {
+  const supabase = getSupabaseClient() as any
+  const payload: Record<string, unknown> = {}
+  if (data.name !== undefined) payload.name = data.name
+  if (data.planType !== undefined) payload.plan_type = data.planType
+  if (data.price !== undefined) payload.price = data.price
+  if (data.sessionCount !== undefined) payload.session_count = data.sessionCount ?? null
+  if (data.description !== undefined) payload.description = data.description?.trim() || null
+  if (data.isActive !== undefined) payload.is_active = data.isActive
+
+  if (Object.keys(payload).length === 0) return
+
+  const { error } = await supabase.from("billing_plans").update(payload).eq("id", id)
+  if (error) throw error
+}
+
+export async function deleteBillingPlanInSupabase(id: string): Promise<void> {
+  const supabase = getSupabaseClient() as any
+  const { error } = await supabase.from("billing_plans").delete().eq("id", id)
+  if (error) throw error
+}

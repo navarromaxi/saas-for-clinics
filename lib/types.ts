@@ -114,6 +114,19 @@ export interface Expense {
   notes?: string
 }
 
+export interface BillingPlan {
+  id: string
+  clinicId: string
+  name: string
+  planType: "sesion_individual" | "cuponera" | "evaluacion" | "control" | "otro"
+  price: number
+  sessionCount?: number
+  description?: string
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
+}
+
 export interface WaitingListEntry {
   id: string
   patientId?: string
@@ -202,6 +215,7 @@ export type AppointmentStatus = Appointment["status"]
 export type PaymentStatus = Payment["status"]
 export type PaymentMethod = Payment["method"]
 export type ExpenseCategory = Expense["category"]
+export type BillingPlanType = BillingPlan["planType"]
 export type PatientStatus = Patient["status"]
 export type WaitingListStatus = WaitingListEntry["status"]
 export type Priority = WaitingListEntry["priority"]

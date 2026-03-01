@@ -1,0 +1,409 @@
+"use client"
+
+import { useEffect, useMemo, useState } from "react"
+import { z } from "zod"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { useForm } from "react-hook-form"
+import { Pencil, Plus, Trash2 } from "lucide-react"
+import { toast } from "sonner"
+import { useClinic } from "@/lib/store"
+import type { BillingPlan, BillingPlanType } from "@/lib/types"
+import { PageHeader } from "@/components/shared/page-header"
+import { SearchInput } from "@/components/shared/search-input"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Badge } from "@/components/ui/badge"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+
+const PAGE_SIZE = 10
+
+const planTypeOptions: Array<{ value: BillingPlanType; label: string }> = [
+  { value: "sesion_individual", label: "Sesion individual" },
+  { value: "cuponera", label: "Cuponera" },
+  { value: "evaluacion", label: "Evaluacion" },
+  { value: "control", label: "Control" },
+  { value: "otro", label: "Otro" },
+]
+
+const planSchema = z.object({
+  name: z.string().min(3, "Ingrese un nombre"),
+  planType: z.enum(["sesion_individual", "cuponera", "evaluacion", "control", "otro"]),
+  price: z.coerce.number().positive("El precio debe ser mayor a 0"),
+  sessionCount: z.union([z.coerce.number().int().positive(), z.nan()]).optional(),
+  description: z.string().optional(),
+  isActive: z.boolean(),
+}).superRefine((value, ctx) => {
+  if (value.planType === "cuponera") {
+    const sessionCount = Number(value.sessionCount)
+    if (!Number.isFinite(sessionCount) || sessionCount < 2) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["sessionCount"],
+        message: "La cuponera debe tener al menos 2 sesiones",
+      })
+    }
+  }
+})
+
+type BillingPlanFormData = z.infer<typeof planSchema>
+
+export default function PlanesPage() {
+  const { billingPlans, addBillingPlan, updateBillingPlan, deleteBillingPlan } = useClinic()
+  const [search, setSearch] = useState("")
+  const [statusFilter, setStatusFilter] = useState("todos")
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+  const [formOpen, setFormOpen] = useState(false)
+  const [editingPlan, setEditingPlan] = useState<BillingPlan | null>(null)
+
+  const form = useForm<BillingPlanFormData>({
+    resolver: zodResolver(planSchema),
+    defaultValues: {
+      name: "",
+      planType: "sesion_individual",
+      price: 0,
+      sessionCount: undefined,
+      description: "",
+      isActive: true,
+    },
+  })
+
+  const currentPlanType = form.watch("planType")
+
+  const filteredPlans = useMemo(() => {
+    let result = [...billingPlans]
+    if (search.trim()) {
+      const q = search.toLowerCase()
+      result = result.filter((plan) =>
+        plan.name.toLowerCase().includes(q) ||
+        (plan.description || "").toLowerCase().includes(q),
+      )
+    }
+    if (statusFilter === "activos") result = result.filter((plan) => plan.isActive)
+    if (statusFilter === "inactivos") result = result.filter((plan) => !plan.isActive)
+    return result.sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name))
+  }, [billingPlans, search, statusFilter])
+
+  const visiblePlans = filteredPlans.slice(0, visibleCount)
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE)
+  }, [search, statusFilter])
+
+  const stats = useMemo(() => ({
+    total: billingPlans.length,
+    active: billingPlans.filter((plan) => plan.isActive).length,
+    cuponeras: billingPlans.filter((plan) => plan.planType === "cuponera" && plan.isActive).length,
+  }), [billingPlans])
+
+  const openCreate = () => {
+    setEditingPlan(null)
+    form.reset({
+      name: "",
+      planType: "sesion_individual",
+      price: 0,
+      sessionCount: undefined,
+      description: "",
+      isActive: true,
+    })
+    setFormOpen(true)
+  }
+
+  const openEdit = (plan: BillingPlan) => {
+    setEditingPlan(plan)
+    form.reset({
+      name: plan.name,
+      planType: plan.planType,
+      price: plan.price,
+      sessionCount: plan.sessionCount,
+      description: plan.description || "",
+      isActive: plan.isActive,
+    })
+    setFormOpen(true)
+  }
+
+  const handleSubmit = (data: BillingPlanFormData) => {
+    const payload = {
+      name: data.name,
+      planType: data.planType,
+      price: data.price,
+      sessionCount: data.planType === "cuponera" ? Number(data.sessionCount) : undefined,
+      description: data.description || "",
+      isActive: data.isActive,
+    }
+
+    if (editingPlan) {
+      updateBillingPlan(editingPlan.id, payload)
+      toast.success("Plan actualizado")
+    } else {
+      addBillingPlan(payload)
+      toast.success("Plan creado")
+    }
+    setFormOpen(false)
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Planes"
+        description="Arancelario de la clinica para sesiones, evaluaciones y cuponeras."
+      >
+        <Button onClick={openCreate}>
+          <Plus className="mr-2 h-4 w-4" />
+          Nuevo plan
+        </Button>
+      </PageHeader>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-sm text-muted-foreground">Planes configurados</p>
+            <p className="text-2xl font-bold">{stats.total}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-sm text-muted-foreground">Planes activos</p>
+            <p className="text-2xl font-bold text-emerald-600">{stats.active}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-sm text-muted-foreground">Cuponeras activas</p>
+            <p className="text-2xl font-bold text-primary">{stats.cuponeras}</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <SearchInput
+          placeholder="Buscar plan por nombre o descripcion..."
+          onSearch={setSearch}
+          className="sm:max-w-xs"
+        />
+        <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <SelectTrigger className="w-[180px]">
+            <SelectValue placeholder="Estado" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todos</SelectItem>
+            <SelectItem value="activos">Activos</SelectItem>
+            <SelectItem value="inactivos">Inactivos</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="rounded-lg border bg-card">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Plan</TableHead>
+              <TableHead>Tipo</TableHead>
+              <TableHead className="text-right">Precio</TableHead>
+              <TableHead className="text-center">Sesiones</TableHead>
+              <TableHead>Estado</TableHead>
+              <TableHead className="w-[120px] text-right">Acciones</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filteredPlans.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={6} className="text-center text-muted-foreground">
+                  No hay planes para mostrar.
+                </TableCell>
+              </TableRow>
+            ) : visiblePlans.map((plan) => (
+              <TableRow key={plan.id}>
+                <TableCell>
+                  <p className="font-medium">{plan.name}</p>
+                  {plan.description ? <p className="text-xs text-muted-foreground">{plan.description}</p> : null}
+                </TableCell>
+                <TableCell>
+                  <Badge variant="outline">
+                    {planTypeOptions.find((option) => option.value === plan.planType)?.label || plan.planType}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-right font-semibold tabular-nums">
+                  ${plan.price.toLocaleString("es-AR")}
+                </TableCell>
+                <TableCell className="text-center">{plan.sessionCount ?? "-"}</TableCell>
+                <TableCell>
+                  <Badge variant={plan.isActive ? "secondary" : "outline"}>
+                    {plan.isActive ? "Activo" : "Inactivo"}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  <div className="flex justify-end gap-1">
+                    <Button size="icon" variant="ghost" onClick={() => openEdit(plan)}>
+                      <Pencil className="h-4 w-4" />
+                      <span className="sr-only">Editar plan</span>
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="text-destructive"
+                      onClick={() => {
+                        deleteBillingPlan(plan.id)
+                        toast.success("Plan eliminado")
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      <span className="sr-only">Eliminar plan</span>
+                    </Button>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      {filteredPlans.length > visiblePlans.length && (
+        <div className="flex justify-center">
+          <Button variant="outline" onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}>
+            Cargar 10 mas
+          </Button>
+        </div>
+      )}
+
+      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle>{editingPlan ? "Editar plan" : "Nuevo plan"}</DialogTitle>
+            <DialogDescription>
+              Define el arancel base de la clinica. Mas adelante podremos reutilizarlo en cobros y cuponeras.
+            </DialogDescription>
+          </DialogHeader>
+
+          <Form {...form}>
+            <form className="space-y-4" onSubmit={form.handleSubmit(handleSubmit)}>
+              <FormField
+                control={form.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Nombre</FormLabel>
+                    <FormControl>
+                      <Input placeholder="Ej: Cuponera 10 sesiones" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField
+                  control={form.control}
+                  name="planType"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Tipo</FormLabel>
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Tipo de plan" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {planTypeOptions.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="price"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Precio</FormLabel>
+                      <FormControl>
+                        <Input type="number" min="0" step="0.01" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              {currentPlanType === "cuponera" && (
+                <FormField
+                  control={form.control}
+                  name="sessionCount"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Sesiones incluidas</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="number"
+                          min="2"
+                          step="1"
+                          value={field.value ?? ""}
+                          onChange={(event) => field.onChange(event.target.value === "" ? undefined : Number(event.target.value))}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+
+              <FormField
+                control={form.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Descripcion</FormLabel>
+                    <FormControl>
+                      <Textarea rows={3} placeholder="Notas internas o aclaraciones del plan..." {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="isActive"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Estado</FormLabel>
+                    <Select value={field.value ? "activo" : "inactivo"} onValueChange={(value) => field.onChange(value === "activo")}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Estado del plan" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="activo">Activo</SelectItem>
+                        <SelectItem value="inactivo">Inactivo</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setFormOpen(false)}>
+                  Cancelar
+                </Button>
+                <Button type="submit">{editingPlan ? "Guardar cambios" : "Crear plan"}</Button>
+              </div>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
