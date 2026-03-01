@@ -1,12 +1,12 @@
 "use client"
 
-import { Users, CalendarDays, ClipboardList, DollarSign } from "lucide-react"
+import { Users, CalendarDays, ClipboardList } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { useClinic } from "@/lib/store"
 import { format } from "date-fns"
 
 export function StatsCards() {
-  const { patients, appointments, sessions, payments } = useClinic()
+  const { patients, appointments, sessions } = useClinic()
 
   const today = format(new Date(), "yyyy-MM-dd")
   const currentMonth = format(new Date(), "yyyy-MM")
@@ -14,19 +14,15 @@ export function StatsCards() {
   const activePatients = patients.filter((p) => p.status === "activo").length
   const todayAppointments = appointments.filter((a) => a.date === today).length
   const monthSessions = sessions.filter((s) => s.date.startsWith(currentMonth)).length
-  const monthIncome = payments
-    .filter((p) => p.date.startsWith(currentMonth) && p.status === "pagado")
-    .reduce((sum, p) => sum + p.amount, 0)
 
   const stats = [
     { label: "Pacientes activos", value: activePatients, icon: Users, color: "bg-primary/10 text-primary" },
     { label: "Turnos hoy", value: todayAppointments, icon: CalendarDays, color: "bg-sky-50 text-sky-600" },
     { label: "Sesiones del mes", value: monthSessions, icon: ClipboardList, color: "bg-amber-50 text-amber-600" },
-    { label: "Ingresos del mes", value: `$${monthIncome.toLocaleString("es-AR")}`, icon: DollarSign, color: "bg-emerald-50 text-emerald-600" },
   ]
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {stats.map((stat) => (
         <Card key={stat.label}>
           <CardContent className="flex items-center gap-4 p-5">
