@@ -51,13 +51,13 @@ export function WaitingListTable({ entries, onDelete, onContact, onAssign }: Wai
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Paciente</TableHead>
-            <TableHead>Motivo</TableHead>
-            <TableHead>Prioridad</TableHead>
-            <TableHead>Dias preferidos</TableHead>
-            <TableHead>Horario preferido</TableHead>
-            <TableHead>Agregado</TableHead>
-            <TableHead>Estado</TableHead>
+            <TableHead className="w-[220px]">Paciente</TableHead>
+            <TableHead className="min-w-[280px]">Motivo</TableHead>
+            <TableHead className="w-[120px]">Prioridad</TableHead>
+            <TableHead className="min-w-[220px]">Dias preferidos</TableHead>
+            <TableHead className="w-[140px]">Horario preferido</TableHead>
+            <TableHead className="w-[100px]">Agregado</TableHead>
+            <TableHead className="w-[120px]">Estado</TableHead>
             <TableHead className="w-10">
               <span className="sr-only">Acciones</span>
             </TableHead>
@@ -70,19 +70,19 @@ export function WaitingListTable({ entries, onDelete, onContact, onAssign }: Wai
             const displayPhone = patient?.phone || entry.contactPhone || "-"
             return (
               <TableRow key={entry.id}>
-                <TableCell className="font-medium">
-                  <div className="flex flex-col">
+                <TableCell className="whitespace-normal">
+                  <div className="flex min-w-0 flex-col">
                     <span>{displayName}</span>
                     <span className="text-xs text-muted-foreground">{displayPhone}</span>
                   </div>
                 </TableCell>
-                <TableCell className="max-w-[200px] text-muted-foreground">
-                  {entry.reason}
+                <TableCell className="whitespace-normal text-muted-foreground">
+                  <p className="line-clamp-3 break-words">{entry.reason}</p>
                 </TableCell>
                 <TableCell>
                   <StatusBadge status={entry.priority} type="priority" />
                 </TableCell>
-                <TableCell>
+                <TableCell className="whitespace-normal">
                   <div className="flex flex-wrap gap-1">
                     {entry.preferredDays.map((day) => (
                       <Badge key={day} variant="outline" className="text-xs capitalize">
@@ -91,7 +91,9 @@ export function WaitingListTable({ entries, onDelete, onContact, onAssign }: Wai
                     ))}
                   </div>
                 </TableCell>
-                <TableCell className="text-muted-foreground">{entry.preferredTime}</TableCell>
+                <TableCell className="whitespace-normal text-muted-foreground">
+                  <span className="break-words">{entry.preferredTime}</span>
+                </TableCell>
                 <TableCell className="text-muted-foreground">
                   {format(new Date(entry.addedAt + "T12:00:00"), "dd MMM", { locale: es })}
                 </TableCell>
