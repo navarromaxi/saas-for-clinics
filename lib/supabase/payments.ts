@@ -7,6 +7,7 @@ type PaymentRow = {
   patient_id: string
   session_id: string | null
   payment_kind: Payment["paymentKind"] | null
+  account_name: string | null
   package_sessions_total: number | null
   linked_session_ids: string[] | null
   amount: number | string
@@ -25,6 +26,7 @@ function mapPaymentRow(row: PaymentRow): Payment {
     patientId: row.patient_id,
     sessionId: row.session_id ?? undefined,
     paymentKind: row.payment_kind ?? "individual",
+    accountName: row.account_name ?? undefined,
     packageSessionsTotal: row.package_sessions_total ?? undefined,
     linkedSessionIds: row.linked_session_ids ?? [],
     amount: Number(row.amount),
@@ -61,6 +63,8 @@ function isMissingCardTypeColumnError(error: any): boolean {
     message.includes("card_brand") ||
     details.includes("payment_kind") ||
     message.includes("payment_kind") ||
+    details.includes("account_name") ||
+    message.includes("account_name") ||
     details.includes("package_sessions_total") ||
     message.includes("package_sessions_total") ||
     details.includes("linked_session_ids") ||
@@ -74,6 +78,7 @@ function mapPaymentToInsert(clinicId: string, payment: Omit<Payment, "id" | "cli
     patient_id: payment.patientId,
     session_id: normalizeSessionId(payment.sessionId),
     payment_kind: payment.paymentKind ?? "individual",
+    account_name: payment.paymentKind === "cuponera" ? (payment.accountName ?? null) : null,
     package_sessions_total: payment.paymentKind === "cuponera" ? (payment.packageSessionsTotal ?? null) : null,
     linked_session_ids: payment.paymentKind === "cuponera" ? (payment.linkedSessionIds ?? []) : [],
     amount: payment.amount,
@@ -114,6 +119,7 @@ export async function createPaymentInSupabase(
     delete (fallbackPayload as any).card_type
     delete (fallbackPayload as any).card_brand
     delete (fallbackPayload as any).payment_kind
+    delete (fallbackPayload as any).account_name
     delete (fallbackPayload as any).package_sessions_total
     delete (fallbackPayload as any).linked_session_ids
     const retry = await supabase.from("payments").insert(fallbackPayload).select("*").single()
@@ -132,6 +138,7 @@ export async function updatePaymentInSupabase(id: string, data: Partial<Payment>
   if (data.patientId !== undefined) payload.patient_id = data.patientId
   if (data.sessionId !== undefined) payload.session_id = normalizeSessionId(data.sessionId)
   if (data.paymentKind !== undefined) payload.payment_kind = data.paymentKind
+  if (data.accountName !== undefined) payload.account_name = data.accountName || null
   if (data.packageSessionsTotal !== undefined) payload.package_sessions_total = data.packageSessionsTotal || null
   if (data.linkedSessionIds !== undefined) payload.linked_session_ids = data.linkedSessionIds
   if (data.amount !== undefined) payload.amount = data.amount
@@ -140,6 +147,7 @@ export async function updatePaymentInSupabase(id: string, data: Partial<Payment>
   if (data.cardBrand !== undefined) payload.card_brand = data.cardBrand || null
   if (data.method !== undefined && data.method !== "tarjeta") payload.card_type = null
   if (data.method !== undefined && data.method !== "tarjeta") payload.card_brand = null
+  if (data.paymentKind !== undefined && data.paymentKind !== "cuponera") payload.account_name = null
   if (data.paymentKind !== undefined && data.paymentKind !== "cuponera") payload.package_sessions_total = null
   if (data.paymentKind !== undefined && data.paymentKind !== "cuponera") payload.linked_session_ids = []
   if (data.status !== undefined) payload.status = data.status
@@ -155,12 +163,14 @@ export async function updatePaymentInSupabase(id: string, data: Partial<Payment>
     ("card_type" in payload ||
       "card_brand" in payload ||
       "payment_kind" in payload ||
+      "account_name" in payload ||
       "package_sessions_total" in payload ||
       "linked_session_ids" in payload)
   ) {
     delete payload.card_type
     delete payload.card_brand
     delete payload.payment_kind
+    delete payload.account_name
     delete payload.package_sessions_total
     delete payload.linked_session_ids
     const retry = await supabase.from("payments").update(payload).eq("id", id)

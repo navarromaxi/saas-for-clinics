@@ -45,7 +45,7 @@ export default function SesionesPage() {
     setVisibleCount(PAGE_SIZE)
   }, [search])
 
-  const handleSubmit = (data: {
+  const handleSubmit = async (data: {
     patientId: string
     date: string
     duration: number
@@ -57,8 +57,13 @@ export default function SesionesPage() {
     templateUsed?: string
     attachments: Attachment[]
     measurements: SessionMeasurement[]
+    packagePaymentId?: string
   }) => {
-    addSession(data)
+    const { packagePaymentId, ...sessionData } = data
+    const createdSession = await addSession(sessionData)
+    if (packagePaymentId) {
+      assignSessionToPackage(createdSession.id, packagePaymentId)
+    }
     toast.success("Sesion registrada correctamente")
   }
 

@@ -93,6 +93,7 @@ export interface Payment {
   sessionId?: string
   clinicId: string
   paymentKind: "individual" | "cuponera"
+  accountName?: string
   amount: number
   method: "efectivo" | "tarjeta" | "transferencia" | "seguro"
   cardType?: "credito" | "debito" | "otra"

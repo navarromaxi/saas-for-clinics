@@ -15,6 +15,16 @@ export function getPackageUsage(payment: Payment) {
   }
 }
 
+export function getPackageDisplayName(payment: Payment) {
+  const accountName = payment.accountName?.trim()
+  const description = payment.description?.trim()
+
+  if (accountName) return accountName
+  if (description) return description
+
+  return `Cuponera de ${payment.packageSessionsTotal ?? 0} sesiones`
+}
+
 export function getSessionPaymentCoverage(payments: Payment[], sessionId: string) {
   const directPayment = payments.find(
     (payment) =>

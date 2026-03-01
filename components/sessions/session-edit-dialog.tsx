@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, type ChangeEvent } from "react"
+import { useEffect, useMemo, useState, type ChangeEvent } from "react"
 import { isValid, parseISO } from "date-fns"
 import { Paperclip, X } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -16,7 +16,13 @@ import { useClinic } from "@/lib/store"
 import { isSupabaseConfigured } from "@/lib/supabase/client"
 import { deleteDocumentFromStorage, uploadFilesToStorage } from "@/lib/supabase/storage"
 import { SessionMeasurementsField } from "@/components/sessions/session-measurements-field"
-import { getAssignedPackagePayment, getPackageUsage, getSessionPaymentCoverage, isPackagePayment } from "@/lib/payment-packages"
+import {
+  getAssignedPackagePayment,
+  getPackageDisplayName,
+  getPackageUsage,
+  getSessionPaymentCoverage,
+  isPackagePayment,
+} from "@/lib/payment-packages"
 
 interface SessionEditDialogProps {
   open: boolean
@@ -38,7 +44,7 @@ function createInitialForm(session: Session | null) {
 }
 
 export function SessionEditDialog({ open, session, onOpenChange, onSave }: SessionEditDialogProps) {
-  const { clinic, payments } = useClinic()
+  const { clinic, payments, patients } = useClinic()
   const supabaseEnabled = isSupabaseConfigured()
   const [form, setForm] = useState(() => createInitialForm(session))
   const [attachments, setAttachments] = useState<Attachment[]>(() =>
@@ -46,6 +52,7 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
   )
   const [measurements, setMeasurements] = useState(() => session?.measurements ?? [])
   const [packagePaymentId, setPackagePaymentId] = useState<string>("none")
+  const [packageSearch, setPackageSearch] = useState("")
   const [uploadingDocs, setUploadingDocs] = useState(false)
 
   useEffect(() => {
@@ -53,22 +60,41 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
     setAttachments(Array.isArray(session?.attachments) ? session.attachments : [])
     setMeasurements(session?.measurements ?? [])
     setPackagePaymentId(session ? getAssignedPackagePayment(payments, session.id)?.id ?? "none" : "none")
+    setPackageSearch("")
   }, [payments, session])
 
   const directPaymentCoverage = session ? getSessionPaymentCoverage(payments, session.id) : null
   const hasDirectIndividualPayment = Boolean(
     directPaymentCoverage && directPaymentCoverage.type === "individual",
   )
-  const packagePaymentsForPatient = session
-    ? payments.filter((payment) => {
+  const packagePaymentsForAssignment = useMemo(() => {
+    if (!session) return []
+
+    const query = packageSearch.trim().toLowerCase()
+
+    return payments
+      .filter((payment) => {
         if (!isPackagePayment(payment)) return false
-        if (payment.patientId !== session.patientId) return false
         if (payment.status !== "pagado") return false
         const usage = getPackageUsage(payment)
         const currentlyAssigned = (payment.linkedSessionIds ?? []).includes(session.id)
         return usage.remaining > 0 || currentlyAssigned
       })
-    : []
+      .filter((payment) => {
+        if (!query) return true
+        const owner = patients.find((item) => item.id === payment.patientId)
+        const ownerName = owner ? `${owner.firstName} ${owner.lastName}`.toLowerCase() : ""
+        const accountName = payment.accountName?.toLowerCase() ?? ""
+        const description = payment.description?.toLowerCase() ?? ""
+        return ownerName.includes(query) || accountName.includes(query) || description.includes(query)
+      })
+      .sort((a, b) => {
+        const aMatchesPatient = a.patientId === session.patientId
+        const bMatchesPatient = b.patientId === session.patientId
+        if (aMatchesPatient !== bMatchesPatient) return aMatchesPatient ? -1 : 1
+        return b.date.localeCompare(a.date)
+      })
+  }, [packageSearch, patients, payments, session])
 
   const handleFilesSelected = async (event: ChangeEvent<HTMLInputElement>) => {
     try {
@@ -204,24 +230,31 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
               </p>
             ) : (
               <>
+                <Input
+                  value={packageSearch}
+                  onChange={(event) => setPackageSearch(event.target.value)}
+                  placeholder="Buscar por paciente, cuenta o descripcion"
+                />
                 <Select value={packagePaymentId} onValueChange={setPackagePaymentId}>
                   <SelectTrigger>
                     <SelectValue placeholder="Sin cuponera asociada" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">Sin cuponera asociada</SelectItem>
-                    {packagePaymentsForPatient.map((payment) => {
+                    {packagePaymentsForAssignment.map((payment) => {
                       const usage = getPackageUsage(payment)
+                      const owner = patients.find((item) => item.id === payment.patientId)
+                      const ownerName = owner ? `${owner.firstName} ${owner.lastName}` : "Sin paciente"
                       return (
                         <SelectItem key={payment.id} value={payment.id}>
-                          {payment.description || `Cuponera de ${usage.total} sesiones`} - {usage.remaining} disponibles
+                          {getPackageDisplayName(payment)} - {usage.remaining} disponibles - {ownerName}
                         </SelectItem>
                       )
                     })}
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  Asocia esta sesion a una cuponera ya pagada del paciente. Se consumira 1 cupo.
+                  Asocia esta sesion a una cuponera ya pagada con cupos disponibles. Puede pertenecer al paciente o a otra cuenta/institucion.
                 </p>
               </>
             )}

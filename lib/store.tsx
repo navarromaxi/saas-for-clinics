@@ -136,7 +136,7 @@ interface ClinicActions {
   addPatientReport: (report: Omit<PatientReport, "id" | "clinicId" | "createdAt">) => Promise<PatientReport>
   getPatientReports: (patientId: string) => PatientReport[]
   // Sessions
-  addSession: (session: Omit<Session, "id" | "clinicId" | "createdAt">) => Session
+  addSession: (session: Omit<Session, "id" | "clinicId" | "createdAt">) => Promise<Session>
   updateSession: (id: string, data: Partial<Session>) => void
   deleteSession: (id: string) => void
   getPatientSessions: (patientId: string) => Session[]
@@ -511,20 +511,18 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   }, [patientReports])
 
   // Sessions
-  const addSession = useCallback((data: Omit<Session, "id" | "clinicId" | "createdAt">) => {
+  const addSession = useCallback(async (data: Omit<Session, "id" | "clinicId" | "createdAt">) => {
     const session: Session = { ...data, id: generateId("ses"), clinicId: clinic.id, createdAt: new Date().toISOString().split("T")[0] }
     setSessions(prev => [...prev, session])
 
     if (supabaseEnabled) {
-      void createSessionInSupabase(clinic.id, data)
-        .then((remoteSession) => {
-          setSessions((prev) =>
-            prev.map((item) => (item.id === session.id ? remoteSession : item)),
-          )
-        })
-        .catch((error) => {
-          console.error("No se pudo crear sesion en Supabase", error)
-        })
+      try {
+        const remoteSession = await createSessionInSupabase(clinic.id, data)
+        setSessions((prev) => prev.map((item) => (item.id === session.id ? remoteSession : item)))
+        return remoteSession
+      } catch (error) {
+        console.error("No se pudo crear sesion en Supabase", error)
+      }
     }
 
     return session

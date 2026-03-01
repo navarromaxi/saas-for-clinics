@@ -21,7 +21,7 @@ import {
 import { StatusBadge } from "@/components/shared/status-badge"
 import { EmptyState } from "@/components/shared/empty-state"
 import { useClinic } from "@/lib/store"
-import { getPackageUsage, isPackagePayment } from "@/lib/payment-packages"
+import { getPackageDisplayName, getPackageUsage, isPackagePayment } from "@/lib/payment-packages"
 import type { Payment } from "@/lib/types"
 import { CreditCard } from "lucide-react"
 
@@ -96,7 +96,7 @@ export function PaymentTable({ payments, onDelete, onViewPatient }: PaymentTable
                 </TableCell>
                 <TableCell className="max-w-[200px] truncate text-muted-foreground">
                   {isPackagePayment(payment)
-                    ? payment.description || `Cuponera de ${payment.packageSessionsTotal ?? 0} sesiones`
+                    ? getPackageDisplayName(payment)
                     : payment.description || "Sin descripcion"}
                   {isPackagePayment(payment) && (
                     <p className="mt-1 text-xs text-muted-foreground">

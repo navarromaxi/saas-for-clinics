@@ -59,6 +59,7 @@ const paymentSchema = z.object({
   patientId: z.string().min(1, "Seleccione un paciente"),
   sessionId: z.string().optional().transform((value) => (value && value !== "none" ? value : undefined)),
   amount: z.coerce.number().positive("El monto debe ser mayor a 0"),
+  accountName: z.string().optional(),
   packageSessionsTotal: z.coerce.number().optional(),
   method: z.enum(["efectivo", "transferencia", "seguro", "tarjeta_debito", "tarjeta_credito"], {
     required_error: "Seleccione un metodo de pago",
@@ -134,6 +135,7 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
       paymentKind: "individual",
       sessionId: "",
       amount: 15000,
+      accountName: "",
       packageSessionsTotal: undefined,
       method: "efectivo",
       cardBrand: undefined,
@@ -180,6 +182,7 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
       cardType,
       cardBrand: cardType ? data.cardBrand : undefined,
       sessionId: data.paymentKind === "cuponera" ? undefined : data.sessionId,
+      accountName: data.paymentKind === "cuponera" ? (data.accountName || "") : undefined,
       packageSessionsTotal: data.paymentKind === "cuponera" ? data.packageSessionsTotal : undefined,
       linkedSessionIds: data.paymentKind === "cuponera" ? [] : undefined,
     }
@@ -255,19 +258,38 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
             />
 
             {paymentKind === "cuponera" ? (
-              <FormField
-                control={form.control}
-                name="packageSessionsTotal"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Sesiones incluidas</FormLabel>
-                    <FormControl>
-                      <Input type="number" min={2} step={1} value={field.value ?? ""} onChange={field.onChange} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+              <div className="grid grid-cols-1 gap-4">
+                <FormField
+                  control={form.control}
+                  name="accountName"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Cuenta / institucion (opcional)</FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder="Ej: Penarol, Convenio empresa X, Familia Suarez"
+                          value={field.value ?? ""}
+                          onChange={field.onChange}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="packageSessionsTotal"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Sesiones incluidas</FormLabel>
+                      <FormControl>
+                        <Input type="number" min={2} step={1} value={field.value ?? ""} onChange={field.onChange} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
             ) : patientSessions.length > 0 ? (
               <FormField
                 control={form.control}

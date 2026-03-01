@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type ChangeEvent } from "react"
+import { useMemo, useState, type ChangeEvent } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -26,6 +26,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/client"
 import { deleteDocumentFromStorage, uploadFilesToStorage } from "@/lib/supabase/storage"
 import { SessionMeasurementsField } from "@/components/sessions/session-measurements-field"
 import type { SessionMeasurement } from "@/lib/types"
+import { getPackageDisplayName, getPackageUsage, isPackagePayment } from "@/lib/payment-packages"
 
 const sessionSchema = z.object({
   patientId: z.string().min(1, "Selecciona un paciente"),
@@ -49,7 +50,11 @@ const sessionSchema = z.object({
 })
 
 type SessionFormValues = z.infer<typeof sessionSchema>
-type SessionFormData = SessionFormValues & { attachments: Attachment[]; measurements: SessionMeasurement[] }
+type SessionFormData = SessionFormValues & {
+  attachments: Attachment[]
+  measurements: SessionMeasurement[]
+  packagePaymentId?: string
+}
 
 interface SessionFormProps {
   open: boolean
@@ -72,11 +77,13 @@ const mapTemplateToSessionType = (name: string): SessionFormData["type"] => {
 }
 
 export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) {
-  const { patients, templates, clinic } = useClinic()
+  const { patients, templates, clinic, payments } = useClinic()
   const supabaseEnabled = isSupabaseConfigured()
   const activePatients = patients.filter((p) => p.status === "activo")
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [measurements, setMeasurements] = useState<SessionMeasurement[]>([])
+  const [packagePaymentId, setPackagePaymentId] = useState("none")
+  const [packageSearch, setPackageSearch] = useState("")
   const [uploadingDocs, setUploadingDocs] = useState(false)
 
   const {
@@ -104,6 +111,38 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
   const patientId = watch("patientId")
   const templateUsed = watch("templateUsed")
   const sessionType = watch("type")
+  const patientName = useMemo(() => {
+    const patient = patients.find((item) => item.id === patientId)
+    return patient ? `${patient.firstName} ${patient.lastName}` : ""
+  }, [patientId, patients])
+
+  const availablePackagePayments = useMemo(() => {
+    if (!patientId) return []
+
+    const query = packageSearch.trim().toLowerCase()
+
+    return payments
+      .filter((payment) => {
+        if (!isPackagePayment(payment)) return false
+        if (payment.status !== "pagado") return false
+        const usage = getPackageUsage(payment)
+        return usage.remaining > 0
+      })
+      .filter((payment) => {
+        if (!query) return true
+        const owner = patients.find((item) => item.id === payment.patientId)
+        const ownerName = owner ? `${owner.firstName} ${owner.lastName}`.toLowerCase() : ""
+        const accountName = payment.accountName?.toLowerCase() ?? ""
+        const description = payment.description?.toLowerCase() ?? ""
+        return ownerName.includes(query) || accountName.includes(query) || description.includes(query)
+      })
+      .sort((a, b) => {
+        const aMatchesPatient = a.patientId === patientId || (a.accountName?.toLowerCase() ?? "").includes(patientName.toLowerCase())
+        const bMatchesPatient = b.patientId === patientId || (b.accountName?.toLowerCase() ?? "").includes(patientName.toLowerCase())
+        if (aMatchesPatient !== bMatchesPatient) return aMatchesPatient ? -1 : 1
+        return b.date.localeCompare(a.date)
+      })
+  }, [packageSearch, patientId, patientName, patients, payments])
 
   const handleTemplateChange = (templateId: string) => {
     if (templateId === "none") {
@@ -166,10 +205,13 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
       ...data,
       attachments,
       measurements: measurements.filter((measurement) => measurement.joint.trim() && measurement.movement.trim()),
+      packagePaymentId: packagePaymentId === "none" ? undefined : packagePaymentId,
     })
     reset()
     setAttachments([])
     setMeasurements([])
+    setPackagePaymentId("none")
+    setPackageSearch("")
     onOpenChange(false)
   }
 
@@ -182,6 +224,8 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
       reset()
       setAttachments([])
       setMeasurements([])
+      setPackagePaymentId("none")
+      setPackageSearch("")
     }
     onOpenChange(nextOpen)
   }
@@ -209,6 +253,47 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
             </Select>
             {errors.patientId && <p className="text-xs text-destructive">{errors.patientId.message}</p>}
           </div>
+
+          {patientId && (
+            <div className="rounded-lg border border-dashed bg-muted/20 p-4">
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-1">
+                  <Label>Asignar a cuponera (opcional)</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Puedes elegir una cuponera del mismo paciente o de otra cuenta/institucion con cupos disponibles.
+                  </p>
+                </div>
+                <Input
+                  value={packageSearch}
+                  onChange={(event) => setPackageSearch(event.target.value)}
+                  placeholder="Buscar por paciente, cuenta o descripcion"
+                />
+                <Select value={packagePaymentId} onValueChange={setPackagePaymentId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Sin cuponera asociada" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Sin cuponera asociada</SelectItem>
+                    {availablePackagePayments.map((payment) => {
+                      const usage = getPackageUsage(payment)
+                      const owner = patients.find((item) => item.id === payment.patientId)
+                      const ownerName = owner ? `${owner.firstName} ${owner.lastName}` : "Sin paciente"
+                      return (
+                        <SelectItem key={payment.id} value={payment.id}>
+                          {getPackageDisplayName(payment)} - {usage.remaining} disponibles - {ownerName}
+                        </SelectItem>
+                      )
+                    })}
+                  </SelectContent>
+                </Select>
+                {availablePackagePayments.length === 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    No hay cuponeras pagadas con cupos disponibles para la busqueda actual.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-3 gap-3">
             <div className="flex flex-col gap-1.5">

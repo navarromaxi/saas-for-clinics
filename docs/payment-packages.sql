@@ -2,6 +2,9 @@ alter table public.payments
 add column if not exists payment_kind text not null default 'individual';
 
 alter table public.payments
+add column if not exists account_name text;
+
+alter table public.payments
 add column if not exists package_sessions_total integer;
 
 alter table public.payments
