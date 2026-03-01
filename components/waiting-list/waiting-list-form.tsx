@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -89,7 +89,12 @@ export function WaitingListForm({ open, onOpenChange, onSubmit }: WaitingListFor
   })
 
   const handleSubmit = (data: WaitingListFormData) => {
-    onSubmit(data)
+    onSubmit({
+      ...data,
+      patientId: data.patientId?.trim() || undefined,
+      contactName: data.contactName?.trim() || undefined,
+      contactPhone: data.contactPhone?.trim() || undefined,
+    })
     form.reset()
     onOpenChange(false)
   }
@@ -108,7 +113,7 @@ export function WaitingListForm({ open, onOpenChange, onSubmit }: WaitingListFor
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Paciente</FormLabel>
-                  <Select onValueChange={field.onChange} defaultValue={field.value}>
+                  <Select onValueChange={field.onChange} value={field.value ?? ""}>
                     <FormControl>
                       <SelectTrigger>
                         <SelectValue placeholder="Seleccionar paciente" />
@@ -235,7 +240,7 @@ export function WaitingListForm({ open, onOpenChange, onSubmit }: WaitingListFor
                                 }}
                               />
                             </FormControl>
-                            <FormLabel className="text-sm font-normal cursor-pointer">
+                            <FormLabel className="cursor-pointer text-sm font-normal">
                               {day.label}
                             </FormLabel>
                           </FormItem>

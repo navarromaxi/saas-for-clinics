@@ -1,4 +1,4 @@
-import type { WaitingListEntry } from "@/lib/types"
+﻿import type { WaitingListEntry } from "@/lib/types"
 import { getSupabaseClient } from "./client"
 
 type WaitingListRow = {
@@ -27,6 +27,11 @@ function mapAppStatusToDb(status: WaitingListEntry["status"]): string {
   return status
 }
 
+function normalizeNullableText(value: string | null | undefined): string | null {
+  const normalized = value?.trim()
+  return normalized ? normalized : null
+}
+
 function mapWaitingListRow(row: WaitingListRow): WaitingListEntry {
   return {
     id: row.id,
@@ -47,9 +52,9 @@ function mapWaitingListRow(row: WaitingListRow): WaitingListEntry {
 function mapWaitingListToInsert(clinicId: string, entry: Omit<WaitingListEntry, "id" | "clinicId" | "addedAt">) {
   return {
     clinic_id: clinicId,
-    patient_id: entry.patientId ?? null,
-    contact_name: entry.contactName ?? null,
-    contact_phone: entry.contactPhone ?? null,
+    patient_id: normalizeNullableText(entry.patientId),
+    contact_name: normalizeNullableText(entry.contactName),
+    contact_phone: normalizeNullableText(entry.contactPhone),
     reason: entry.reason,
     priority: entry.priority,
     preferred_days: entry.preferredDays,
@@ -90,9 +95,9 @@ export async function updateWaitingListEntryInSupabase(id: string, data: Partial
   const supabase = getSupabaseClient() as any
   const payload: Record<string, unknown> = {}
 
-  if (data.patientId !== undefined) payload.patient_id = data.patientId ?? null
-  if (data.contactName !== undefined) payload.contact_name = data.contactName ?? null
-  if (data.contactPhone !== undefined) payload.contact_phone = data.contactPhone ?? null
+  if (data.patientId !== undefined) payload.patient_id = normalizeNullableText(data.patientId)
+  if (data.contactName !== undefined) payload.contact_name = normalizeNullableText(data.contactName)
+  if (data.contactPhone !== undefined) payload.contact_phone = normalizeNullableText(data.contactPhone)
   if (data.reason !== undefined) payload.reason = data.reason
   if (data.priority !== undefined) payload.priority = data.priority
   if (data.preferredDays !== undefined) payload.preferred_days = data.preferredDays
