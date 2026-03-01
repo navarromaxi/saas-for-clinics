@@ -35,7 +35,7 @@ function toMonthName(month: string) {
 }
 
 export default function ReportesPage() {
-  const { patients, sessions, payments, expenses } = useClinic()
+  const { patients, sessions, appointments, payments, expenses, branches } = useClinic()
   const [selectedMonth, setSelectedMonth] = useState(format(new Date(), "yyyy-MM"))
 
   const availableMonths = useMemo(() => {
@@ -52,6 +52,7 @@ export default function ReportesPage() {
     const monthPayments = payments.filter((item) => item.date.startsWith(selectedMonth) && item.status === "pagado")
     const monthExpenses = expenses.filter((item) => item.date.startsWith(selectedMonth))
     const monthSessions = sessions.filter((item) => item.date.startsWith(selectedMonth))
+    const monthAppointments = appointments.filter((item) => item.date.startsWith(selectedMonth))
     const monthPatients = patients.filter((item) => item.createdAt.startsWith(selectedMonth))
 
     const income = monthPayments.reduce((sum, item) => sum + item.amount, 0)
@@ -61,11 +62,12 @@ export default function ReportesPage() {
       income,
       expenseTotal,
       net: income - expenseTotal,
+      appointments: monthAppointments.length,
       sessions: monthSessions.length,
       newPatients: monthPatients.length,
       avgTicket: monthPayments.length > 0 ? income / monthPayments.length : 0,
     }
-  }, [expenses, patients, payments, selectedMonth, sessions])
+  }, [appointments, expenses, patients, payments, selectedMonth, sessions])
 
   const expensesByCategory = useMemo(() => {
     const summary = new Map<string, number>()
@@ -110,6 +112,39 @@ export default function ReportesPage() {
     })
   }, [expenses, payments, sessions])
 
+  const branchSummary = useMemo(() => {
+    return branches
+      .filter((branch) => branch.isActive)
+      .map((branch) => {
+        const branchAppointments = appointments.filter(
+          (item) => item.date.startsWith(selectedMonth) && item.branchId === branch.id,
+        )
+        const branchSessions = sessions.filter(
+          (item) => item.date.startsWith(selectedMonth) && item.branchId === branch.id,
+        )
+        const branchPayments = payments.filter(
+          (item) => item.date.startsWith(selectedMonth) && item.branchId === branch.id && item.status === "pagado",
+        )
+        const branchExpenses = expenses.filter(
+          (item) => item.date.startsWith(selectedMonth) && item.branchId === branch.id,
+        )
+
+        const income = branchPayments.reduce((sum, item) => sum + item.amount, 0)
+        const expenseTotal = branchExpenses.reduce((sum, item) => sum + item.amount, 0)
+
+        return {
+          id: branch.id,
+          name: branch.name,
+          appointments: branchAppointments.length,
+          sessions: branchSessions.length,
+          income,
+          expenseTotal,
+          net: income - expenseTotal,
+        }
+      })
+      .sort((a, b) => b.income - a.income || a.name.localeCompare(b.name))
+  }, [appointments, branches, expenses, payments, selectedMonth, sessions])
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Reportes" description="Indicadores operativos y financieros de la clinica">
@@ -127,46 +162,110 @@ export default function ReportesPage() {
         </Select>
       </PageHeader>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <section className="flex flex-col gap-4">
+        <div>
+          <h2 className="text-lg font-semibold text-foreground">Indicadores operativos</h2>
+          <p className="text-sm text-muted-foreground">Actividad clinica del mes seleccionado.</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Card>
+            <CardContent className="p-4">
+              <p className="text-sm text-muted-foreground">Turnos del mes</p>
+              <p className="text-2xl font-bold">{metrics.appointments}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <p className="text-sm text-muted-foreground">Sesiones del mes</p>
+              <p className="text-2xl font-bold">{metrics.sessions}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <p className="text-sm text-muted-foreground">Pacientes nuevos del mes</p>
+              <p className="text-2xl font-bold">{metrics.newPatients}</p>
+            </CardContent>
+          </Card>
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-4">
+        <div>
+          <h2 className="text-lg font-semibold text-foreground">Indicadores financieros</h2>
+          <p className="text-sm text-muted-foreground">Cobros, gastos y rentabilidad del mes seleccionado.</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Card>
+            <CardContent className="p-4">
+              <p className="text-sm text-muted-foreground">Ganancia neta mensual</p>
+              <p className={`text-2xl font-bold ${metrics.net >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                ${metrics.net.toLocaleString("es-AR")}
+              </p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <p className="text-sm text-muted-foreground">Ingresos cobrados</p>
+              <p className="text-2xl font-bold text-emerald-600">${metrics.income.toLocaleString("es-AR")}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <p className="text-sm text-muted-foreground">Gastos del mes</p>
+              <p className="text-2xl font-bold text-rose-600">${metrics.expenseTotal.toLocaleString("es-AR")}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <p className="text-sm text-muted-foreground">Ticket promedio cobrado</p>
+              <p className="text-2xl font-bold">${Math.round(metrics.avgTicket).toLocaleString("es-AR")}</p>
+            </CardContent>
+          </Card>
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-4">
+        <div>
+          <h2 className="text-lg font-semibold text-foreground">Desglose por sucursal</h2>
+          <p className="text-sm text-muted-foreground">Resumen operativo y financiero por sede para el mes seleccionado.</p>
+        </div>
         <Card>
-          <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground">Ganancia neta mensual</p>
-            <p className={`text-2xl font-bold ${metrics.net >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
-              ${metrics.net.toLocaleString("es-AR")}
-            </p>
+          <CardContent className="pt-6">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Sucursal</TableHead>
+                  <TableHead className="text-right">Turnos</TableHead>
+                  <TableHead className="text-right">Sesiones</TableHead>
+                  <TableHead className="text-right">Ingresos</TableHead>
+                  <TableHead className="text-right">Gastos</TableHead>
+                  <TableHead className="text-right">Neto</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {branchSummary.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center text-muted-foreground">
+                      No hay sucursales activas para mostrar.
+                    </TableCell>
+                  </TableRow>
+                ) : branchSummary.map((branch) => (
+                  <TableRow key={branch.id}>
+                    <TableCell className="font-medium">{branch.name}</TableCell>
+                    <TableCell className="text-right tabular-nums">{branch.appointments}</TableCell>
+                    <TableCell className="text-right tabular-nums">{branch.sessions}</TableCell>
+                    <TableCell className="text-right tabular-nums">${branch.income.toLocaleString("es-AR")}</TableCell>
+                    <TableCell className="text-right tabular-nums">${branch.expenseTotal.toLocaleString("es-AR")}</TableCell>
+                    <TableCell className={`text-right font-semibold tabular-nums ${branch.net >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                      ${branch.net.toLocaleString("es-AR")}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground">Sesiones del mes</p>
-            <p className="text-2xl font-bold">{metrics.sessions}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground">Pacientes nuevos del mes</p>
-            <p className="text-2xl font-bold">{metrics.newPatients}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground">Ingresos cobrados</p>
-            <p className="text-2xl font-bold text-emerald-600">${metrics.income.toLocaleString("es-AR")}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground">Gastos del mes</p>
-            <p className="text-2xl font-bold text-rose-600">${metrics.expenseTotal.toLocaleString("es-AR")}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground">Ticket promedio cobrado</p>
-            <p className="text-2xl font-bold">${Math.round(metrics.avgTicket).toLocaleString("es-AR")}</p>
-          </CardContent>
-        </Card>
-      </div>
+      </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
