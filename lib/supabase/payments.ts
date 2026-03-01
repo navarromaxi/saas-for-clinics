@@ -4,6 +4,7 @@ import { getSupabaseClient } from "./client"
 type PaymentRow = {
   id: string
   clinic_id: string
+  branch_id: string | null
   patient_id: string
   session_id: string | null
   payment_kind: Payment["paymentKind"] | null
@@ -23,6 +24,7 @@ function mapPaymentRow(row: PaymentRow): Payment {
   return {
     id: row.id,
     clinicId: row.clinic_id,
+    branchId: row.branch_id ?? undefined,
     patientId: row.patient_id,
     sessionId: row.session_id ?? undefined,
     paymentKind: row.payment_kind ?? "individual",
@@ -68,13 +70,16 @@ function isMissingCardTypeColumnError(error: any): boolean {
     details.includes("package_sessions_total") ||
     message.includes("package_sessions_total") ||
     details.includes("linked_session_ids") ||
-    message.includes("linked_session_ids")
+    message.includes("linked_session_ids") ||
+    details.includes("branch_id") ||
+    message.includes("branch_id")
   )
 }
 
 function mapPaymentToInsert(clinicId: string, payment: Omit<Payment, "id" | "clinicId">) {
   return {
     clinic_id: clinicId,
+    branch_id: payment.branchId ?? null,
     patient_id: payment.patientId,
     session_id: normalizeSessionId(payment.sessionId),
     payment_kind: payment.paymentKind ?? "individual",
@@ -122,6 +127,7 @@ export async function createPaymentInSupabase(
     delete (fallbackPayload as any).account_name
     delete (fallbackPayload as any).package_sessions_total
     delete (fallbackPayload as any).linked_session_ids
+    delete (fallbackPayload as any).branch_id
     const retry = await supabase.from("payments").insert(fallbackPayload).select("*").single()
     data = retry.data
     error = retry.error
@@ -136,6 +142,7 @@ export async function updatePaymentInSupabase(id: string, data: Partial<Payment>
   const payload: Record<string, unknown> = {}
 
   if (data.patientId !== undefined) payload.patient_id = data.patientId
+  if (data.branchId !== undefined) payload.branch_id = data.branchId || null
   if (data.sessionId !== undefined) payload.session_id = normalizeSessionId(data.sessionId)
   if (data.paymentKind !== undefined) payload.payment_kind = data.paymentKind
   if (data.accountName !== undefined) payload.account_name = data.accountName || null
@@ -165,7 +172,8 @@ export async function updatePaymentInSupabase(id: string, data: Partial<Payment>
       "payment_kind" in payload ||
       "account_name" in payload ||
       "package_sessions_total" in payload ||
-      "linked_session_ids" in payload)
+      "linked_session_ids" in payload ||
+      "branch_id" in payload)
   ) {
     delete payload.card_type
     delete payload.card_brand
@@ -173,6 +181,7 @@ export async function updatePaymentInSupabase(id: string, data: Partial<Payment>
     delete payload.account_name
     delete payload.package_sessions_total
     delete payload.linked_session_ids
+    delete payload.branch_id
     const retry = await supabase.from("payments").update(payload).eq("id", id)
     error = retry.error
   }

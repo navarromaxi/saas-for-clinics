@@ -1,8 +1,15 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { PageHeader } from "@/components/shared/page-header"
 import { CalendarView } from "@/components/appointments/calendar-view"
 import { AppointmentForm } from "@/components/appointments/appointment-form"
@@ -11,11 +18,19 @@ import { toast } from "sonner"
 import type { Appointment } from "@/lib/types"
 
 export default function AgendaPage() {
-  const { addAppointment, updateAppointment, deleteAppointment } = useClinic()
+  const { addAppointment, updateAppointment, deleteAppointment, branches } = useClinic()
+  const activeBranches = branches.filter((branch) => branch.isActive)
   const [formOpen, setFormOpen] = useState(false)
   const [editingAppointment, setEditingAppointment] = useState<Appointment | undefined>()
   const [defaultDate, setDefaultDate] = useState<string>()
   const [defaultTime, setDefaultTime] = useState<string>()
+  const [selectedBranchId, setSelectedBranchId] = useState("")
+
+  useEffect(() => {
+    if (!selectedBranchId && activeBranches[0]) {
+      setSelectedBranchId(activeBranches[0].id)
+    }
+  }, [activeBranches, selectedBranchId])
 
   const handleSelectSlot = (date: string, time: string) => {
     setEditingAppointment(undefined)
@@ -32,6 +47,7 @@ export default function AgendaPage() {
   }
 
   const handleSubmit = (data: {
+    branchId: string
     patientId: string
     date: string
     startTime: string
@@ -63,7 +79,24 @@ export default function AgendaPage() {
         </Button>
       </PageHeader>
 
+      <div className="flex max-w-sm flex-col gap-1.5">
+        <label className="text-sm font-medium">Sucursal</label>
+        <Select value={selectedBranchId} onValueChange={setSelectedBranchId}>
+          <SelectTrigger>
+            <SelectValue placeholder="Seleccionar sucursal" />
+          </SelectTrigger>
+          <SelectContent>
+            {activeBranches.map((branch) => (
+              <SelectItem key={branch.id} value={branch.id}>
+                {branch.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
       <CalendarView
+        branchId={selectedBranchId}
         onSelectSlot={handleSelectSlot}
         onSelectAppointment={handleSelectAppointment}
       />
@@ -74,6 +107,7 @@ export default function AgendaPage() {
         appointment={editingAppointment}
         defaultDate={defaultDate}
         defaultTime={defaultTime}
+        currentBranchId={editingAppointment?.branchId ?? selectedBranchId}
         onSubmit={handleSubmit}
         onDelete={
           editingAppointment

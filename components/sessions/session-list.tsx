@@ -25,7 +25,7 @@ interface SessionListProps {
 }
 
 export function SessionList({ sessions, onDelete, onOpen }: SessionListProps) {
-  const { patients, payments } = useClinic()
+  const { patients, payments, branches } = useClinic()
 
   const getPatientName = (patientId: string) => {
     const patient = patients.find((p) => p.id === patientId)
@@ -78,7 +78,14 @@ export function SessionList({ sessions, onDelete, onOpen }: SessionListProps) {
               </TableCell>
               <TableCell className="font-medium">{getPatientName(session.patientId)}</TableCell>
               <TableCell className="hidden md:table-cell">
-                <Badge variant="outline" className="text-xs">{session.type}</Badge>
+                <div className="flex flex-col gap-1">
+                  <Badge variant="outline" className="text-xs w-fit">{session.type}</Badge>
+                  {session.branchId ? (
+                    <span className="text-xs text-muted-foreground">
+                      {branches.find((branch) => branch.id === session.branchId)?.name ?? "Sin sucursal"}
+                    </span>
+                  ) : null}
+                </div>
               </TableCell>
               <TableCell className="hidden md:table-cell">
                 <Badge

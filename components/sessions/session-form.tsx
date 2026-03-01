@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState, type ChangeEvent } from "react"
+import { useEffect, useMemo, useState, type ChangeEvent } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -29,6 +29,7 @@ import type { SessionMeasurement } from "@/lib/types"
 import { getPackageUsage, isPackagePayment } from "@/lib/payment-packages"
 
 const sessionSchema = z.object({
+  branchId: z.string().min(1, "Selecciona una sucursal"),
   patientId: z.string().min(1, "Selecciona un paciente"),
   date: z.string().min(1, "La fecha es requerida"),
   duration: z.coerce.number().min(15, "La duracion minima es 15 minutos").max(240, "La duracion maxima es 240 minutos"),
@@ -80,8 +81,9 @@ const truncatePackageLabel = (value: string, maxLength = 36) =>
   value.length > maxLength ? `${value.slice(0, maxLength - 1)}...` : value
 
 export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) {
-  const { patients, templates, clinic, payments } = useClinic()
+  const { patients, templates, clinic, payments, branches } = useClinic()
   const supabaseEnabled = isSupabaseConfigured()
+  const activeBranches = branches.filter((branch) => branch.isActive)
   const activePatients = patients.filter((p) => p.status === "activo")
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [measurements, setMeasurements] = useState<SessionMeasurement[]>([])
@@ -100,6 +102,7 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
   } = useForm<SessionFormValues>({
     resolver: zodResolver(sessionSchema),
     defaultValues: {
+      branchId: activeBranches[0]?.id ?? "",
       patientId: "",
       date: format(new Date(), "yyyy-MM-dd"),
       duration: 45,
@@ -113,6 +116,7 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
   })
 
   const patientId = watch("patientId")
+  const branchId = watch("branchId")
   const templateUsed = watch("templateUsed")
   const sessionType = watch("type")
   const patientName = useMemo(() => {
@@ -159,6 +163,12 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
         return b.date.localeCompare(a.date)
       })
   }, [packageSearch, patientId, patientName, patients, payments])
+
+  useEffect(() => {
+    if (!branchId && activeBranches[0]) {
+      setValue("branchId", activeBranches[0].id, { shouldDirty: false, shouldValidate: false })
+    }
+  }, [activeBranches, branchId, setValue])
 
   const handleTemplateChange = (templateId: string) => {
     if (templateId === "none") {
@@ -229,6 +239,7 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
     setPatientSearch("")
     setPackagePaymentId("none")
     setPackageSearch("")
+    setValue("branchId", activeBranches[0]?.id ?? "")
     onOpenChange(false)
   }
 
@@ -244,6 +255,7 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
       setPatientSearch("")
       setPackagePaymentId("none")
       setPackageSearch("")
+      setValue("branchId", activeBranches[0]?.id ?? "")
     }
     onOpenChange(nextOpen)
   }
@@ -255,6 +267,23 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
           <DialogTitle>Nueva sesion</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <Label>Sucursal *</Label>
+            <Select value={watch("branchId")} onValueChange={(value) => setValue("branchId", value, { shouldDirty: true, shouldValidate: true })}>
+              <SelectTrigger>
+                <SelectValue placeholder="Seleccionar sucursal" />
+              </SelectTrigger>
+              <SelectContent>
+                {activeBranches.map((branch) => (
+                  <SelectItem key={branch.id} value={branch.id}>
+                    {branch.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {errors.branchId && <p className="text-xs text-destructive">{errors.branchId.message}</p>}
+          </div>
+
           <div className="flex flex-col gap-1.5">
             <Label>Paciente *</Label>
             <Input

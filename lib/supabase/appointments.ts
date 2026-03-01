@@ -4,6 +4,7 @@ import { getSupabaseClient } from "./client"
 type AppointmentRow = {
   id: string
   clinic_id: string
+  branch_id: string | null
   patient_id: string
   date: string
   start_time: string
@@ -17,6 +18,7 @@ function mapAppointmentRow(row: AppointmentRow): Appointment {
   return {
     id: row.id,
     clinicId: row.clinic_id,
+    branchId: row.branch_id ?? undefined,
     patientId: row.patient_id,
     date: row.date,
     startTime: row.start_time,
@@ -33,6 +35,7 @@ function mapAppointmentToInsert(
 ) {
   return {
     clinic_id: clinicId,
+    branch_id: appointment.branchId ?? null,
     patient_id: appointment.patientId,
     date: appointment.date,
     start_time: appointment.startTime,
@@ -41,6 +44,13 @@ function mapAppointmentToInsert(
     type: appointment.type,
     notes: appointment.notes,
   }
+}
+
+function isMissingBranchColumnError(error: any): boolean {
+  const code = String(error?.code ?? "")
+  const details = String(error?.details ?? "").toLowerCase()
+  const message = String(error?.message ?? "").toLowerCase()
+  return code === "42703" || details.includes("branch_id") || message.includes("branch_id")
 }
 
 export async function fetchAppointmentsFromSupabase(clinicId: string): Promise<Appointment[]> {
@@ -61,11 +71,19 @@ export async function createAppointmentInSupabase(
   appointment: Omit<Appointment, "id" | "clinicId">,
 ): Promise<Appointment> {
   const supabase = getSupabaseClient() as any
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("appointments")
     .insert(mapAppointmentToInsert(clinicId, appointment))
     .select("*")
     .single()
+
+  if (error && isMissingBranchColumnError(error)) {
+    const fallbackPayload = mapAppointmentToInsert(clinicId, appointment)
+    delete (fallbackPayload as any).branch_id
+    const retry = await supabase.from("appointments").insert(fallbackPayload).select("*").single()
+    data = retry.data
+    error = retry.error
+  }
 
   if (error || !data) throw error ?? new Error("No se pudo crear cita")
   return mapAppointmentRow(data as AppointmentRow)
@@ -76,6 +94,7 @@ export async function updateAppointmentInSupabase(id: string, data: Partial<Appo
   const payload: Record<string, unknown> = {}
 
   if (data.patientId !== undefined) payload.patient_id = data.patientId
+  if (data.branchId !== undefined) payload.branch_id = data.branchId || null
   if (data.date !== undefined) payload.date = data.date
   if (data.startTime !== undefined) payload.start_time = data.startTime
   if (data.endTime !== undefined) payload.end_time = data.endTime
@@ -85,7 +104,12 @@ export async function updateAppointmentInSupabase(id: string, data: Partial<Appo
 
   if (Object.keys(payload).length === 0) return
 
-  const { error } = await supabase.from("appointments").update(payload).eq("id", id)
+  let { error } = await supabase.from("appointments").update(payload).eq("id", id)
+  if (error && isMissingBranchColumnError(error) && "branch_id" in payload) {
+    delete payload.branch_id
+    const retry = await supabase.from("appointments").update(payload).eq("id", id)
+    error = retry.error
+  }
   if (error) throw error
 }
 
@@ -94,4 +118,3 @@ export async function deleteAppointmentInSupabase(id: string): Promise<void> {
   const { error } = await supabase.from("appointments").delete().eq("id", id)
   if (error) throw error
 }
-

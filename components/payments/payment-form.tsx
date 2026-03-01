@@ -56,6 +56,7 @@ const paymentSchema = z.object({
   paymentKind: z.enum(["individual", "cuponera"], {
     required_error: "Seleccione el tipo de cobro",
   }),
+  branchId: z.string().min(1, "Seleccione una sucursal"),
   patientId: z.string().min(1, "Seleccione un paciente"),
   sessionId: z.string().optional().transform((value) => (value && value !== "none" ? value : undefined)),
   amount: z.coerce.number().positive("El monto debe ser mayor a 0"),
@@ -125,7 +126,8 @@ interface PaymentFormProps {
 }
 
 export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) {
-  const { patients, sessions } = useClinic()
+  const { patients, sessions, branches } = useClinic()
+  const activeBranches = branches.filter((branch) => branch.isActive)
   const [patientSearch, setPatientSearch] = useState("")
 
   const form = useForm<PaymentFormData>({
@@ -133,6 +135,7 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
     defaultValues: {
       patientId: "",
       paymentKind: "individual",
+      branchId: activeBranches[0]?.id ?? "",
       sessionId: "",
       amount: 15000,
       accountName: "",
@@ -146,9 +149,16 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
   })
 
   const selectedPatientId = form.watch("patientId")
+  const selectedBranchId = form.watch("branchId")
   const paymentKind = form.watch("paymentKind")
   const selectedMethod = form.watch("method")
   const selectedMethodIsCard = selectedMethod.startsWith("tarjeta_")
+
+  useEffect(() => {
+    if (!selectedBranchId && activeBranches[0]) {
+      form.setValue("branchId", activeBranches[0].id, { shouldDirty: false, shouldValidate: false })
+    }
+  }, [activeBranches, form, selectedBranchId])
 
   useEffect(() => {
     if (selectedMethodIsCard) return
@@ -219,6 +229,31 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
                     <SelectContent>
                       <SelectItem value="individual">Pago individual</SelectItem>
                       <SelectItem value="cuponera">Cuponera</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="branchId"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Sucursal</FormLabel>
+                  <Select onValueChange={field.onChange} value={field.value}>
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Seleccionar sucursal" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {activeBranches.map((branch) => (
+                        <SelectItem key={branch.id} value={branch.id}>
+                          {branch.name}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                   <FormMessage />

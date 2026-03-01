@@ -1,6 +1,7 @@
 import { format, addDays, subDays } from "date-fns"
 import type {
   Clinic,
+  Branch,
   Patient,
   PatientReport,
   Session,
@@ -38,6 +39,19 @@ export const mockClinic: Clinic = {
     domingo: { start: "00:00", end: "00:00", enabled: false },
   },
 }
+
+export const MAIN_BRANCH_ID = "branch-main"
+
+export const mockBranches: Branch[] = [
+  {
+    id: MAIN_BRANCH_ID,
+    clinicId: CLINIC_ID,
+    name: "Sucursal principal",
+    schedule: mockClinic.schedule,
+    isActive: true,
+    isPrimary: true,
+  },
+]
 
 export const mockPatients: Patient[] = [
   {
@@ -235,28 +249,28 @@ export const mockPatients: Patient[] = [
 ]
 
 export const mockAppointments: Appointment[] = [
-  { id: "apt-001", patientId: "pat-001", clinicId: CLINIC_ID, date: todayStr, startTime: "09:00", endTime: "09:45", status: "programado", type: "Sesion de tratamiento", notes: "Sesion de fortalecimiento lumbar" },
-  { id: "apt-002", patientId: "pat-002", clinicId: CLINIC_ID, date: todayStr, startTime: "10:00", endTime: "10:45", status: "programado", type: "Sesion de tratamiento", notes: "Trabajo de movilidad hombro" },
-  { id: "apt-003", patientId: "pat-004", clinicId: CLINIC_ID, date: todayStr, startTime: "11:00", endTime: "11:45", status: "realizado", type: "Sesion de tratamiento", notes: "Rehabilitacion tobillo" },
-  { id: "apt-004", patientId: "pat-005", clinicId: CLINIC_ID, date: todayStr, startTime: "14:00", endTime: "14:45", status: "programado", type: "Sesion de tratamiento", notes: "Terapia manual cervical" },
-  { id: "apt-005", patientId: "pat-007", clinicId: CLINIC_ID, date: todayStr, startTime: "15:00", endTime: "15:45", status: "programado", type: "Sesion de tratamiento", notes: "Ondas de choque plantar" },
-  { id: "apt-006", patientId: "pat-003", clinicId: CLINIC_ID, date: tomorrowStr, startTime: "09:00", endTime: "09:45", status: "programado", type: "Sesion de tratamiento", notes: "Electroterapia + ejercicios rodilla" },
-  { id: "apt-007", patientId: "pat-001", clinicId: CLINIC_ID, date: tomorrowStr, startTime: "10:00", endTime: "10:45", status: "programado", type: "Sesion de tratamiento", notes: "Continuacion programa lumbar" },
-  { id: "apt-008", patientId: "pat-008", clinicId: CLINIC_ID, date: tomorrowStr, startTime: "11:00", endTime: "11:45", status: "programado", type: "Sesion de tratamiento", notes: "Liberacion miofascial piriforme" },
-  { id: "apt-009", patientId: "pat-005", clinicId: CLINIC_ID, date: tomorrowStr, startTime: "14:00", endTime: "14:30", status: "programado", type: "Control", notes: "Evaluacion de progreso cervical" },
-  { id: "apt-010", patientId: "pat-002", clinicId: CLINIC_ID, date: format(subDays(today, 1), "yyyy-MM-dd"), startTime: "09:00", endTime: "09:45", status: "realizado", type: "Sesion de tratamiento", notes: "Ejercicios de estabilizacion hombro" },
-  { id: "apt-011", patientId: "pat-003", clinicId: CLINIC_ID, date: format(subDays(today, 1), "yyyy-MM-dd"), startTime: "10:00", endTime: "10:45", status: "cancelado", type: "Sesion de tratamiento", notes: "Paciente cancelo por motivos personales" },
-  { id: "apt-012", patientId: "pat-004", clinicId: CLINIC_ID, date: format(subDays(today, 2), "yyyy-MM-dd"), startTime: "11:00", endTime: "11:45", status: "realizado", type: "Sesion de tratamiento", notes: "Propiocepcion tobillo" },
-  { id: "apt-013", patientId: "pat-007", clinicId: CLINIC_ID, date: format(addDays(today, 2), "yyyy-MM-dd"), startTime: "09:00", endTime: "09:45", status: "programado", type: "Sesion de tratamiento", notes: "Ejercicios de estiramiento plantar" },
-  { id: "apt-014", patientId: "pat-008", clinicId: CLINIC_ID, date: format(addDays(today, 2), "yyyy-MM-dd"), startTime: "10:30", endTime: "11:15", status: "programado", type: "Sesion de tratamiento", notes: "Puncion seca piriforme" },
-  { id: "apt-015", patientId: "pat-001", clinicId: CLINIC_ID, date: format(addDays(today, 3), "yyyy-MM-dd"), startTime: "09:00", endTime: "09:45", status: "programado", type: "Sesion de tratamiento", notes: "Pilates terapeutico" },
-  { id: "apt-016", patientId: "pat-002", clinicId: CLINIC_ID, date: format(addDays(today, 3), "yyyy-MM-dd"), startTime: "11:00", endTime: "11:45", status: "programado", type: "Control", notes: "Reevaluacion rango de movimiento" },
-  { id: "apt-017", patientId: "pat-005", clinicId: CLINIC_ID, date: format(subDays(today, 3), "yyyy-MM-dd"), startTime: "14:00", endTime: "14:45", status: "no_asistio", type: "Sesion de tratamiento", notes: "Paciente no se presento" },
+  { id: "apt-001", patientId: "pat-001", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: todayStr, startTime: "09:00", endTime: "09:45", status: "programado", type: "Sesion de tratamiento", notes: "Sesion de fortalecimiento lumbar" },
+  { id: "apt-002", patientId: "pat-002", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: todayStr, startTime: "10:00", endTime: "10:45", status: "programado", type: "Sesion de tratamiento", notes: "Trabajo de movilidad hombro" },
+  { id: "apt-003", patientId: "pat-004", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: todayStr, startTime: "11:00", endTime: "11:45", status: "realizado", type: "Sesion de tratamiento", notes: "Rehabilitacion tobillo" },
+  { id: "apt-004", patientId: "pat-005", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: todayStr, startTime: "14:00", endTime: "14:45", status: "programado", type: "Sesion de tratamiento", notes: "Terapia manual cervical" },
+  { id: "apt-005", patientId: "pat-007", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: todayStr, startTime: "15:00", endTime: "15:45", status: "programado", type: "Sesion de tratamiento", notes: "Ondas de choque plantar" },
+  { id: "apt-006", patientId: "pat-003", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: tomorrowStr, startTime: "09:00", endTime: "09:45", status: "programado", type: "Sesion de tratamiento", notes: "Electroterapia + ejercicios rodilla" },
+  { id: "apt-007", patientId: "pat-001", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: tomorrowStr, startTime: "10:00", endTime: "10:45", status: "programado", type: "Sesion de tratamiento", notes: "Continuacion programa lumbar" },
+  { id: "apt-008", patientId: "pat-008", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: tomorrowStr, startTime: "11:00", endTime: "11:45", status: "programado", type: "Sesion de tratamiento", notes: "Liberacion miofascial piriforme" },
+  { id: "apt-009", patientId: "pat-005", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: tomorrowStr, startTime: "14:00", endTime: "14:30", status: "programado", type: "Control", notes: "Evaluacion de progreso cervical" },
+  { id: "apt-010", patientId: "pat-002", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(subDays(today, 1), "yyyy-MM-dd"), startTime: "09:00", endTime: "09:45", status: "realizado", type: "Sesion de tratamiento", notes: "Ejercicios de estabilizacion hombro" },
+  { id: "apt-011", patientId: "pat-003", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(subDays(today, 1), "yyyy-MM-dd"), startTime: "10:00", endTime: "10:45", status: "cancelado", type: "Sesion de tratamiento", notes: "Paciente cancelo por motivos personales" },
+  { id: "apt-012", patientId: "pat-004", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(subDays(today, 2), "yyyy-MM-dd"), startTime: "11:00", endTime: "11:45", status: "realizado", type: "Sesion de tratamiento", notes: "Propiocepcion tobillo" },
+  { id: "apt-013", patientId: "pat-007", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(addDays(today, 2), "yyyy-MM-dd"), startTime: "09:00", endTime: "09:45", status: "programado", type: "Sesion de tratamiento", notes: "Ejercicios de estiramiento plantar" },
+  { id: "apt-014", patientId: "pat-008", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(addDays(today, 2), "yyyy-MM-dd"), startTime: "10:30", endTime: "11:15", status: "programado", type: "Sesion de tratamiento", notes: "Puncion seca piriforme" },
+  { id: "apt-015", patientId: "pat-001", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(addDays(today, 3), "yyyy-MM-dd"), startTime: "09:00", endTime: "09:45", status: "programado", type: "Sesion de tratamiento", notes: "Pilates terapeutico" },
+  { id: "apt-016", patientId: "pat-002", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(addDays(today, 3), "yyyy-MM-dd"), startTime: "11:00", endTime: "11:45", status: "programado", type: "Control", notes: "Reevaluacion rango de movimiento" },
+  { id: "apt-017", patientId: "pat-005", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(subDays(today, 3), "yyyy-MM-dd"), startTime: "14:00", endTime: "14:45", status: "no_asistio", type: "Sesion de tratamiento", notes: "Paciente no se presento" },
 ]
 
 export const mockSessions: Session[] = [
   {
-    id: "ses-001", patientId: "pat-001", clinicId: CLINIC_ID, date: format(subDays(today, 7), "yyyy-MM-dd"), duration: 45, type: "Sesion de tratamiento",
+    id: "ses-001", patientId: "pat-001", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(subDays(today, 7), "yyyy-MM-dd"), duration: 45, type: "Sesion de tratamiento",
     notes: "Paciente refiere dolor lumbar 5/10. Se observa limitacion en flexion anterior.",
     objectives: "Reducir dolor lumbar. Mejorar movilidad en flexion.",
     techniques: "Terapia manual: movilizacion lumbar. Electroterapia TENS 20min. Ejercicios de estabilizacion central.",
@@ -265,7 +279,7 @@ export const mockSessions: Session[] = [
     attachments: [], createdAt: format(subDays(today, 7), "yyyy-MM-dd"),
   },
   {
-    id: "ses-002", patientId: "pat-001", clinicId: CLINIC_ID, date: format(subDays(today, 3), "yyyy-MM-dd"), duration: 45, type: "Sesion de tratamiento",
+    id: "ses-002", patientId: "pat-001", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(subDays(today, 3), "yyyy-MM-dd"), duration: 45, type: "Sesion de tratamiento",
     notes: "Mejoria sostenida. Dolor basal 3/10. Puede realizar AVD sin limitacion.",
     objectives: "Progresion de ejercicios de fortalecimiento. Educacion postural.",
     techniques: "Ejercicios de core avanzados. Stretching cadena posterior. Educacion ergonomica.",
@@ -275,7 +289,7 @@ export const mockSessions: Session[] = [
     createdAt: format(subDays(today, 3), "yyyy-MM-dd"),
   },
   {
-    id: "ses-003", patientId: "pat-002", clinicId: CLINIC_ID, date: format(subDays(today, 5), "yyyy-MM-dd"), duration: 45, type: "Evaluacion inicial",
+    id: "ses-003", patientId: "pat-002", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(subDays(today, 5), "yyyy-MM-dd"), duration: 45, type: "Evaluacion inicial",
     notes: "Primera consulta. Dolor en hombro derecho de 3 meses de evolucion. Peor con movimientos sobre la cabeza.",
     templateUsed: "Evaluacion Inicial",
     objectives: "Evaluacion funcional completa del hombro derecho. Establecer linea base.",
@@ -289,7 +303,7 @@ export const mockSessions: Session[] = [
     createdAt: format(subDays(today, 5), "yyyy-MM-dd"),
   },
   {
-    id: "ses-004", patientId: "pat-002", clinicId: CLINIC_ID, date: format(subDays(today, 1), "yyyy-MM-dd"), duration: 45, type: "Sesion de tratamiento",
+    id: "ses-004", patientId: "pat-002", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(subDays(today, 1), "yyyy-MM-dd"), duration: 45, type: "Sesion de tratamiento",
     notes: "Segunda sesion. Dolor disminuido levemente. Mejor tolerancia al movimiento.",
     objectives: "Reducir inflamacion. Iniciar movilidad pasiva asistida.",
     techniques: "Ultrasonido terapeutico 1MHz 5min. Movilizacion glenohumeral grado II. Ejercicios pendulares de Codman.",
@@ -301,7 +315,7 @@ export const mockSessions: Session[] = [
     attachments: [], createdAt: format(subDays(today, 1), "yyyy-MM-dd"),
   },
   {
-    id: "ses-005", patientId: "pat-003", clinicId: CLINIC_ID, date: format(subDays(today, 10), "yyyy-MM-dd"), duration: 45, type: "Sesion de tratamiento",
+    id: "ses-005", patientId: "pat-003", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(subDays(today, 10), "yyyy-MM-dd"), duration: 45, type: "Sesion de tratamiento",
     notes: "Paciente con dolor bilateral de rodillas, peor del lado derecho. Rigidez matinal de 20 minutos.",
     objectives: "Manejo del dolor articular. Mejorar fuerza de cuadriceps.",
     techniques: "Termoterapia 15min. Ejercicios isometricos de cuadriceps. Bicicleta estacionaria 10min sin resistencia.",
@@ -310,7 +324,7 @@ export const mockSessions: Session[] = [
     attachments: [], createdAt: format(subDays(today, 10), "yyyy-MM-dd"),
   },
   {
-    id: "ses-006", patientId: "pat-004", clinicId: CLINIC_ID, date: format(subDays(today, 10), "yyyy-MM-dd"), duration: 45, type: "Evaluacion inicial",
+    id: "ses-006", patientId: "pat-004", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(subDays(today, 10), "yyyy-MM-dd"), duration: 45, type: "Evaluacion inicial",
     notes: "Esguince de tobillo izquierdo hace 10 dias. Edema residual moderado. Dolor al apoyo parcial.",
     templateUsed: "Evaluacion Inicial",
     objectives: "Evaluacion funcional del tobillo. Control del edema.",
@@ -323,7 +337,7 @@ export const mockSessions: Session[] = [
     attachments: [], createdAt: format(subDays(today, 10), "yyyy-MM-dd"),
   },
   {
-    id: "ses-007", patientId: "pat-004", clinicId: CLINIC_ID, date: format(subDays(today, 2), "yyyy-MM-dd"), duration: 45, type: "Sesion de tratamiento",
+    id: "ses-007", patientId: "pat-004", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(subDays(today, 2), "yyyy-MM-dd"), duration: 45, type: "Sesion de tratamiento",
     notes: "Tercera sesion. Edema reducido significativamente. Inicio de carga parcial con muleta.",
     objectives: "Mejorar ROM. Iniciar propiocepcion basica.",
     techniques: "Crioterapia 15min. Movilizaciones de tobillo. Ejercicios de ABC con el pie. Plataforma propioceptiva basica.",
@@ -335,7 +349,7 @@ export const mockSessions: Session[] = [
     attachments: [], createdAt: format(subDays(today, 2), "yyyy-MM-dd"),
   },
   {
-    id: "ses-008", patientId: "pat-005", clinicId: CLINIC_ID, date: format(subDays(today, 8), "yyyy-MM-dd"), duration: 45, type: "Sesion de tratamiento",
+    id: "ses-008", patientId: "pat-005", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(subDays(today, 8), "yyyy-MM-dd"), duration: 45, type: "Sesion de tratamiento",
     notes: "Dolor cervical persistente 6/10. Contractura severa de trapecios. Cefalea tensional asociada.",
     objectives: "Aliviar contractura muscular. Reducir cefalea tensional.",
     techniques: "Terapia manual: inhibicion de puntos gatillo trapecio bilateral. Stretching cervical. Electroterapia TENS cervical 15min.",
@@ -344,7 +358,7 @@ export const mockSessions: Session[] = [
     attachments: [], createdAt: format(subDays(today, 8), "yyyy-MM-dd"),
   },
   {
-    id: "ses-009", patientId: "pat-007", clinicId: CLINIC_ID, date: format(subDays(today, 6), "yyyy-MM-dd"), duration: 45, type: "Evaluacion inicial",
+    id: "ses-009", patientId: "pat-007", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(subDays(today, 6), "yyyy-MM-dd"), duration: 45, type: "Evaluacion inicial",
     notes: "Bailarina profesional con dolor plantar bilateral de 2 meses. Peor en el pie derecho. Agrava con la actividad.",
     templateUsed: "Evaluacion Inicial",
     objectives: "Evaluacion completa de pie y tobillo. Plan de retorno gradual a la danza.",
@@ -354,7 +368,7 @@ export const mockSessions: Session[] = [
     attachments: [], createdAt: format(subDays(today, 6), "yyyy-MM-dd"),
   },
   {
-    id: "ses-010", patientId: "pat-008", clinicId: CLINIC_ID, date: format(subDays(today, 4), "yyyy-MM-dd"), duration: 45, type: "Sesion de tratamiento",
+    id: "ses-010", patientId: "pat-008", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(subDays(today, 4), "yyyy-MM-dd"), duration: 45, type: "Sesion de tratamiento",
     notes: "Dolor gluteo irradiado a pierna izquierda. Peor al sentarse prolongadamente. Test de FAIR (+).",
     objectives: "Liberar tension del piriforme. Aliviar compresion ciatica.",
     techniques: "Liberacion miofascial de piriforme. Stretching de rotadores externos de cadera. Ejercicios de estabilizacion pelvica.",
@@ -365,17 +379,17 @@ export const mockSessions: Session[] = [
 ]
 
 export const mockPayments: Payment[] = [
-  { id: "pay-001", patientId: "pat-001", sessionId: "ses-001", clinicId: CLINIC_ID, paymentKind: "individual", amount: 15000, method: "efectivo", status: "pagado", date: format(subDays(today, 7), "yyyy-MM-dd"), description: "Sesion de tratamiento - Maria Gonzalez", linkedSessionIds: [] },
-  { id: "pay-002", patientId: "pat-001", sessionId: "ses-002", clinicId: CLINIC_ID, paymentKind: "individual", amount: 15000, method: "transferencia", status: "pagado", date: format(subDays(today, 3), "yyyy-MM-dd"), description: "Sesion de tratamiento - Maria Gonzalez", linkedSessionIds: [] },
-  { id: "pay-003", patientId: "pat-002", sessionId: "ses-003", clinicId: CLINIC_ID, paymentKind: "individual", amount: 20000, method: "tarjeta", status: "pagado", date: format(subDays(today, 5), "yyyy-MM-dd"), description: "Evaluacion inicial - Juan Martinez", linkedSessionIds: [] },
-  { id: "pay-004", patientId: "pat-002", sessionId: "ses-004", clinicId: CLINIC_ID, paymentKind: "individual", amount: 15000, method: "tarjeta", status: "pendiente", date: format(subDays(today, 1), "yyyy-MM-dd"), description: "Sesion de tratamiento - Juan Martinez", linkedSessionIds: [] },
-  { id: "pay-005", patientId: "pat-003", sessionId: "ses-005", clinicId: CLINIC_ID, paymentKind: "individual", amount: 15000, method: "seguro", status: "pagado", date: format(subDays(today, 10), "yyyy-MM-dd"), description: "Sesion de tratamiento - Ana Rodriguez", linkedSessionIds: [] },
-  { id: "pay-006", patientId: "pat-004", sessionId: "ses-006", clinicId: CLINIC_ID, paymentKind: "individual", amount: 20000, method: "efectivo", status: "pagado", date: format(subDays(today, 10), "yyyy-MM-dd"), description: "Evaluacion inicial - Lucas Fernandez", linkedSessionIds: [] },
-  { id: "pay-007", patientId: "pat-004", sessionId: "ses-007", clinicId: CLINIC_ID, paymentKind: "individual", amount: 15000, method: "transferencia", status: "pagado", date: format(subDays(today, 2), "yyyy-MM-dd"), description: "Sesion de tratamiento - Lucas Fernandez", linkedSessionIds: [] },
-  { id: "pay-008", patientId: "pat-005", sessionId: "ses-008", clinicId: CLINIC_ID, paymentKind: "individual", amount: 15000, method: "efectivo", status: "pagado", date: format(subDays(today, 8), "yyyy-MM-dd"), description: "Sesion de tratamiento - Patricia Suarez", linkedSessionIds: [] },
-  { id: "pay-009", patientId: "pat-007", sessionId: "ses-009", clinicId: CLINIC_ID, paymentKind: "individual", amount: 20000, method: "transferencia", status: "pendiente", date: format(subDays(today, 6), "yyyy-MM-dd"), description: "Evaluacion inicial - Camila Lopez", linkedSessionIds: [] },
-  { id: "pay-010", patientId: "pat-008", sessionId: "ses-010", clinicId: CLINIC_ID, paymentKind: "individual", amount: 15000, method: "tarjeta", status: "pagado", date: format(subDays(today, 4), "yyyy-MM-dd"), description: "Sesion de tratamiento - Eduardo Torres", linkedSessionIds: [] },
-  { id: "pay-011", patientId: "pat-005", clinicId: CLINIC_ID, paymentKind: "individual", amount: 15000, method: "efectivo", status: "anulado", date: format(subDays(today, 15), "yyyy-MM-dd"), description: "Sesion cancelada - Patricia Suarez", linkedSessionIds: [] },
+  { id: "pay-001", patientId: "pat-001", sessionId: "ses-001", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, paymentKind: "individual", amount: 15000, method: "efectivo", status: "pagado", date: format(subDays(today, 7), "yyyy-MM-dd"), description: "Sesion de tratamiento - Maria Gonzalez", linkedSessionIds: [] },
+  { id: "pay-002", patientId: "pat-001", sessionId: "ses-002", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, paymentKind: "individual", amount: 15000, method: "transferencia", status: "pagado", date: format(subDays(today, 3), "yyyy-MM-dd"), description: "Sesion de tratamiento - Maria Gonzalez", linkedSessionIds: [] },
+  { id: "pay-003", patientId: "pat-002", sessionId: "ses-003", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, paymentKind: "individual", amount: 20000, method: "tarjeta", status: "pagado", date: format(subDays(today, 5), "yyyy-MM-dd"), description: "Evaluacion inicial - Juan Martinez", linkedSessionIds: [] },
+  { id: "pay-004", patientId: "pat-002", sessionId: "ses-004", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, paymentKind: "individual", amount: 15000, method: "tarjeta", status: "pendiente", date: format(subDays(today, 1), "yyyy-MM-dd"), description: "Sesion de tratamiento - Juan Martinez", linkedSessionIds: [] },
+  { id: "pay-005", patientId: "pat-003", sessionId: "ses-005", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, paymentKind: "individual", amount: 15000, method: "seguro", status: "pagado", date: format(subDays(today, 10), "yyyy-MM-dd"), description: "Sesion de tratamiento - Ana Rodriguez", linkedSessionIds: [] },
+  { id: "pay-006", patientId: "pat-004", sessionId: "ses-006", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, paymentKind: "individual", amount: 20000, method: "efectivo", status: "pagado", date: format(subDays(today, 10), "yyyy-MM-dd"), description: "Evaluacion inicial - Lucas Fernandez", linkedSessionIds: [] },
+  { id: "pay-007", patientId: "pat-004", sessionId: "ses-007", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, paymentKind: "individual", amount: 15000, method: "transferencia", status: "pagado", date: format(subDays(today, 2), "yyyy-MM-dd"), description: "Sesion de tratamiento - Lucas Fernandez", linkedSessionIds: [] },
+  { id: "pay-008", patientId: "pat-005", sessionId: "ses-008", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, paymentKind: "individual", amount: 15000, method: "efectivo", status: "pagado", date: format(subDays(today, 8), "yyyy-MM-dd"), description: "Sesion de tratamiento - Patricia Suarez", linkedSessionIds: [] },
+  { id: "pay-009", patientId: "pat-007", sessionId: "ses-009", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, paymentKind: "individual", amount: 20000, method: "transferencia", status: "pendiente", date: format(subDays(today, 6), "yyyy-MM-dd"), description: "Evaluacion inicial - Camila Lopez", linkedSessionIds: [] },
+  { id: "pay-010", patientId: "pat-008", sessionId: "ses-010", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, paymentKind: "individual", amount: 15000, method: "tarjeta", status: "pagado", date: format(subDays(today, 4), "yyyy-MM-dd"), description: "Sesion de tratamiento - Eduardo Torres", linkedSessionIds: [] },
+  { id: "pay-011", patientId: "pat-005", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, paymentKind: "individual", amount: 15000, method: "efectivo", status: "anulado", date: format(subDays(today, 15), "yyyy-MM-dd"), description: "Sesion cancelada - Patricia Suarez", linkedSessionIds: [] },
 ]
 
 export const mockWaitingList: WaitingListEntry[] = [
@@ -388,10 +402,10 @@ export const mockWaitingList: WaitingListEntry[] = [
 export const mockPatientReports: PatientReport[] = []
 
 export const mockExpenses: Expense[] = [
-  { id: "exp-001", clinicId: CLINIC_ID, date: format(subDays(today, 20), "yyyy-MM-dd"), category: "alquiler", amount: 180000, description: "Alquiler del consultorio", notes: "Mensual" },
-  { id: "exp-002", clinicId: CLINIC_ID, date: format(subDays(today, 16), "yyyy-MM-dd"), category: "servicios", amount: 38000, description: "Luz, agua e internet", notes: "Factura mensual" },
-  { id: "exp-003", clinicId: CLINIC_ID, date: format(subDays(today, 12), "yyyy-MM-dd"), category: "insumos", amount: 24500, description: "Bandas elasticas y consumibles", notes: "" },
-  { id: "exp-004", clinicId: CLINIC_ID, date: format(subDays(today, 7), "yyyy-MM-dd"), category: "marketing", amount: 12000, description: "Publicidad en redes", notes: "Campana local" },
+  { id: "exp-001", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(subDays(today, 20), "yyyy-MM-dd"), category: "alquiler", amount: 180000, description: "Alquiler del consultorio", notes: "Mensual" },
+  { id: "exp-002", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(subDays(today, 16), "yyyy-MM-dd"), category: "servicios", amount: 38000, description: "Luz, agua e internet", notes: "Factura mensual" },
+  { id: "exp-003", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(subDays(today, 12), "yyyy-MM-dd"), category: "insumos", amount: 24500, description: "Bandas elasticas y consumibles", notes: "" },
+  { id: "exp-004", clinicId: CLINIC_ID, branchId: MAIN_BRANCH_ID, date: format(subDays(today, 7), "yyyy-MM-dd"), category: "marketing", amount: 12000, description: "Publicidad en redes", notes: "Campana local" },
 ]
 
 export const mockBillingPlans: BillingPlan[] = [

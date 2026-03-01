@@ -37,6 +37,7 @@ const categoryOptions: Array<{ value: ExpenseCategory; label: string }> = [
 ]
 
 const expenseSchema = z.object({
+  branchId: z.string().min(1, "Seleccione una sucursal"),
   date: z.string().min(1, "Ingrese la fecha"),
   category: z.enum(["alquiler", "sueldos", "insumos", "servicios", "equipamiento", "marketing", "otros"], {
     required_error: "Seleccione una categoria",
@@ -50,7 +51,8 @@ type ExpenseFormData = z.infer<typeof expenseSchema>
 
 export default function GastosPage() {
   const PAGE_SIZE = 10
-  const { expenses, addExpense, updateExpense, deleteExpense } = useClinic()
+  const { expenses, addExpense, updateExpense, deleteExpense, branches } = useClinic()
+  const activeBranches = branches.filter((branch) => branch.isActive)
   const [search, setSearch] = useState("")
   const [categoryFilter, setCategoryFilter] = useState<string>("todas")
   const [formOpen, setFormOpen] = useState(false)
@@ -60,6 +62,7 @@ export default function GastosPage() {
   const form = useForm<ExpenseFormData>({
     resolver: zodResolver(expenseSchema),
     defaultValues: {
+      branchId: activeBranches[0]?.id ?? "",
       date: format(new Date(), "yyyy-MM-dd"),
       category: "insumos",
       amount: 0,
@@ -111,6 +114,7 @@ export default function GastosPage() {
     setEditingExpense(null)
     form.reset({
       date: format(new Date(), "yyyy-MM-dd"),
+      branchId: activeBranches[0]?.id ?? "",
       category: "insumos",
       amount: 0,
       description: "",
@@ -123,6 +127,7 @@ export default function GastosPage() {
     setEditingExpense(expense)
     form.reset({
       date: expense.date,
+      branchId: expense.branchId ?? activeBranches[0]?.id ?? "",
       category: expense.category,
       amount: expense.amount,
       description: expense.description,
@@ -193,6 +198,7 @@ export default function GastosPage() {
             <TableRow>
               <TableHead>Fecha</TableHead>
               <TableHead>Categoria</TableHead>
+              <TableHead>Sucursal</TableHead>
               <TableHead>Descripcion</TableHead>
               <TableHead className="text-right">Monto</TableHead>
               <TableHead className="w-[120px] text-right">Acciones</TableHead>
@@ -201,7 +207,7 @@ export default function GastosPage() {
           <TableBody>
             {filteredExpenses.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="text-center text-muted-foreground">
+                <TableCell colSpan={6} className="text-center text-muted-foreground">
                   No hay gastos para mostrar.
                 </TableCell>
               </TableRow>
@@ -212,6 +218,9 @@ export default function GastosPage() {
                   <Badge variant="outline">
                     {categoryOptions.find((option) => option.value === expense.category)?.label || expense.category}
                   </Badge>
+                </TableCell>
+                <TableCell>
+                  {branches.find((branch) => branch.id === expense.branchId)?.name ?? "Sin sucursal"}
                 </TableCell>
                 <TableCell>
                   <p>{expense.description}</p>
@@ -262,6 +271,30 @@ export default function GastosPage() {
           <Form {...form}>
             <form onSubmit={form.handleSubmit(handleSubmit)} className="flex flex-col gap-4">
               <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={form.control}
+                  name="branchId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Sucursal</FormLabel>
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Seleccionar sucursal" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {activeBranches.map((branch) => (
+                            <SelectItem key={branch.id} value={branch.id}>
+                              {branch.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
                 <FormField
                   control={form.control}
                   name="date"

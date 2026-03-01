@@ -46,6 +46,7 @@ export default function SesionesPage() {
   }, [search])
 
   const handleSubmit = async (data: {
+    branchId: string
     patientId: string
     date: string
     duration: number

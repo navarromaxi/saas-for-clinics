@@ -12,6 +12,15 @@ export interface WeekSchedule {
   [day: string]: { start: string; end: string; enabled: boolean }
 }
 
+export interface Branch {
+  id: string
+  clinicId: string
+  name: string
+  schedule: WeekSchedule
+  isActive: boolean
+  isPrimary: boolean
+}
+
 export interface Patient {
   id: string
   clinicId: string
@@ -53,6 +62,7 @@ export interface Session {
   id: string
   patientId: string
   clinicId: string
+  branchId?: string
   date: string
   duration: number
   type: string
@@ -79,6 +89,7 @@ export interface Appointment {
   id: string
   patientId: string
   clinicId: string
+  branchId?: string
   date: string
   startTime: string
   endTime: string
@@ -92,6 +103,7 @@ export interface Payment {
   patientId: string
   sessionId?: string
   clinicId: string
+  branchId?: string
   paymentKind: "individual" | "cuponera"
   accountName?: string
   amount: number
@@ -108,6 +120,7 @@ export interface Payment {
 export interface Expense {
   id: string
   clinicId: string
+  branchId?: string
   date: string
   category: "alquiler" | "sueldos" | "insumos" | "servicios" | "equipamiento" | "marketing" | "otros"
   amount: number

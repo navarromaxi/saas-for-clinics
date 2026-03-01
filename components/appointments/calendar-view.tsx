@@ -25,6 +25,7 @@ import { es } from "date-fns/locale"
 import type { Appointment } from "@/lib/types"
 
 interface CalendarViewProps {
+  branchId?: string
   onSelectSlot?: (date: string, time: string) => void
   onSelectAppointment?: (appointment: Appointment) => void
 }
@@ -38,7 +39,7 @@ const statusColors: Record<string, string> = {
   no_asistio: "bg-gray-50 border-gray-200 text-gray-500",
 }
 
-export function CalendarView({ onSelectSlot, onSelectAppointment }: CalendarViewProps) {
+export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: CalendarViewProps) {
   const { appointments, patients } = useClinic()
   const [currentDate, setCurrentDate] = useState(new Date())
   const [view, setView] = useState<"week" | "month">("week")
@@ -59,7 +60,7 @@ export function CalendarView({ onSelectSlot, onSelectAppointment }: CalendarView
   const getAppointmentsForDate = (date: Date) => {
     const dateStr = format(date, "yyyy-MM-dd")
     return appointments
-      .filter((a) => a.date === dateStr)
+      .filter((a) => a.date === dateStr && (!branchId || a.branchId === branchId))
       .sort((a, b) => a.startTime.localeCompare(b.startTime))
   }
 
@@ -142,7 +143,7 @@ export function CalendarView({ onSelectSlot, onSelectAppointment }: CalendarView
                 {weekDays.map((day) => {
                   const dateStr = format(day, "yyyy-MM-dd")
                   const dayAppts = appointments.filter(
-                    (a) => a.date === dateStr && a.startTime.startsWith(hour.split(":")[0])
+                    (a) => a.date === dateStr && (!branchId || a.branchId === branchId) && a.startTime.startsWith(hour.split(":")[0])
                   )
                   return (
                     <div

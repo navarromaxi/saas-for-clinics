@@ -32,6 +32,7 @@ interface SessionEditDialogProps {
 
 function createInitialForm(session: Session | null) {
   return {
+    branchId: session?.branchId ?? "",
     date: session?.date ?? "",
     duration: session?.duration ?? 45,
     type: session?.type ?? "Sesion de tratamiento",
@@ -43,8 +44,12 @@ function createInitialForm(session: Session | null) {
 }
 
 export function SessionEditDialog({ open, session, onOpenChange, onSave }: SessionEditDialogProps) {
-  const { clinic, payments, patients } = useClinic()
+  const { clinic, payments, patients, branches } = useClinic()
   const supabaseEnabled = isSupabaseConfigured()
+  const activeBranches = branches.filter((branch) => branch.isActive)
+  const selectableBranches = session
+    ? Array.from(new Map([...activeBranches, ...branches.filter((branch) => branch.id === session.branchId)].map((branch) => [branch.id, branch])).values())
+    : activeBranches
   const [form, setForm] = useState(() => createInitialForm(session))
   const [attachments, setAttachments] = useState<Attachment[]>(() =>
     Array.isArray(session?.attachments) ? session.attachments : [],
@@ -146,6 +151,7 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
     }
 
     onSave(session.id, {
+      branchId: form.branchId || undefined,
       date: form.date,
       duration: Number(form.duration) || 0,
       type: form.type,
@@ -167,7 +173,25 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div className="flex flex-col gap-1.5">
+              <Label>Sucursal *</Label>
+              <Select
+                value={form.branchId}
+                onValueChange={(value) => setForm((prev) => ({ ...prev, branchId: value }))}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Seleccionar sucursal" />
+                </SelectTrigger>
+                <SelectContent>
+                  {selectableBranches.map((branch) => (
+                    <SelectItem key={branch.id} value={branch.id}>
+                      {branch.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <div className="flex flex-col gap-1.5">
               <Label>Fecha *</Label>
               <Input

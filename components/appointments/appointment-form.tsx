@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useMemo } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -37,6 +37,7 @@ const addMinutesToTime = (value: string, minutesToAdd: number) => {
 }
 
 const appointmentSchema = z.object({
+  branchId: z.string().min(1, "Selecciona una sucursal"),
   patientId: z.string().min(1, "Selecciona un paciente"),
   date: z.string().min(1, "La fecha es requerida"),
   startTime: z.string().min(1, "La hora de inicio es requerida"),
@@ -71,6 +72,7 @@ interface AppointmentFormProps {
   appointment?: Appointment
   defaultDate?: string
   defaultTime?: string
+  currentBranchId?: string
   onSubmit: (data: AppointmentFormData) => void
   onDelete?: () => void
 }
@@ -81,14 +83,25 @@ export function AppointmentForm({
   appointment,
   defaultDate,
   defaultTime,
+  currentBranchId,
   onSubmit,
   onDelete,
 }: AppointmentFormProps) {
-  const { patients } = useClinic()
+  const { patients, branches } = useClinic()
+  const activeBranches = branches.filter((branch) => branch.isActive)
   const activePatients = patients.filter((p) => p.status === "activo")
-  const selectablePatients = appointment
-    ? Array.from(new Map([...activePatients, ...patients.filter((p) => p.id === appointment.patientId)].map((p) => [p.id, p])).values())
-    : activePatients
+  const selectableBranches = useMemo(
+    () => (appointment
+      ? Array.from(new Map([...activeBranches, ...branches.filter((branch) => branch.id === appointment.branchId)].map((branch) => [branch.id, branch])).values())
+      : activeBranches),
+    [activeBranches, appointment, branches],
+  )
+  const selectablePatients = useMemo(
+    () => (appointment
+      ? Array.from(new Map([...activePatients, ...patients.filter((p) => p.id === appointment.patientId)].map((p) => [p.id, p])).values())
+      : activePatients),
+    [activePatients, appointment, patients],
+  )
 
   const {
     register,
@@ -100,6 +113,7 @@ export function AppointmentForm({
   } = useForm<AppointmentFormData>({
     resolver: zodResolver(appointmentSchema),
     defaultValues: {
+      branchId: appointment?.branchId ?? currentBranchId ?? selectableBranches[0]?.id ?? "",
       patientId: appointment?.patientId ?? "",
       date: appointment?.date ?? defaultDate ?? "",
       startTime: appointment?.startTime ?? defaultTime ?? "",
@@ -128,6 +142,7 @@ export function AppointmentForm({
     if (!open) return
 
     reset({
+      branchId: appointment?.branchId ?? currentBranchId ?? selectableBranches[0]?.id ?? "",
       patientId: appointment?.patientId ?? "",
       date: appointment?.date ?? defaultDate ?? "",
       startTime: appointment?.startTime ?? defaultTime ?? "",
@@ -136,7 +151,7 @@ export function AppointmentForm({
       status: appointment?.status ?? "programado",
       notes: appointment?.notes ?? "",
     })
-  }, [appointment, defaultDate, defaultTime, open, reset])
+  }, [appointment, currentBranchId, defaultDate, defaultTime, open, reset, selectableBranches])
 
   useEffect(() => {
     if (!startTime) {
@@ -153,6 +168,23 @@ export function AppointmentForm({
           <DialogTitle>{appointment ? "Editar turno" : "Nuevo turno"}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <Label>Sucursal *</Label>
+            <Select value={watch("branchId")} onValueChange={(value) => setValue("branchId", value, { shouldDirty: true, shouldValidate: true })}>
+              <SelectTrigger>
+                <SelectValue placeholder="Seleccionar sucursal" />
+              </SelectTrigger>
+              <SelectContent>
+                {selectableBranches.map((branch) => (
+                  <SelectItem key={branch.id} value={branch.id}>
+                    {branch.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {errors.branchId && <p className="text-xs text-destructive">{errors.branchId.message}</p>}
+          </div>
+
           <div className="flex flex-col gap-1.5">
             <Label>Paciente *</Label>
             <Select value={patientId} onValueChange={(v) => setValue("patientId", v, { shouldDirty: true, shouldValidate: true })}>

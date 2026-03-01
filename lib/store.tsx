@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useCallback, useEffect } from "react"
 import type {
+  Branch,
   Patient,
   PatientReport,
   Session,
@@ -18,6 +19,7 @@ import type {
 } from "./types"
 import {
   mockClinic,
+  mockBranches,
   mockPatients,
   mockPatientReports,
   mockSessions,
@@ -99,12 +101,18 @@ import { ensureDefaultSessionTemplatesInSupabase } from "./supabase/session-temp
 import { getCurrentClinicContext } from "./supabase/context"
 import { isUserActive } from "./supabase/auth-access"
 import { updateClinicInSupabase } from "./supabase/clinics"
+import {
+  createBranchInSupabase,
+  fetchBranchesFromSupabase,
+  updateBranchInSupabase,
+} from "./supabase/branches"
 import { fetchCurrentUserProfileFromSupabase, updateCurrentUserProfileInSupabase } from "./supabase/profile"
 import { createPatientReportInSupabase, fetchPatientReportsFromSupabase } from "./supabase/patient-reports"
 import { reassignSessionPackage } from "./payment-packages"
 
 interface ClinicState {
   clinic: Clinic
+  branches: Branch[]
   patients: Patient[]
   patientReports: PatientReport[]
   sessions: Session[]
@@ -140,6 +148,9 @@ interface ClinicActions {
   updateSession: (id: string, data: Partial<Session>) => void
   deleteSession: (id: string) => void
   getPatientSessions: (patientId: string) => Session[]
+  // Branches
+  addBranch: (branch: Omit<Branch, "id" | "clinicId">) => Branch
+  updateBranch: (id: string, data: Partial<Branch>) => void
   // Appointments
   addAppointment: (appointment: Omit<Appointment, "id" | "clinicId">) => Appointment
   updateAppointment: (id: string, data: Partial<Appointment>) => void
@@ -213,6 +224,7 @@ function isUuid(value: string): boolean {
 export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const supabaseEnabled = isSupabaseConfigured()
   const [clinic, setClinic] = useState<Clinic>(() => (supabaseEnabled ? mockClinic : loadFromStorage("clinic", mockClinic)))
+  const [branches, setBranches] = useState<Branch[]>(() => (supabaseEnabled ? [] : loadFromStorage("branches", mockBranches)))
   const [patients, setPatients] = useState<Patient[]>(() => (supabaseEnabled ? [] : loadFromStorage("patients", mockPatients)))
   const [patientReports, setPatientReports] = useState<PatientReport[]>(() => (supabaseEnabled ? [] : loadFromStorage("patientReports", mockPatientReports)))
   const [sessions, setSessions] = useState<Session[]>(() => (supabaseEnabled ? [] : loadFromStorage("sessions", mockSessions)))
@@ -234,6 +246,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
 
   // Persist to localStorage
   useEffect(() => { saveToStorage("clinic", clinic) }, [clinic])
+  useEffect(() => { saveToStorage("branches", branches) }, [branches])
   useEffect(() => { saveToStorage("patients", patients) }, [patients])
   useEffect(() => { saveToStorage("patientReports", patientReports) }, [patientReports])
   useEffect(() => { saveToStorage("sessions", sessions) }, [sessions])
@@ -328,6 +341,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         setClinic((prev) => ({ ...prev, id: clinicContext.clinicId, name: clinicContext.clinicName, logo: clinicContext.clinicLogo }))
 
         const [
+          remoteBranches,
           remotePatients,
           remotePatientReports,
           remoteSessions,
@@ -342,6 +356,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
           remoteTemplates,
           profile,
         ] = await Promise.all([
+          fetchBranchesFromSupabase(clinicContext.clinicId),
           fetchPatientsFromSupabase(clinicContext.clinicId),
           fetchPatientReportsFromSupabase(clinicContext.clinicId),
           fetchSessionsFromSupabase(clinicContext.clinicId),
@@ -357,6 +372,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
           fetchCurrentUserProfileFromSupabase().catch(() => null),
         ])
         if (cancelled) return
+        setBranches(remoteBranches)
         setPatients(remotePatients)
         setPatientReports(remotePatientReports)
         setSessions(remoteSessions)
@@ -509,6 +525,46 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
       .filter((report) => report.patientId === patientId)
       .sort((a, b) => b.date.localeCompare(a.date))
   }, [patientReports])
+
+  const addBranch = useCallback((data: Omit<Branch, "id" | "clinicId">) => {
+    const branch: Branch = {
+      ...data,
+      id: generateId("branch"),
+      clinicId: clinic.id,
+    }
+
+    setBranches((prev) => [...prev, branch].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.name.localeCompare(b.name)))
+
+    if (supabaseEnabled) {
+      void createBranchInSupabase(clinic.id, data)
+        .then((remoteBranch) => {
+          setBranches((prev) =>
+            prev
+              .map((item) => (item.id === branch.id ? remoteBranch : item))
+              .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.name.localeCompare(b.name)),
+          )
+        })
+        .catch((error) => {
+          console.error("No se pudo crear sucursal en Supabase", error)
+        })
+    }
+
+    return branch
+  }, [clinic.id, supabaseEnabled])
+
+  const updateBranch = useCallback((id: string, data: Partial<Branch>) => {
+    setBranches((prev) =>
+      prev
+        .map((branch) => (branch.id === id ? { ...branch, ...data } : branch))
+        .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.name.localeCompare(b.name)),
+    )
+
+    if (supabaseEnabled && isUuid(id)) {
+      void updateBranchInSupabase(id, data).catch((error) => {
+        console.error("No se pudo actualizar sucursal en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
 
   // Sessions
   const addSession = useCallback(async (data: Omit<Session, "id" | "clinicId" | "createdAt">) => {
@@ -957,12 +1013,13 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   }, [supabaseEnabled])
 
   const value: ClinicContextType = {
-    clinic, patients, patientReports, sessions, appointments, payments, expenses, billingPlans, waitingList, exercises, exerciseCategories, exerciseSubcategories, routines, templates,
+    clinic, branches, patients, patientReports, sessions, appointments, payments, expenses, billingPlans, waitingList, exercises, exerciseCategories, exerciseSubcategories, routines, templates,
     authReady,
     isAuthenticated, currentUser,
     login, logout,
     addPatient, updatePatient, deletePatient, getPatient, searchPatients, addPatientReport, getPatientReports,
     addSession, updateSession, deleteSession, getPatientSessions,
+    addBranch, updateBranch,
     addAppointment, updateAppointment, deleteAppointment, getAppointmentsByDate,
     addPayment, updatePayment, deletePayment, assignSessionToPackage, getPatientPayments,
     addExpense, updateExpense, deleteExpense, addBillingPlan, updateBillingPlan, deleteBillingPlan,

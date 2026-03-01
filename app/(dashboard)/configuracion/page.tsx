@@ -2,6 +2,7 @@
 
 import { PageHeader } from "@/components/shared/page-header"
 import { ClinicForm } from "@/components/settings/clinic-form"
+import { BranchSettings } from "@/components/settings/branch-settings"
 import { ExerciseTaxonomySettings } from "@/components/settings/exercise-taxonomy-settings"
 import { ScheduleSettings } from "@/components/settings/schedule-settings"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
@@ -21,6 +22,12 @@ export default function ConfiguracionPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="flex flex-col gap-6">
           <ClinicForm />
+          <BranchSettings />
+          <ExerciseTaxonomySettings />
+        </div>
+
+        <div className="flex flex-col gap-6">
+          <ScheduleSettings />
           <Card>
             <CardHeader>
               <CardTitle>Tipos de sesion</CardTitle>
@@ -38,11 +45,6 @@ export default function ConfiguracionPage() {
               </div>
             </CardContent>
           </Card>
-          <ExerciseTaxonomySettings />
-        </div>
-
-        <div className="flex flex-col gap-6">
-          <ScheduleSettings />
           <Card>
             <CardHeader>
               <CardTitle>Plantillas de sesion</CardTitle>
