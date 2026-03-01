@@ -55,6 +55,7 @@ export function SessionList({ sessions, onDelete, onOpen }: SessionListProps) {
             <TableHead>Fecha</TableHead>
             <TableHead>Paciente</TableHead>
             <TableHead className="hidden md:table-cell">Tipo</TableHead>
+            <TableHead className="hidden md:table-cell">Cobro</TableHead>
             <TableHead className="hidden sm:table-cell">Duracion</TableHead>
             <TableHead className="hidden lg:table-cell">Notas</TableHead>
             <TableHead className="w-24 text-right">
@@ -63,13 +64,16 @@ export function SessionList({ sessions, onDelete, onOpen }: SessionListProps) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {sessions.map((session) => (
+          {sessions.map((session) => {
+            const isPaid = paidSessionIds.has(session.id)
+
+            return (
             <TableRow
               key={session.id}
-              className={`cursor-pointer border-l-4 ${
-                paidSessionIds.has(session.id)
-                  ? "border-l-emerald-500 bg-emerald-50/30 hover:bg-emerald-50/50"
-                  : "border-l-sky-500/70 bg-sky-50/20 hover:bg-sky-50/40"
+              className={`cursor-pointer border-l-[6px] ${
+                isPaid
+                  ? "border-l-emerald-700 bg-emerald-100/80 hover:bg-emerald-100"
+                  : "border-l-sky-700 bg-sky-100/80 hover:bg-sky-100"
               }`}
               onClick={() => onOpen(session)}
             >
@@ -79,6 +83,17 @@ export function SessionList({ sessions, onDelete, onOpen }: SessionListProps) {
               <TableCell className="font-medium">{getPatientName(session.patientId)}</TableCell>
               <TableCell className="hidden md:table-cell">
                 <Badge variant="outline" className="text-xs">{session.type}</Badge>
+              </TableCell>
+              <TableCell className="hidden md:table-cell">
+                <Badge
+                  className={
+                    isPaid
+                      ? "border border-emerald-700 bg-emerald-700 text-white"
+                      : "border border-sky-700 bg-sky-700 text-white"
+                  }
+                >
+                  {isPaid ? "Pagada" : "Sin pago"}
+                </Badge>
               </TableCell>
               <TableCell className="hidden sm:table-cell text-muted-foreground">{session.duration} min</TableCell>
               <TableCell className="hidden lg:table-cell text-muted-foreground max-w-[200px] truncate">
@@ -99,7 +114,7 @@ export function SessionList({ sessions, onDelete, onOpen }: SessionListProps) {
                 </Button>
               </TableCell>
             </TableRow>
-          ))}
+          )})}
         </TableBody>
       </Table>
     </div>
