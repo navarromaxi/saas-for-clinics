@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/shared/empty-state"
 import { useClinic } from "@/lib/store"
 import { format, isValid, parseISO } from "date-fns"
 import { es } from "date-fns/locale"
-import { getMeasurementComparisonsBySession, formatMeasurementLabel } from "@/lib/session-measurements"
+import { formatMeasurementLabel, getMeasurementComparisonsBySession } from "@/lib/session-measurements"
 
 interface ClinicalHistoryProps {
   patientId: string
@@ -22,6 +22,16 @@ export function ClinicalHistory({ patientId }: ClinicalHistoryProps) {
     const parsedDate = parseISO(value)
     if (!isValid(parsedDate)) return "Fecha invalida"
     return format(parsedDate, "d 'de' MMMM, yyyy", { locale: es })
+  }
+
+  const getSessionMeasurements = (session: (typeof sessions)[number]) => {
+    const comparedMeasurements = measurementComparisons.get(session.id) ?? []
+    if (comparedMeasurements.length > 0) return comparedMeasurements
+
+    return (session.measurements ?? []).map((measurement) => ({
+      ...measurement,
+      delta: undefined,
+    }))
   }
 
   if (sessions.length === 0) {
@@ -39,7 +49,7 @@ export function ClinicalHistory({ patientId }: ClinicalHistoryProps) {
       <div className="absolute left-5 top-0 h-full w-px bg-border" aria-hidden="true" />
       {sessions.map((session) => {
         const attachments = Array.isArray(session.attachments) ? session.attachments : []
-        const measurements = measurementComparisons.get(session.id) ?? []
+        const measurements = getSessionMeasurements(session)
 
         return (
           <div key={session.id} className="relative flex gap-4 pb-8 last:pb-0">
@@ -48,7 +58,7 @@ export function ClinicalHistory({ patientId }: ClinicalHistoryProps) {
             </div>
             <Card className="flex-1">
               <CardContent className="p-4">
-                <div className="flex flex-wrap items-center gap-2 mb-3">
+                <div className="mb-3 flex flex-wrap items-center gap-2">
                   <span className="text-sm font-semibold text-foreground">
                     {formatSessionDate(session.date)}
                   </span>
@@ -61,45 +71,45 @@ export function ClinicalHistory({ patientId }: ClinicalHistoryProps) {
 
                 {session.objectives && (
                   <div className="mb-2">
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-0.5">Objetivos</p>
+                    <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Objetivos</p>
                     <p className="text-sm text-foreground">{session.objectives}</p>
                   </div>
                 )}
 
                 {session.techniques && (
                   <div className="mb-2">
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-0.5">Tecnicas</p>
+                    <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tecnicas</p>
                     <p className="text-sm text-foreground">{session.techniques}</p>
                   </div>
                 )}
 
                 {session.evolution && (
                   <div className="mb-2">
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-0.5">Evolucion</p>
+                    <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Evolucion</p>
                     <p className="text-sm text-foreground">{session.evolution}</p>
                   </div>
                 )}
 
                 {session.notes && (
                   <div className="mb-2">
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-0.5">Notas</p>
+                    <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Notas</p>
                     <p className="text-sm text-muted-foreground">{session.notes}</p>
                   </div>
                 )}
 
                 {measurements.length > 0 && (
                   <div className="mb-2">
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Rangos articulares</p>
+                    <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Rangos articulares</p>
                     <div className="space-y-2">
                       {measurements.map((measurement) => (
                         <div key={measurement.id} className="rounded-md border bg-muted/20 px-3 py-2 text-sm">
                           <p className="font-medium text-foreground">
-                            {formatMeasurementLabel(measurement)}: {measurement.valueDegrees}°
+                            {formatMeasurementLabel(measurement)}: {measurement.valueDegrees} grados
                           </p>
                           {typeof measurement.delta === "number" && (
                             <p className={`text-xs ${measurement.delta > 0 ? "text-emerald-600" : measurement.delta < 0 ? "text-amber-600" : "text-muted-foreground"}`}>
                               {measurement.delta > 0 ? "+" : ""}
-                              {measurement.delta}° vs sesion previa
+                              {measurement.delta} grados vs sesion previa
                             </p>
                           )}
                           {measurement.notes && (
@@ -113,7 +123,7 @@ export function ClinicalHistory({ patientId }: ClinicalHistoryProps) {
 
                 {attachments.length > 0 && (
                   <div className="mb-2">
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Documentos de la sesion</p>
+                    <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Documentos de la sesion</p>
                     <div className="flex flex-col gap-2">
                       {attachments.map((att) => (
                         <a

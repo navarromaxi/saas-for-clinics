@@ -81,6 +81,16 @@ export function PatientProfile({ patient }: PatientProfileProps) {
   const renderText = (value: string | undefined, fallback = "No registrado") =>
     escapeHtml((value || "").trim() || fallback).replaceAll("\n", "<br/>")
 
+  const getSessionMeasurements = (session: Session) => {
+    const comparedMeasurements = measurementComparisons.get(session.id) ?? []
+    if (comparedMeasurements.length > 0) return comparedMeasurements
+
+    return (session.measurements ?? []).map((measurement) => ({
+      ...measurement,
+      delta: undefined,
+    }))
+  }
+
   const openPrintHtml = (html: string) => {
     const printWindow = window.open("", "_blank")
     if (!printWindow) {
@@ -163,8 +173,9 @@ export function PatientProfile({ patient }: PatientProfileProps) {
 
   const handleExportClinicalHistory = () => {
     const patientName = `${patient.firstName} ${patient.lastName}`
-    const measurementRows = sessions.flatMap((session) =>
-      (measurementComparisons.get(session.id) ?? []).map((measurement) => ({
+    const measurementRows = sessions.flatMap((session, index) =>
+      getSessionMeasurements(session).map((measurement) => ({
+        sessionLabel: `Sesion ${index + 1}`,
         sessionDate: session.date,
         ...measurement,
       })),
@@ -173,7 +184,7 @@ export function PatientProfile({ patient }: PatientProfileProps) {
       ? `<p>No hay sesiones registradas.</p>`
       : sessions
           .map((session, index) => {
-            const sessionMeasurements = measurementComparisons.get(session.id) ?? []
+            const sessionMeasurements = getSessionMeasurements(session)
             return `
             <section class="session">
               <h3>Sesion ${index + 1}: ${escapeHtml(formatSafeDate(session.date))} - ${escapeHtml(session.type)}</h3>
@@ -215,12 +226,14 @@ export function PatientProfile({ patient }: PatientProfileProps) {
           <table>
             <thead>
               <tr>
+                <th>Sesion</th>
                 <th>Fecha</th>
                 <th>Articulacion</th>
                 <th>Movimiento</th>
                 <th>Lado</th>
                 <th>Valor</th>
                 <th>Diferencia</th>
+                <th>Observacion</th>
               </tr>
             </thead>
             <tbody>
@@ -228,12 +241,14 @@ export function PatientProfile({ patient }: PatientProfileProps) {
                 .map(
                   (measurement) => `
                     <tr>
+                      <td>${escapeHtml(measurement.sessionLabel)}</td>
                       <td>${escapeHtml(formatSafeDate(measurement.sessionDate))}</td>
                       <td>${escapeHtml(measurement.joint)}</td>
                       <td>${escapeHtml(measurement.movement)}</td>
                       <td>${escapeHtml(measurement.side)}</td>
                       <td>${escapeHtml(String(measurement.valueDegrees))} grados</td>
                       <td>${typeof measurement.delta === "number" ? `${measurement.delta > 0 ? "+" : ""}${escapeHtml(String(measurement.delta))} grados` : "-"}</td>
+                      <td>${measurement.notes ? escapeHtml(measurement.notes) : "-"}</td>
                     </tr>`,
                 )
                 .join("")}
@@ -632,7 +647,7 @@ export function PatientProfile({ patient }: PatientProfileProps) {
                 </div>
 
                 {(() => {
-                  const sessionMeasurements = measurementComparisons.get(selectedSession.id) ?? []
+                  const sessionMeasurements = getSessionMeasurements(selectedSession)
                   return sessionMeasurements.length > 0 ? (
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Rangos articulares</p>

@@ -28,6 +28,21 @@ type SessionDocumentRow = {
   uploaded_at: string
 }
 
+function normalizeMeasurements(value: unknown): SessionMeasurement[] {
+  if (Array.isArray(value)) return value as SessionMeasurement[]
+
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value)
+      return Array.isArray(parsed) ? (parsed as SessionMeasurement[]) : []
+    } catch {
+      return []
+    }
+  }
+
+  return []
+}
+
 async function mapDocumentRow(row: SessionDocumentRow): Promise<Attachment> {
   const storagePath = isStoragePath(row.url) ? row.url : undefined
   const resolvedUrl = storagePath ? await getSignedDocumentUrl(storagePath) : row.url
@@ -55,7 +70,7 @@ function mapSessionRow(row: SessionRow, documents: Attachment[]): Session {
     objectives: row.objectives,
     techniques: row.techniques,
     evolution: row.evolution,
-    measurements: row.measurements ?? [],
+    measurements: normalizeMeasurements(row.measurements),
     attachments: documents,
     createdAt: row.created_at.slice(0, 10),
   }

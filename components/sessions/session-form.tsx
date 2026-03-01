@@ -108,6 +108,9 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
   const handleTemplateChange = (templateId: string) => {
     if (templateId === "none") {
       setValue("templateUsed", "", { shouldDirty: true, shouldValidate: true })
+      setValue("techniques", "", { shouldDirty: true })
+      setValue("evolution", "", { shouldDirty: true })
+      setValue("notes", "", { shouldDirty: true })
       return
     }
 
@@ -116,8 +119,9 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
       const template = templates.find((t) => t.id === templateId)
       if (template) {
         setValue("objectives", template.objectives, { shouldDirty: true })
-        setValue("techniques", template.techniques, { shouldDirty: true })
-        setValue("notes", template.notes, { shouldDirty: true })
+        setValue("techniques", "", { shouldDirty: true })
+        setValue("evolution", "", { shouldDirty: true })
+        setValue("notes", "", { shouldDirty: true })
         setValue("type", mapTemplateToSessionType(template.name), { shouldDirty: true, shouldValidate: true })
       }
     }
