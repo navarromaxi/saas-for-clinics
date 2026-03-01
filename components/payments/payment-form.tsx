@@ -1,10 +1,11 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState, type ChangeEvent } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { isAfter, isValid, parseISO, startOfDay } from "date-fns"
+import { Paperclip, X } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -32,7 +33,10 @@ import { Textarea } from "@/components/ui/textarea"
 import { useClinic } from "@/lib/store"
 import { format } from "date-fns"
 import { toast } from "sonner"
-import type { Payment } from "@/lib/types"
+import type { Attachment, Payment } from "@/lib/types"
+import { filesToAttachments } from "@/lib/attachments"
+import { isSupabaseConfigured } from "@/lib/supabase/client"
+import { deleteDocumentFromStorage, uploadFilesToStorage } from "@/lib/supabase/storage"
 
 const cardBrandsFromGym = [
   "VISA",
@@ -117,6 +121,7 @@ type PaymentFormSubmitData = Omit<PaymentFormData, "method" | "cardType" | "card
   cardBrand?: string
   packageSessionsTotal?: number
   linkedSessionIds?: string[]
+  attachments?: Attachment[]
 }
 
 interface PaymentFormProps {
@@ -126,9 +131,12 @@ interface PaymentFormProps {
 }
 
 export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) {
-  const { patients, sessions, branches } = useClinic()
+  const { clinic, patients, sessions, branches } = useClinic()
+  const supabaseEnabled = isSupabaseConfigured()
   const activeBranches = branches.filter((branch) => branch.isActive)
   const [patientSearch, setPatientSearch] = useState("")
+  const [attachments, setAttachments] = useState<Attachment[]>([])
+  const [uploading, setUploading] = useState(false)
 
   const form = useForm<PaymentFormData>({
     resolver: zodResolver(paymentSchema),
@@ -164,6 +172,13 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
     if (selectedMethodIsCard) return
     form.setValue("cardBrand", undefined, { shouldDirty: true, shouldValidate: false })
   }, [form, selectedMethodIsCard])
+
+  useEffect(() => {
+    if (!open) return
+    setAttachments([])
+    setPatientSearch("")
+  }, [open])
+
   const filteredPatients = useMemo(() => {
     if (!patientSearch.trim()) return patients
     const q = patientSearch.toLowerCase()
@@ -176,6 +191,40 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
   const patientSessions = selectedPatientId
     ? sessions.filter((s) => s.patientId === selectedPatientId)
     : []
+
+  const handleFilesSelected = async (event: ChangeEvent<HTMLInputElement>) => {
+    try {
+      setUploading(true)
+      const uploaded = supabaseEnabled
+        ? await uploadFilesToStorage(event.target.files, clinic.id, "payments", "pay-att")
+        : await filesToAttachments(event.target.files, "pay-att")
+
+      if (uploaded.length === 0) {
+        toast.error("Solo se permiten archivos PDF o imagenes")
+        return
+      }
+
+      setAttachments(uploaded.slice(0, 1))
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo cargar el comprobante")
+    } finally {
+      setUploading(false)
+      event.target.value = ""
+    }
+  }
+
+  const removeAttachment = async (id: string) => {
+    const target = attachments.find((attachment) => attachment.id === id)
+    setAttachments((prev) => prev.filter((attachment) => attachment.id !== id))
+
+    if (supabaseEnabled && target?.storagePath) {
+      try {
+        await deleteDocumentFromStorage(target.storagePath)
+      } catch (error) {
+        console.error("No se pudo eliminar comprobante del pago", error)
+      }
+    }
+  }
 
   const handleSubmit = (data: PaymentFormData) => {
     const cardType = data.method === "tarjeta_credito" ? "credito" : data.method === "tarjeta_debito" ? "debito" : undefined
@@ -195,10 +244,11 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
       accountName: data.paymentKind === "cuponera" ? (data.accountName || "") : undefined,
       packageSessionsTotal: data.paymentKind === "cuponera" ? data.packageSessionsTotal : undefined,
       linkedSessionIds: data.paymentKind === "cuponera" ? [] : undefined,
+      attachments,
     }
     onSubmit(submitData)
     form.reset()
-    setPatientSearch("")
+    setAttachments([])
     onOpenChange(false)
   }
 
@@ -467,14 +517,40 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
                   </FormControl>
                   <FormMessage />
                 </FormItem>
-              )}
-            />
+                )}
+              />
+
+            <div className="flex flex-col gap-2">
+              <FormLabel htmlFor="paymentAttachment">Comprobante (opcional)</FormLabel>
+              <Input
+                id="paymentAttachment"
+                type="file"
+                accept=".pdf,image/*"
+                disabled={uploading || form.formState.isSubmitting}
+                onChange={handleFilesSelected}
+              />
+              <p className="text-xs text-muted-foreground">
+                {uploading ? "Subiendo comprobante..." : "Puedes adjuntar una imagen o PDF del comprobante."}
+              </p>
+
+              {attachments.map((attachment) => (
+                <div key={attachment.id} className="flex items-center justify-between rounded-md border bg-muted/40 px-3 py-2 text-sm">
+                  <a href={attachment.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 hover:underline">
+                    <Paperclip className="h-4 w-4 text-muted-foreground" />
+                    {attachment.name}
+                  </a>
+                  <Button type="button" variant="ghost" size="icon-sm" onClick={() => void removeAttachment(attachment.id)}>
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              ))}
+            </div>
 
             <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={form.formState.isSubmitting}>
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={form.formState.isSubmitting || uploading}>
                 Cancelar
               </Button>
-              <Button type="submit" disabled={form.formState.isSubmitting}>
+              <Button type="submit" disabled={form.formState.isSubmitting || uploading}>
                 {form.formState.isSubmitting ? "Guardando..." : "Registrar pago"}
               </Button>
             </div>

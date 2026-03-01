@@ -1,5 +1,6 @@
-import type { Payment } from "@/lib/types"
+import type { Attachment, Payment } from "@/lib/types"
 import { getSupabaseClient } from "./client"
+import { deleteDocumentFromStorage, getSignedDocumentUrl, isStoragePath } from "./storage"
 
 type PaymentRow = {
   id: string
@@ -18,9 +19,29 @@ type PaymentRow = {
   status: Payment["status"]
   date: string
   description: string | null
+  attachments: Attachment[] | null
 }
 
-function mapPaymentRow(row: PaymentRow): Payment {
+async function resolvePaymentAttachments(rawAttachments: Attachment[] | null | undefined): Promise<Attachment[]> {
+  if (!Array.isArray(rawAttachments)) return []
+
+  return Promise.all(
+    rawAttachments.map(async (attachment) => {
+      const storagePath =
+        attachment.storagePath ??
+        (typeof attachment.url === "string" && isStoragePath(attachment.url) ? attachment.url : undefined)
+      const url = storagePath ? await getSignedDocumentUrl(storagePath) : attachment.url
+
+      return {
+        ...attachment,
+        url,
+        storagePath,
+      }
+    }),
+  )
+}
+
+async function mapPaymentRow(row: PaymentRow): Promise<Payment> {
   return {
     id: row.id,
     clinicId: row.clinic_id,
@@ -38,6 +59,7 @@ function mapPaymentRow(row: PaymentRow): Payment {
     status: row.status,
     date: row.date,
     description: row.description ?? "",
+    attachments: await resolvePaymentAttachments(row.attachments),
   }
 }
 
@@ -71,9 +93,18 @@ function isMissingCardTypeColumnError(error: any): boolean {
     message.includes("package_sessions_total") ||
     details.includes("linked_session_ids") ||
     message.includes("linked_session_ids") ||
-    details.includes("branch_id") ||
-    message.includes("branch_id")
+      details.includes("branch_id") ||
+      message.includes("branch_id") ||
+      details.includes("attachments") ||
+      message.includes("attachments")
   )
+}
+
+function serializeAttachments(attachments: Attachment[] | undefined): Attachment[] {
+  return (attachments ?? []).map((attachment) => ({
+    ...attachment,
+    url: attachment.storagePath ?? attachment.url,
+  }))
 }
 
 function mapPaymentToInsert(clinicId: string, payment: Omit<Payment, "id" | "clinicId">) {
@@ -93,6 +124,7 @@ function mapPaymentToInsert(clinicId: string, payment: Omit<Payment, "id" | "cli
     status: payment.status,
     date: payment.date,
     description: payment.description ?? "",
+    attachments: serializeAttachments(payment.attachments),
   }
 }
 
@@ -105,7 +137,7 @@ export async function fetchPaymentsFromSupabase(clinicId: string): Promise<Payme
     .order("date", { ascending: false })
 
   if (error) throw error
-  return (data ?? []).map((row: PaymentRow) => mapPaymentRow(row))
+  return Promise.all((data ?? []).map((row: PaymentRow) => mapPaymentRow(row)))
 }
 
 export async function createPaymentInSupabase(
@@ -160,6 +192,7 @@ export async function updatePaymentInSupabase(id: string, data: Partial<Payment>
   if (data.status !== undefined) payload.status = data.status
   if (data.date !== undefined) payload.date = data.date
   if (data.description !== undefined) payload.description = data.description ?? ""
+  if (data.attachments !== undefined) payload.attachments = serializeAttachments(data.attachments)
 
   if (Object.keys(payload).length === 0) return
 
@@ -190,6 +223,22 @@ export async function updatePaymentInSupabase(id: string, data: Partial<Payment>
 
 export async function deletePaymentInSupabase(id: string): Promise<void> {
   const supabase = getSupabaseClient() as any
+  const { data: existingPayment } = await supabase.from("payments").select("attachments").eq("id", id).maybeSingle()
+  const attachments = Array.isArray(existingPayment?.attachments) ? existingPayment.attachments : []
   const { error } = await supabase.from("payments").delete().eq("id", id)
   if (error) throw error
+
+  await Promise.all(
+    attachments.map(async (attachment: Attachment) => {
+      const storagePath =
+        attachment.storagePath ??
+        (typeof attachment.url === "string" && isStoragePath(attachment.url) ? attachment.url : undefined)
+      if (!storagePath) return
+      try {
+        await deleteDocumentFromStorage(storagePath)
+      } catch (storageError) {
+        console.error("No se pudo eliminar comprobante del pago en Storage", storageError)
+      }
+    }),
+  )
 }

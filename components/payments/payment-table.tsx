@@ -2,7 +2,7 @@
 
 import { format } from "date-fns"
 import { es } from "date-fns/locale"
-import { MoreHorizontal, Trash2, Eye } from "lucide-react"
+import { MoreHorizontal, Trash2, Eye, Paperclip } from "lucide-react"
 import {
   Table,
   TableBody,
@@ -107,6 +107,22 @@ export function PaymentTable({ payments, onDelete, onViewPatient }: PaymentTable
                     <p className="mt-1 text-xs text-muted-foreground">
                       Usadas: {packageUsage.used}/{packageUsage.total} | Disponibles: {packageUsage.remaining}
                     </p>
+                  )}
+                  {Array.isArray(payment.attachments) && payment.attachments.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {payment.attachments.map((attachment) => (
+                        <a
+                          key={attachment.id}
+                          href={attachment.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs hover:underline"
+                        >
+                          <Paperclip className="h-3.5 w-3.5" />
+                          {attachment.name}
+                        </a>
+                      ))}
+                    </div>
                   )}
                 </TableCell>
                 <TableCell className="text-right font-semibold tabular-nums">

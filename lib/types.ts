@@ -115,6 +115,7 @@ export interface Payment {
   description?: string
   packageSessionsTotal?: number
   linkedSessionIds?: string[]
+  attachments?: Attachment[]
 }
 
 export interface Expense {

@@ -49,7 +49,7 @@ export async function deleteDocumentFromStorage(pathOrUrl: string): Promise<void
 export async function uploadFilesToStorage(
   files: FileList | null,
   clinicId: string,
-  scope: "patients" | "sessions" | "clinic" | "reports",
+  scope: "patients" | "sessions" | "clinic" | "reports" | "payments",
   idPrefix = "att",
 ): Promise<Attachment[]> {
   if (!files || files.length === 0) return []
