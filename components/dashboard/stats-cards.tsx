@@ -3,20 +3,29 @@
 import { Users, CalendarDays, ClipboardList } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { useClinic } from "@/lib/store"
-import { format } from "date-fns"
+import { endOfWeek, format, parseISO, startOfWeek } from "date-fns"
 
 export function StatsCards() {
-  const { patients, appointments, sessions } = useClinic()
+  const { appointments, sessions } = useClinic()
 
   const today = format(new Date(), "yyyy-MM-dd")
   const currentMonth = format(new Date(), "yyyy-MM")
+  const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 })
+  const weekEnd = endOfWeek(new Date(), { weekStartsOn: 1 })
 
-  const activePatients = patients.filter((p) => p.status === "activo").length
   const todayAppointments = appointments.filter((a) => a.date === today).length
   const monthSessions = sessions.filter((s) => s.date.startsWith(currentMonth)).length
+  const weeklyPatients = new Set(
+    sessions
+      .filter((session) => {
+        const date = parseISO(session.date)
+        return date >= weekStart && date <= weekEnd
+      })
+      .map((session) => session.patientId),
+  ).size
 
   const stats = [
-    { label: "Pacientes activos", value: activePatients, icon: Users, color: "bg-primary/10 text-primary" },
+    { label: "Pacientes atendidos esta semana", value: weeklyPatients, icon: Users, color: "bg-primary/10 text-primary" },
     { label: "Turnos hoy", value: todayAppointments, icon: CalendarDays, color: "bg-sky-50 text-sky-600" },
     { label: "Sesiones del mes", value: monthSessions, icon: ClipboardList, color: "bg-amber-50 text-amber-600" },
   ]

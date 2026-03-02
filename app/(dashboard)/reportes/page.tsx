@@ -121,6 +121,26 @@ export default function ReportesPage() {
       .sort((a, b) => b.amount - a.amount)
   }, [payments, selectedRange, selectedMonth])
 
+  const incomeByCardBrand = useMemo(() => {
+    const summary = new Map<string, number>()
+    for (const payment of payments.filter((item) => matchesDateFilter(item.date) && item.status === "pagado")) {
+      if (payment.method !== "tarjeta") continue
+      const typeLabel =
+        payment.cardType === "credito"
+          ? "Credito"
+          : payment.cardType === "debito"
+            ? "Debito"
+            : "Otra"
+      const brandLabel = payment.cardBrand?.trim() || "Sin marca"
+      const key = `${typeLabel} - ${brandLabel}`
+      summary.set(key, (summary.get(key) ?? 0) + payment.amount)
+    }
+
+    return Array.from(summary.entries())
+      .map(([label, amount]) => ({ label, amount }))
+      .sort((a, b) => b.amount - a.amount || a.label.localeCompare(b.label))
+  }, [payments, selectedRange, selectedMonth])
+
   const trend = useMemo(() => {
     const now = new Date()
     return Array.from({ length: 6 }).map((_, index) => {
@@ -415,6 +435,38 @@ export default function ReportesPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Ingresos por tarjeta</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Tarjeta</TableHead>
+                <TableHead className="text-right">Monto</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {incomeByCardBrand.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={2} className="text-center text-muted-foreground">
+                    Sin cobros con tarjeta para el periodo seleccionado.
+                  </TableCell>
+                </TableRow>
+              ) : incomeByCardBrand.map((row) => (
+                <TableRow key={row.label}>
+                  <TableCell>{row.label}</TableCell>
+                  <TableCell className="text-right font-semibold tabular-nums">
+                    ${row.amount.toLocaleString("es-AR")}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
