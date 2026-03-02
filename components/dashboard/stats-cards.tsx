@@ -1,25 +1,54 @@
 "use client"
 
+import { useMemo, useState } from "react"
 import { Users, CalendarDays, ClipboardList } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { useClinic } from "@/lib/store"
 import { endOfWeek, format, parseISO, startOfWeek } from "date-fns"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 export function StatsCards() {
-  const { appointments, sessions } = useClinic()
+  const { appointments, sessions, branches } = useClinic()
+  const [selectedBranchId, setSelectedBranchId] = useState<string>("all")
 
   const today = format(new Date(), "yyyy-MM-dd")
   const currentMonth = format(new Date(), "yyyy-MM")
   const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 })
   const weekEnd = endOfWeek(new Date(), { weekStartsOn: 1 })
 
-  const todayAppointments = appointments.filter((a) => a.date === today).length
-  const monthSessions = sessions.filter((s) => s.date.startsWith(currentMonth)).length
+  const activeBranches = useMemo(
+    () => branches.filter((branch) => branch.isActive),
+    [branches],
+  )
+
+  const branchLabel =
+    selectedBranchId === "all"
+      ? "Toda la clinica"
+      : activeBranches.find((branch) => branch.id === selectedBranchId)?.name ?? "Toda la clinica"
+
+  const branchAppointments = appointments.filter(
+    (appointment) =>
+      (selectedBranchId === "all" || appointment.branchId === selectedBranchId) &&
+      appointment.date === today,
+  )
+
+  const branchSessions = sessions.filter(
+    (session) =>
+      (selectedBranchId === "all" || session.branchId === selectedBranchId) &&
+      session.date.startsWith(currentMonth),
+  )
+
+  const todayAppointments = branchAppointments.length
+  const monthSessions = branchSessions.length
   const weeklyPatients = new Set(
     sessions
       .filter((session) => {
         const date = parseISO(session.date)
-        return date >= weekStart && date <= weekEnd
+        return (
+          (selectedBranchId === "all" || session.branchId === selectedBranchId) &&
+          date >= weekStart &&
+          date <= weekEnd
+        )
       })
       .map((session) => session.patientId),
   ).size
@@ -31,7 +60,25 @@ export function StatsCards() {
   ]
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="space-y-4">
+      {activeBranches.length > 1 && (
+        <div className="flex justify-end">
+          <Select value={selectedBranchId} onValueChange={setSelectedBranchId}>
+            <SelectTrigger className="w-[240px]">
+              <SelectValue placeholder="Seleccionar sucursal" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Toda la clinica</SelectItem>
+              {activeBranches.map((branch) => (
+                <SelectItem key={branch.id} value={branch.id}>
+                  {branch.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {stats.map((stat) => (
         <Card key={stat.label}>
           <CardContent className="flex items-center gap-4 p-5">
@@ -41,10 +88,12 @@ export function StatsCards() {
             <div>
               <p className="text-sm text-muted-foreground">{stat.label}</p>
               <p className="text-2xl font-bold text-foreground">{stat.value}</p>
+              <p className="text-xs text-muted-foreground">{branchLabel}</p>
             </div>
           </CardContent>
         </Card>
       ))}
+      </div>
     </div>
   )
 }
