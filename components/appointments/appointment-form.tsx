@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { useClinic } from "@/lib/store"
 import type { Appointment } from "@/lib/types"
 import { toast } from "sonner"
@@ -35,6 +36,8 @@ const addMinutesToTime = (value: string, minutesToAdd: number) => {
   const newMinute = (normalized % 60).toString().padStart(2, "0")
   return `${newHour}:${newMinute}`
 }
+
+const dayKeys = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"] as const
 
 const appointmentSchema = z.object({
   branchId: z.string().min(1, "Selecciona una sucursal"),
@@ -88,6 +91,9 @@ export function AppointmentForm({
   onDelete,
 }: AppointmentFormProps) {
   const { patients, branches } = useClinic()
+  const [scheduleWarningOpen, setScheduleWarningOpen] = useState(false)
+  const [pendingData, setPendingData] = useState<AppointmentFormData | null>(null)
+  const [scheduleWarningMessage, setScheduleWarningMessage] = useState("")
   const activeBranches = useMemo(() => branches.filter((branch) => branch.isActive), [branches])
   const activePatients = useMemo(() => patients.filter((p) => p.status === "activo"), [patients])
   const selectableBranches = useMemo(
@@ -125,10 +131,51 @@ export function AppointmentForm({
     },
   })
 
-  const handleFormSubmit = (data: AppointmentFormData) => {
+  const getScheduleWarning = (data: AppointmentFormData) => {
+    const branch = selectableBranches.find((item) => item.id === data.branchId)
+    if (!branch) return null
+
+    const date = parseISO(data.date)
+    if (!isValid(date)) return null
+
+    const dayKey = dayKeys[date.getDay()]
+    const daySchedule = branch.schedule[dayKey]
+    if (!daySchedule) return null
+
+    if (!daySchedule.enabled) {
+      return `${branch.name} esta cerrada los ${dayKey}.`
+    }
+
+    const appointmentStart = toMinutes(data.startTime)
+    const appointmentEnd = toMinutes(data.endTime)
+    const branchStart = toMinutes(daySchedule.start)
+    const branchEnd = toMinutes(daySchedule.end)
+
+    if (appointmentStart < branchStart || appointmentEnd > branchEnd) {
+      return `El turno queda fuera del horario de atencion de ${branch.name} (${daySchedule.start} a ${daySchedule.end}).`
+    }
+
+    return null
+  }
+
+  const submitAppointment = (data: AppointmentFormData) => {
     onSubmit(data)
     reset()
+    setPendingData(null)
+    setScheduleWarningMessage("")
     onOpenChange(false)
+  }
+
+  const handleFormSubmit = (data: AppointmentFormData) => {
+    const warning = getScheduleWarning(data)
+    if (warning) {
+      setPendingData(data)
+      setScheduleWarningMessage(warning)
+      setScheduleWarningOpen(true)
+      return
+    }
+
+    submitAppointment(data)
   }
 
   const handleFormError = () => {
@@ -155,6 +202,14 @@ export function AppointmentForm({
   }, [appointment, currentBranchId, defaultBranchId, defaultDate, defaultTime, open, reset])
 
   useEffect(() => {
+    if (!open) {
+      setScheduleWarningOpen(false)
+      setPendingData(null)
+      setScheduleWarningMessage("")
+    }
+  }, [open])
+
+  useEffect(() => {
     if (!startTime) {
       setValue("endTime", "", { shouldDirty: true, shouldValidate: true })
       return
@@ -163,12 +218,13 @@ export function AppointmentForm({
   }, [setValue, startTime])
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{appointment ? "Editar turno" : "Nuevo turno"}</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="flex flex-col gap-4">
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{appointment ? "Editar turno" : "Nuevo turno"}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label>Sucursal *</Label>
             <Select value={watch("branchId")} onValueChange={(value) => setValue("branchId", value, { shouldDirty: true, shouldValidate: true })}>
@@ -260,21 +316,33 @@ export function AppointmentForm({
             <Textarea {...register("notes")} rows={2} placeholder="Notas sobre el turno..." />
           </div>
 
-          <div className="flex justify-end gap-2">
-            {appointment && onDelete && (
-              <Button type="button" variant="destructive" onClick={onDelete} disabled={isSubmitting}>
-                Eliminar turno
+            <div className="flex justify-end gap-2">
+              {appointment && onDelete && (
+                <Button type="button" variant="destructive" onClick={onDelete} disabled={isSubmitting}>
+                  Eliminar turno
+                </Button>
+              )}
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
+                Cancelar
               </Button>
-            )}
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? "Guardando..." : appointment ? "Guardar" : "Crear turno"}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting ? "Guardando..." : appointment ? "Guardar" : "Crear turno"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <ConfirmDialog
+        open={scheduleWarningOpen}
+        onOpenChange={setScheduleWarningOpen}
+        title="Turno fuera de horario"
+        description={`${scheduleWarningMessage} Puedes guardarlo igual si quieres continuar.`}
+        confirmLabel="Guardar igual"
+        cancelLabel="Volver"
+        onConfirm={() => {
+          if (pendingData) submitAppointment(pendingData)
+        }}
+      />
+    </>
   )
 }
