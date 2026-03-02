@@ -1,13 +1,14 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { format, subMonths } from "date-fns"
+import { endOfMonth, format, parseISO, startOfMonth, subMonths } from "date-fns"
 import { PageHeader } from "@/components/shared/page-header"
 import { useClinic } from "@/lib/store"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
+import { getPackageDisplayName, getSessionPaymentCoverage, isPackagePayment } from "@/lib/payment-packages"
 
 const paymentMethodLabel: Record<string, string> = {
   efectivo: "Efectivo",
@@ -34,9 +35,39 @@ function toMonthName(month: string) {
   return format(date, "MMM yyyy")
 }
 
+type ReportRange = "mes_actual" | "mes_especifico" | "ultimos_6_meses" | "ultimos_12_meses" | "anio_actual"
+
 export default function ReportesPage() {
   const { patients, sessions, appointments, payments, expenses, branches } = useClinic()
+  const [selectedRange, setSelectedRange] = useState<ReportRange>("mes_actual")
   const [selectedMonth, setSelectedMonth] = useState(format(new Date(), "yyyy-MM"))
+  const currentMonth = format(new Date(), "yyyy-MM")
+  const currentYear = format(new Date(), "yyyy")
+
+  const matchesDateFilter = (value: string) => {
+    const parsed = parseISO(value)
+    if (Number.isNaN(parsed.getTime())) return false
+
+    if (selectedRange === "mes_actual") {
+      return value.startsWith(currentMonth)
+    }
+
+    if (selectedRange === "mes_especifico") {
+      return value.startsWith(selectedMonth)
+    }
+
+    if (selectedRange === "anio_actual") {
+      return value.startsWith(currentYear)
+    }
+
+    const start =
+      selectedRange === "ultimos_6_meses"
+        ? startOfMonth(subMonths(new Date(), 5))
+        : startOfMonth(subMonths(new Date(), 11))
+    const end = selectedRange === "ultimos_12_meses" ? endOfMonth(new Date()) : endOfMonth(new Date())
+
+    return parsed >= start && parsed <= end
+  }
 
   const availableMonths = useMemo(() => {
     const months = new Set<string>()
@@ -49,11 +80,11 @@ export default function ReportesPage() {
   }, [expenses, patients, payments, sessions])
 
   const metrics = useMemo(() => {
-    const monthPayments = payments.filter((item) => item.date.startsWith(selectedMonth) && item.status === "pagado")
-    const monthExpenses = expenses.filter((item) => item.date.startsWith(selectedMonth))
-    const monthSessions = sessions.filter((item) => item.date.startsWith(selectedMonth))
-    const monthAppointments = appointments.filter((item) => item.date.startsWith(selectedMonth))
-    const monthPatients = patients.filter((item) => item.createdAt.startsWith(selectedMonth))
+    const monthPayments = payments.filter((item) => matchesDateFilter(item.date) && item.status === "pagado")
+    const monthExpenses = expenses.filter((item) => matchesDateFilter(item.date))
+    const monthSessions = sessions.filter((item) => matchesDateFilter(item.date))
+    const monthAppointments = appointments.filter((item) => matchesDateFilter(item.date))
+    const monthPatients = patients.filter((item) => matchesDateFilter(item.createdAt))
 
     const income = monthPayments.reduce((sum, item) => sum + item.amount, 0)
     const expenseTotal = monthExpenses.reduce((sum, item) => sum + item.amount, 0)
@@ -67,28 +98,28 @@ export default function ReportesPage() {
       newPatients: monthPatients.length,
       avgTicket: monthPayments.length > 0 ? income / monthPayments.length : 0,
     }
-  }, [appointments, expenses, patients, payments, selectedMonth, sessions])
+  }, [appointments, expenses, patients, payments, selectedRange, selectedMonth, sessions])
 
   const expensesByCategory = useMemo(() => {
     const summary = new Map<string, number>()
-    for (const expense of expenses.filter((item) => item.date.startsWith(selectedMonth))) {
+    for (const expense of expenses.filter((item) => matchesDateFilter(item.date))) {
       summary.set(expense.category, (summary.get(expense.category) ?? 0) + expense.amount)
     }
     return Array.from(summary.entries())
       .map(([category, amount]) => ({ category, amount }))
       .sort((a, b) => b.amount - a.amount)
-  }, [expenses, selectedMonth])
+  }, [expenses, selectedRange, selectedMonth])
 
   const incomeByMethod = useMemo(() => {
     const summary = new Map<string, number>()
-    for (const payment of payments.filter((item) => item.date.startsWith(selectedMonth) && item.status === "pagado")) {
+    for (const payment of payments.filter((item) => matchesDateFilter(item.date) && item.status === "pagado")) {
       const key = payment.method === "tarjeta" && payment.cardType ? `tarjeta_${payment.cardType}` : payment.method
       summary.set(key, (summary.get(key) ?? 0) + payment.amount)
     }
     return Array.from(summary.entries())
       .map(([method, amount]) => ({ method, amount }))
       .sort((a, b) => b.amount - a.amount)
-  }, [payments, selectedMonth])
+  }, [payments, selectedRange, selectedMonth])
 
   const trend = useMemo(() => {
     const now = new Date()
@@ -117,16 +148,16 @@ export default function ReportesPage() {
       .filter((branch) => branch.isActive)
       .map((branch) => {
         const branchAppointments = appointments.filter(
-          (item) => item.date.startsWith(selectedMonth) && item.branchId === branch.id,
+          (item) => matchesDateFilter(item.date) && item.branchId === branch.id,
         )
         const branchSessions = sessions.filter(
-          (item) => item.date.startsWith(selectedMonth) && item.branchId === branch.id,
+          (item) => matchesDateFilter(item.date) && item.branchId === branch.id,
         )
         const branchPayments = payments.filter(
-          (item) => item.date.startsWith(selectedMonth) && item.branchId === branch.id && item.status === "pagado",
+          (item) => matchesDateFilter(item.date) && item.branchId === branch.id && item.status === "pagado",
         )
         const branchExpenses = expenses.filter(
-          (item) => item.date.startsWith(selectedMonth) && item.branchId === branch.id,
+          (item) => matchesDateFilter(item.date) && item.branchId === branch.id,
         )
 
         const income = branchPayments.reduce((sum, item) => sum + item.amount, 0)
@@ -143,23 +174,73 @@ export default function ReportesPage() {
         }
       })
       .sort((a, b) => b.income - a.income || a.name.localeCompare(b.name))
-  }, [appointments, branches, expenses, payments, selectedMonth, sessions])
+  }, [appointments, branches, expenses, payments, selectedRange, selectedMonth, sessions])
+
+  const unpaidSessions = useMemo(() => {
+    return sessions
+      .filter((session) => matchesDateFilter(session.date))
+      .filter((session) => !getSessionPaymentCoverage(payments, session.id))
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .map((session) => ({
+        ...session,
+        patientName:
+          patients.find((patient) => patient.id === session.patientId)
+            ? `${patients.find((patient) => patient.id === session.patientId)?.firstName} ${patients.find((patient) => patient.id === session.patientId)?.lastName}`
+            : "Paciente no encontrado",
+        branchName: branches.find((branch) => branch.id === session.branchId)?.name ?? "Sin sucursal",
+      }))
+  }, [branches, matchesDateFilter, patients, payments, sessions])
+
+  const unassignedPayments = useMemo(() => {
+    return payments
+      .filter((payment) => matchesDateFilter(payment.date))
+      .filter((payment) =>
+        isPackagePayment(payment)
+          ? (payment.linkedSessionIds ?? []).length === 0
+          : !payment.sessionId,
+      )
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .map((payment) => ({
+        ...payment,
+        patientName:
+          patients.find((patient) => patient.id === payment.patientId)
+            ? `${patients.find((patient) => patient.id === payment.patientId)?.firstName} ${patients.find((patient) => patient.id === payment.patientId)?.lastName}`
+            : "Paciente no encontrado",
+        branchName: branches.find((branch) => branch.id === payment.branchId)?.name ?? "Sin sucursal",
+      }))
+  }, [branches, matchesDateFilter, patients, payments])
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Reportes" description="Indicadores operativos y financieros de la clinica">
-        <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-          <SelectTrigger className="w-[180px]">
-            <SelectValue placeholder="Seleccionar mes" />
-          </SelectTrigger>
-          <SelectContent>
-            {availableMonths.map((month) => (
-              <SelectItem key={month} value={month}>
-                {toMonthName(month)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Select value={selectedRange} onValueChange={(value) => setSelectedRange(value as ReportRange)}>
+            <SelectTrigger className="w-[220px]">
+              <SelectValue placeholder="Seleccionar periodo" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="mes_actual">Mes actual</SelectItem>
+              <SelectItem value="mes_especifico">Mes especifico</SelectItem>
+              <SelectItem value="ultimos_6_meses">Ultimos 6 meses</SelectItem>
+              <SelectItem value="ultimos_12_meses">Ultimos 12 meses</SelectItem>
+              <SelectItem value="anio_actual">Ano actual</SelectItem>
+            </SelectContent>
+          </Select>
+          {selectedRange === "mes_especifico" && (
+            <Select value={selectedMonth} onValueChange={setSelectedMonth}>
+              <SelectTrigger className="w-[180px]">
+                <SelectValue placeholder="Seleccionar mes" />
+              </SelectTrigger>
+              <SelectContent>
+                {availableMonths.map((month) => (
+                  <SelectItem key={month} value={month}>
+                    {toMonthName(month)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </div>
       </PageHeader>
 
       <section className="flex flex-col gap-4">
@@ -327,6 +408,80 @@ export default function ReportesPage() {
                     <TableCell className="text-right font-semibold tabular-nums">
                       ${row.amount.toLocaleString("es-AR")}
                     </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Sesiones impagas</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Fecha</TableHead>
+                  <TableHead>Paciente</TableHead>
+                  <TableHead>Tipo</TableHead>
+                  <TableHead>Sucursal</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {unpaidSessions.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={4} className="text-center text-muted-foreground">
+                      No hay sesiones impagas para el periodo seleccionado.
+                    </TableCell>
+                  </TableRow>
+                ) : unpaidSessions.map((session) => (
+                  <TableRow key={session.id}>
+                    <TableCell>{format(parseISO(session.date), "dd/MM/yyyy")}</TableCell>
+                    <TableCell>{session.patientName}</TableCell>
+                    <TableCell>{session.type}</TableCell>
+                    <TableCell>{session.branchName}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Pagos no asignados a sesiones</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Fecha</TableHead>
+                  <TableHead>Paciente / Cuenta</TableHead>
+                  <TableHead>Tipo</TableHead>
+                  <TableHead>Sucursal</TableHead>
+                  <TableHead className="text-right">Monto</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {unassignedPayments.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="text-center text-muted-foreground">
+                      No hay pagos no asignados para el periodo seleccionado.
+                    </TableCell>
+                  </TableRow>
+                ) : unassignedPayments.map((payment) => (
+                  <TableRow key={payment.id}>
+                    <TableCell>{format(parseISO(payment.date), "dd/MM/yyyy")}</TableCell>
+                    <TableCell>{payment.accountName?.trim() || payment.patientName}</TableCell>
+                    <TableCell>
+                      {isPackagePayment(payment) ? getPackageDisplayName(payment) : (payment.description || "Pago individual")}
+                    </TableCell>
+                    <TableCell>{payment.branchName}</TableCell>
+                    <TableCell className="text-right tabular-nums">${payment.amount.toLocaleString("es-AR")}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
