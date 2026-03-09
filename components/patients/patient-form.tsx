@@ -186,6 +186,10 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
             <Input id="email" type="email" {...register("email")} />
             {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
           </div>
+          <div className="flex flex-col gap-1.5 sm:col-span-2">
+            <Label htmlFor="address">Domicilio</Label>
+            <Input id="address" {...register("address")} />
+          </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="phone">Telefono *</Label>
             <Input id="phone" {...register("phone")} />
@@ -217,10 +221,6 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
                 <SelectItem value="alta">Alta</SelectItem>
               </SelectContent>
             </Select>
-          </div>
-          <div className="flex flex-col gap-1.5 sm:col-span-2">
-            <Label htmlFor="address">Direccion</Label>
-            <Input id="address" {...register("address")} />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="occupation">Ocupacion</Label>
