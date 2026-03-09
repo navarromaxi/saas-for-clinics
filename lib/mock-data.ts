@@ -15,6 +15,7 @@ import type {
   ExerciseSubcategory,
   Routine,
   SessionTemplate,
+  SessionType,
 } from "./types"
 
 const today = new Date()
@@ -506,4 +507,12 @@ export const sessionTemplates: SessionTemplate[] = [
     techniques: "Evaluacion funcional final. Comparacion con evaluacion inicial. Entrega de programa de ejercicios de mantenimiento domiciliario.",
     notes: "Indicar signos de alarma para reconsulta. Programar control a los 30 dias si aplica.",
   },
+]
+
+export const defaultSessionTypes: SessionType[] = [
+  { id: "stype-001", clinicId: CLINIC_ID, name: "Evaluacion inicial", isActive: true, sortOrder: 1 },
+  { id: "stype-002", clinicId: CLINIC_ID, name: "Sesion de tratamiento", isActive: true, sortOrder: 2 },
+  { id: "stype-003", clinicId: CLINIC_ID, name: "Control", isActive: true, sortOrder: 3 },
+  { id: "stype-004", clinicId: CLINIC_ID, name: "Alta kinesiologica", isActive: true, sortOrder: 4 },
+  { id: "stype-005", clinicId: CLINIC_ID, name: "Reevaluacion", isActive: true, sortOrder: 5 },
 ]

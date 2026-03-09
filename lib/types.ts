@@ -228,6 +228,14 @@ export interface SessionTemplate {
   notes: string
 }
 
+export interface SessionType {
+  id: string
+  clinicId: string
+  name: string
+  isActive: boolean
+  sortOrder: number
+}
+
 export type AppointmentStatus = Appointment["status"]
 export type PaymentStatus = Payment["status"]
 export type PaymentMethod = Payment["method"]

@@ -45,7 +45,7 @@ function createInitialForm(session: Session | null) {
 }
 
 export function SessionEditDialog({ open, session, onOpenChange, onSave }: SessionEditDialogProps) {
-  const { clinic, payments, patients, branches } = useClinic()
+  const { clinic, payments, patients, branches, sessionTypes } = useClinic()
   const supabaseEnabled = isSupabaseConfigured()
   const activeBranches = branches.filter((branch) => branch.isActive)
   const selectableBranches = session
@@ -59,6 +59,19 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
   const [packagePaymentId, setPackagePaymentId] = useState<string>("none")
   const [packageSearch, setPackageSearch] = useState("")
   const [uploadingDocs, setUploadingDocs] = useState(false)
+  const activeSessionTypes = useMemo(
+    () => sessionTypes.filter((item) => item.isActive).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
+    [sessionTypes],
+  )
+  const selectableSessionTypes = useMemo(
+    () => (session
+      ? Array.from(new Map([...activeSessionTypes, ...sessionTypes.filter((item) => item.name === session.type)].map((item) => [item.name, item])).values())
+      : activeSessionTypes),
+    [activeSessionTypes, session, sessionTypes],
+  )
+  const sessionTypeOptions = selectableSessionTypes.length > 0
+    ? selectableSessionTypes
+    : [{ id: "stype-fallback", clinicId: "", name: session?.type || "Sesion de tratamiento", isActive: true, sortOrder: 1 }]
 
   useEffect(() => {
     setForm(createInitialForm(session))
@@ -221,10 +234,11 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Sesion de tratamiento">Sesion de tratamiento</SelectItem>
-                  <SelectItem value="Evaluacion inicial">Evaluacion inicial</SelectItem>
-                  <SelectItem value="Control">Control</SelectItem>
-                  <SelectItem value="Alta">Alta</SelectItem>
+                  {sessionTypeOptions.map((sessionType) => (
+                    <SelectItem key={sessionType.id} value={sessionType.name}>
+                      {sessionType.name}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

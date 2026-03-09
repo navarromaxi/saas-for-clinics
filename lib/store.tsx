@@ -16,6 +16,7 @@ import type {
   ExerciseSubcategory,
   Routine,
   Clinic,
+  SessionType,
 } from "./types"
 import {
   mockClinic,
@@ -33,6 +34,7 @@ import {
   defaultExerciseSubcategories,
   mockRoutines,
   sessionTemplates as defaultTemplates,
+  defaultSessionTypes,
 } from "./mock-data"
 import type { SessionTemplate } from "./types"
 import { getSupabaseClient, isSupabaseConfigured } from "./supabase/client"
@@ -98,6 +100,12 @@ import {
   updateRoutineInSupabase,
 } from "./supabase/routines"
 import { ensureDefaultSessionTemplatesInSupabase } from "./supabase/session-templates"
+import {
+  createSessionTypeInSupabase,
+  deleteSessionTypeInSupabase,
+  ensureDefaultSessionTypesInSupabase,
+  updateSessionTypeInSupabase,
+} from "./supabase/session-types"
 import { getCurrentClinicContext } from "./supabase/context"
 import { isUserActive } from "./supabase/auth-access"
 import { updateClinicInSupabase } from "./supabase/clinics"
@@ -126,6 +134,7 @@ interface ClinicState {
   exerciseSubcategories: ExerciseSubcategory[]
   routines: Routine[]
   templates: SessionTemplate[]
+  sessionTypes: SessionType[]
   authReady: boolean
   isAuthenticated: boolean
   currentUser: { name: string; email: string; role: string }
@@ -148,6 +157,9 @@ interface ClinicActions {
   updateSession: (id: string, data: Partial<Session>) => void
   deleteSession: (id: string) => void
   getPatientSessions: (patientId: string) => Session[]
+  addSessionType: (data: Omit<SessionType, "id" | "clinicId">) => SessionType
+  updateSessionType: (id: string, data: Partial<SessionType>) => void
+  deleteSessionType: (id: string) => void
   // Branches
   addBranch: (branch: Omit<Branch, "id" | "clinicId">) => Branch
   updateBranch: (id: string, data: Partial<Branch>) => void
@@ -238,6 +250,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const [exerciseSubcategories, setExerciseSubcategories] = useState<ExerciseSubcategory[]>(() => (supabaseEnabled ? [] : loadFromStorage("exerciseSubcategories", defaultExerciseSubcategories)))
   const [routines, setRoutines] = useState<Routine[]>(() => (supabaseEnabled ? [] : loadFromStorage("routines", mockRoutines)))
   const [templates, setTemplates] = useState<SessionTemplate[]>(() => (supabaseEnabled ? [] : defaultTemplates))
+  const [sessionTypes, setSessionTypes] = useState<SessionType[]>(() => (supabaseEnabled ? [] : loadFromStorage("sessionTypes", defaultSessionTypes)))
   const [authReady, setAuthReady] = useState(() => !supabaseEnabled)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [currentUser, setCurrentUser] = useState(() =>
@@ -259,6 +272,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { saveToStorage("exerciseCategories", exerciseCategories) }, [exerciseCategories])
   useEffect(() => { saveToStorage("exerciseSubcategories", exerciseSubcategories) }, [exerciseSubcategories])
   useEffect(() => { saveToStorage("routines", routines) }, [routines])
+  useEffect(() => { saveToStorage("sessionTypes", sessionTypes) }, [sessionTypes])
   useEffect(() => {
     if (!supabaseEnabled) {
       saveToStorage("templates", templates)
@@ -354,6 +368,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
           remoteTaxonomy,
           remoteRoutines,
           remoteTemplates,
+          remoteSessionTypes,
           profile,
         ] = await Promise.all([
           fetchBranchesFromSupabase(clinicContext.clinicId),
@@ -369,6 +384,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
           ensureDefaultExerciseTaxonomyInSupabase(clinicContext.clinicId, defaultExerciseCategories, defaultExerciseSubcategories),
           fetchRoutinesFromSupabase(clinicContext.clinicId),
           ensureDefaultSessionTemplatesInSupabase(clinicContext.clinicId, defaultTemplates),
+          ensureDefaultSessionTypesInSupabase(clinicContext.clinicId, defaultSessionTypes),
           fetchCurrentUserProfileFromSupabase().catch(() => null),
         ])
         if (cancelled) return
@@ -386,6 +402,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         setExerciseSubcategories(remoteTaxonomy.subcategories)
         setRoutines(remoteRoutines)
         setTemplates(remoteTemplates)
+        setSessionTypes(remoteSessionTypes)
         if (profile) {
           setCurrentUser((prev) => ({
             ...prev,
@@ -607,6 +624,57 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const getPatientSessions = useCallback((patientId: string) => {
     return sessions.filter(s => s.patientId === patientId).sort((a, b) => b.date.localeCompare(a.date))
   }, [sessions])
+
+  const addSessionType = useCallback((data: Omit<SessionType, "id" | "clinicId">) => {
+    const sessionType: SessionType = {
+      ...data,
+      id: generateId("stype"),
+      clinicId: clinic.id,
+    }
+    setSessionTypes((prev) =>
+      [...prev, sessionType].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
+    )
+
+    if (supabaseEnabled) {
+      void createSessionTypeInSupabase(clinic.id, data)
+        .then((remoteSessionType) => {
+          setSessionTypes((prev) =>
+            prev
+              .map((item) => (item.id === sessionType.id ? remoteSessionType : item))
+              .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
+          )
+        })
+        .catch((error) => {
+          console.error("No se pudo crear tipo de sesion en Supabase", error)
+        })
+    }
+
+    return sessionType
+  }, [clinic.id, supabaseEnabled])
+
+  const updateSessionType = useCallback((id: string, data: Partial<SessionType>) => {
+    setSessionTypes((prev) =>
+      prev
+        .map((item) => (item.id === id ? { ...item, ...data } : item))
+        .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
+    )
+
+    if (supabaseEnabled && isUuid(id)) {
+      void updateSessionTypeInSupabase(id, data).catch((error) => {
+        console.error("No se pudo actualizar tipo de sesion en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
+
+  const deleteSessionType = useCallback((id: string) => {
+    setSessionTypes((prev) => prev.filter((item) => item.id !== id))
+
+    if (supabaseEnabled && isUuid(id)) {
+      void deleteSessionTypeInSupabase(id).catch((error) => {
+        console.error("No se pudo eliminar tipo de sesion en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
 
   // Appointments
   const addAppointment = useCallback((data: Omit<Appointment, "id" | "clinicId">) => {
@@ -1013,12 +1081,12 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   }, [supabaseEnabled])
 
   const value: ClinicContextType = {
-    clinic, branches, patients, patientReports, sessions, appointments, payments, expenses, billingPlans, waitingList, exercises, exerciseCategories, exerciseSubcategories, routines, templates,
+    clinic, branches, patients, patientReports, sessions, appointments, payments, expenses, billingPlans, waitingList, exercises, exerciseCategories, exerciseSubcategories, routines, templates, sessionTypes,
     authReady,
     isAuthenticated, currentUser,
     login, logout,
     addPatient, updatePatient, deletePatient, getPatient, searchPatients, addPatientReport, getPatientReports,
-    addSession, updateSession, deleteSession, getPatientSessions,
+    addSession, updateSession, deleteSession, getPatientSessions, addSessionType, updateSessionType, deleteSessionType,
     addBranch, updateBranch,
     addAppointment, updateAppointment, deleteAppointment, getAppointmentsByDate,
     addPayment, updatePayment, deletePayment, assignSessionToPackage, getPatientPayments,

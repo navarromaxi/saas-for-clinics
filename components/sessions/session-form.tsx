@@ -64,28 +64,22 @@ interface SessionFormProps {
   onSubmit: (data: SessionFormData) => void
 }
 
-const SESSION_TYPE_OPTIONS = [
-  "Sesion de tratamiento",
-  "Evaluacion inicial",
-  "Control",
-  "Alta",
-] as const
-
-const mapTemplateToSessionType = (name: string): SessionFormData["type"] => {
-  const normalized = name.toLowerCase()
-  if (normalized.includes("evaluacion")) return "Evaluacion inicial"
-  if (normalized.includes("alta")) return "Alta"
-  return "Sesion de tratamiento"
-}
-
 const truncatePackageLabel = (value: string, maxLength = 36) =>
   value.length > maxLength ? `${value.slice(0, maxLength - 1)}...` : value
 
 export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) {
-  const { patients, templates, clinic, payments, branches } = useClinic()
+  const { patients, templates, clinic, payments, branches, sessionTypes } = useClinic()
   const supabaseEnabled = isSupabaseConfigured()
   const activeBranches = branches.filter((branch) => branch.isActive)
   const activePatients = patients.filter((p) => p.status === "activo")
+  const activeSessionTypes = useMemo(
+    () => sessionTypes.filter((item) => item.isActive).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
+    [sessionTypes],
+  )
+  const sessionTypeOptions = activeSessionTypes.length > 0
+    ? activeSessionTypes
+    : [{ id: "stype-fallback", clinicId: "", name: "Sesion de tratamiento", isActive: true, sortOrder: 1 }]
+  const defaultSessionType = sessionTypeOptions[0]?.name ?? "Sesion de tratamiento"
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [measurements, setMeasurements] = useState<SessionMeasurement[]>([])
   const [patientSearch, setPatientSearch] = useState("")
@@ -108,7 +102,7 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
       professionalName: "",
       date: format(new Date(), "yyyy-MM-dd"),
       duration: 45,
-      type: "Sesion de tratamiento",
+      type: defaultSessionType,
       objectives: "",
       techniques: "",
       evolution: "",
@@ -185,11 +179,18 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
     if (templateId) {
       const template = templates.find((t) => t.id === templateId)
       if (template) {
+        const normalized = template.name.toLowerCase()
+        const matchedType =
+          sessionTypeOptions.find((item) => item.name.toLowerCase() === normalized)
+          ?? sessionTypeOptions.find((item) => normalized.includes(item.name.toLowerCase()))
+          ?? sessionTypeOptions[0]
         setValue("objectives", template.objectives, { shouldDirty: true })
         setValue("techniques", "", { shouldDirty: true })
         setValue("evolution", "", { shouldDirty: true })
         setValue("notes", "", { shouldDirty: true })
-        setValue("type", mapTemplateToSessionType(template.name), { shouldDirty: true, shouldValidate: true })
+        if (matchedType) {
+          setValue("type", matchedType.name, { shouldDirty: true, shouldValidate: true })
+        }
       }
     }
   }
@@ -383,8 +384,8 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {SESSION_TYPE_OPTIONS.map((type) => (
-                    <SelectItem key={type} value={type}>{type}</SelectItem>
+                  {sessionTypeOptions.map((sessionType) => (
+                    <SelectItem key={sessionType.id} value={sessionType.name}>{sessionType.name}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

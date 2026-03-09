@@ -91,7 +91,7 @@ export function AppointmentForm({
   onSubmit,
   onDelete,
 }: AppointmentFormProps) {
-  const { patients, branches } = useClinic()
+  const { patients, branches, sessionTypes } = useClinic()
   const [scheduleWarningOpen, setScheduleWarningOpen] = useState(false)
   const [pendingData, setPendingData] = useState<AppointmentFormData | null>(null)
   const [scheduleWarningMessage, setScheduleWarningMessage] = useState("")
@@ -110,6 +110,20 @@ export function AppointmentForm({
       : activePatients),
     [activePatients, appointment, patients],
   )
+  const activeSessionTypes = useMemo(
+    () => sessionTypes.filter((item) => item.isActive).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
+    [sessionTypes],
+  )
+  const selectableSessionTypes = useMemo(
+    () => (appointment
+      ? Array.from(new Map([...activeSessionTypes, ...sessionTypes.filter((item) => item.name === appointment.type)].map((item) => [item.name, item])).values())
+      : activeSessionTypes),
+    [activeSessionTypes, appointment, sessionTypes],
+  )
+  const sessionTypeOptions = selectableSessionTypes.length > 0
+    ? selectableSessionTypes
+    : [{ id: "stype-fallback", clinicId: "", name: "Sesion de tratamiento", isActive: true, sortOrder: 1 }]
+  const defaultSessionType = sessionTypeOptions[0]?.name ?? "Sesion de tratamiento"
 
   const {
     register,
@@ -127,7 +141,7 @@ export function AppointmentForm({
       date: appointment?.date ?? defaultDate ?? "",
       startTime: appointment?.startTime ?? defaultTime ?? "",
       endTime: appointment?.endTime ?? "",
-      type: appointment?.type ?? "Sesion de tratamiento",
+      type: appointment?.type ?? defaultSessionType,
       status: appointment?.status ?? "programado",
       notes: appointment?.notes ?? "",
     },
@@ -201,11 +215,11 @@ export function AppointmentForm({
       date: appointment?.date ?? defaultDate ?? "",
       startTime: appointment?.startTime ?? defaultTime ?? "",
       endTime: appointment?.endTime ?? (appointment?.startTime ?? defaultTime ? addMinutesToTime(appointment?.startTime ?? defaultTime ?? "", 60) : ""),
-      type: appointment?.type ?? "Sesion de tratamiento",
+      type: appointment?.type ?? defaultSessionType,
       status: appointment?.status ?? "programado",
       notes: appointment?.notes ?? "",
     })
-  }, [appointment, currentBranchId, defaultBranchId, defaultDate, defaultTime, open, reset])
+  }, [appointment, currentBranchId, defaultBranchId, defaultDate, defaultSessionType, defaultTime, open, reset])
 
   useEffect(() => {
     if (!open) {
@@ -287,10 +301,11 @@ export function AppointmentForm({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Sesion de tratamiento">Sesion de tratamiento</SelectItem>
-                  <SelectItem value="Evaluacion inicial">Evaluacion inicial</SelectItem>
-                  <SelectItem value="Control">Control</SelectItem>
-                  <SelectItem value="Alta">Alta</SelectItem>
+                  {sessionTypeOptions.map((sessionType) => (
+                    <SelectItem key={sessionType.id} value={sessionType.name}>
+                      {sessionType.name}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
