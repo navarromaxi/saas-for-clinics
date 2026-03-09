@@ -203,23 +203,30 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
                   return (
                     <div
                       key={`${dateStr}-${hour}`}
-                      className="min-h-[52px] border-l p-0.5 cursor-pointer hover:bg-muted/30 transition-colors"
+                      className="relative h-[52px] border-l p-0.5 cursor-pointer hover:bg-muted/30 transition-colors"
                       onClick={() => !dayAppts.length && onSelectSlot?.(dateStr, hour)}
                     >
-                      {dayAppts.map((apt) => (
-                        <button
-                          key={apt.id}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            onSelectAppointment?.(apt)
-                          }}
-                          className={`w-full rounded-md border px-1.5 py-1 text-left text-xs mb-0.5 ${statusColors[apt.status]}`}
-                        >
-                          <p className="font-medium truncate">{getPatientName(apt.patientId)}</p>
-                          <p className="opacity-70">{apt.startTime}-{apt.endTime}</p>
-                          {apt.professionalName ? <p className="opacity-70 truncate">Prof: {apt.professionalName}</p> : null}
-                        </button>
-                      ))}
+                      <div className="pointer-events-none absolute inset-0.5 overflow-hidden">
+                        {dayAppts.map((apt, index) => {
+                          const minute = Number(apt.startTime.split(":")[1] ?? 0)
+                          const topOffset = Math.min(36, Math.max(0, Math.round((minute / 60) * 40) + index * 2))
+                          return (
+                            <button
+                              key={apt.id}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                onSelectAppointment?.(apt)
+                              }}
+                              title={apt.professionalName ? `Profesional: ${apt.professionalName}` : undefined}
+                              className={`pointer-events-auto absolute left-0 right-0 rounded-md border px-1.5 py-0.5 text-left text-[10px] leading-tight ${statusColors[apt.status]}`}
+                              style={{ top: `${topOffset}px` }}
+                            >
+                              <p className="font-medium truncate">{getPatientName(apt.patientId)}</p>
+                              <p className="truncate opacity-70">{apt.startTime}-{apt.endTime}</p>
+                            </button>
+                          )
+                        })}
+                      </div>
                     </div>
                   )
                 })}
