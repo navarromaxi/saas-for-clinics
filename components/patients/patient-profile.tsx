@@ -1,6 +1,6 @@
 ﻿"use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowLeft, Phone, Mail, MapPin, Calendar, Paperclip, FileImage, FileText, FileDown, FilePlus2, Eye } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -24,12 +24,15 @@ import { getPackageUsage, isPackagePayment } from "@/lib/payment-packages"
 
 interface PatientProfileProps {
   patient: Patient
+  initialTab?: "historia" | "sesiones" | "pagos" | "informes" | "datos"
 }
 
-export function PatientProfile({ patient }: PatientProfileProps) {
+type PatientTab = "historia" | "sesiones" | "pagos" | "informes" | "datos"
+
+export function PatientProfile({ patient, initialTab = "historia" }: PatientProfileProps) {
   const router = useRouter()
   const { updatePatient, getPatientSessions, getPatientPayments, addPatientReport, getPatientReports } = useClinic()
-  const [activeTab, setActiveTab] = useState("historia")
+  const [activeTab, setActiveTab] = useState<PatientTab>(initialTab)
   const [selectedSession, setSelectedSession] = useState<Session | null>(null)
   const [reportDialogOpen, setReportDialogOpen] = useState(false)
 
@@ -39,6 +42,12 @@ export function PatientProfile({ patient }: PatientProfileProps) {
   const measurementComparisons = getMeasurementComparisonsBySession(sessions)
   const age = differenceInYears(new Date(), parseISO(patient.dateOfBirth))
   const patientAttachments = Array.isArray(patient.attachments) ? patient.attachments : []
+
+  useEffect(() => {
+    if (initialTab !== activeTab) {
+      setActiveTab(initialTab)
+    }
+  }, [activeTab, initialTab])
 
   const formatPaymentMethod = (method: string, cardType?: string, cardBrand?: string) => {
     if (method === "tarjeta") {
@@ -334,6 +343,9 @@ export function PatientProfile({ patient }: PatientProfileProps) {
           </div>
         </div>
         <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setActiveTab("datos")}>
+            Editar datos
+          </Button>
           <Button variant="outline" onClick={() => setReportDialogOpen(true)}>
             <FilePlus2 className="mr-2 h-4 w-4" />
             Emitir informe
@@ -442,7 +454,14 @@ export function PatientProfile({ patient }: PatientProfileProps) {
         </CardContent>
       </Card>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => {
+          if (value === "historia" || value === "sesiones" || value === "pagos" || value === "informes" || value === "datos") {
+            setActiveTab(value)
+          }
+        }}
+      >
         <TabsList>
           <TabsTrigger value="historia">Historia clinica</TabsTrigger>
           <TabsTrigger value="sesiones">Sesiones ({sessions.length})</TabsTrigger>

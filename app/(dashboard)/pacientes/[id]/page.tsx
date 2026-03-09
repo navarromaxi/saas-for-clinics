@@ -8,8 +8,15 @@ import { getCurrentClinicContext } from "@/lib/supabase/context"
 import { fetchPatientByIdFromSupabase } from "@/lib/supabase/patients"
 import type { Patient } from "@/lib/types"
 
-export default function PatientDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default function PatientDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams?: { tab?: string }
+}) {
   const { id } = use(params)
+  const initialTab = searchParams?.tab === "datos" ? "datos" : "historia"
   const { authReady, getPatient, isAuthenticated } = useClinic()
   const supabaseEnabled = isSupabaseConfigured()
   const storePatient = getPatient(id)
@@ -76,5 +83,5 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
     )
   }
 
-  return <PatientProfile patient={patient} />
+  return <PatientProfile patient={patient} initialTab={initialTab} />
 }
