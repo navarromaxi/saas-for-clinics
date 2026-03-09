@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import { z } from "zod"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
-import { format } from "date-fns"
+import { format, parseISO } from "date-fns"
 import { Plus, Pencil, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { useClinic } from "@/lib/store"
@@ -48,6 +48,7 @@ const expenseSchema = z.object({
 })
 
 type ExpenseFormData = z.infer<typeof expenseSchema>
+type ExpensePeriodFilter = "todos" | "mes_actual" | "mes_especifico" | "anio_actual" | "anio_anterior"
 
 export default function GastosPage() {
   const PAGE_SIZE = 10
@@ -55,6 +56,9 @@ export default function GastosPage() {
   const activeBranches = branches.filter((branch) => branch.isActive)
   const [search, setSearch] = useState("")
   const [categoryFilter, setCategoryFilter] = useState<string>("todas")
+  const [branchFilter, setBranchFilter] = useState<string>("todas")
+  const [periodFilter, setPeriodFilter] = useState<ExpensePeriodFilter>("mes_actual")
+  const [selectedMonth, setSelectedMonth] = useState(format(new Date(), "yyyy-MM"))
   const [formOpen, setFormOpen] = useState(false)
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
@@ -72,7 +76,22 @@ export default function GastosPage() {
   })
 
   const filteredExpenses = useMemo(() => {
+    const currentMonth = format(new Date(), "yyyy-MM")
+    const currentYear = format(new Date(), "yyyy")
+    const previousYear = String(Number(currentYear) - 1)
+
     let result = [...expenses]
+    result = result.filter((expense) => {
+      if (periodFilter === "todos") return true
+      if (periodFilter === "mes_actual") return expense.date.startsWith(currentMonth)
+      if (periodFilter === "mes_especifico") return expense.date.startsWith(selectedMonth)
+      if (periodFilter === "anio_actual") return expense.date.startsWith(currentYear)
+      if (periodFilter === "anio_anterior") return expense.date.startsWith(previousYear)
+      return true
+    })
+    if (branchFilter !== "todas") {
+      result = result.filter((expense) => expense.branchId === branchFilter)
+    }
     if (search) {
       const q = search.toLowerCase()
       result = result.filter((expense) =>
@@ -84,31 +103,54 @@ export default function GastosPage() {
       result = result.filter((expense) => expense.category === categoryFilter)
     }
     return result.sort((a, b) => b.date.localeCompare(a.date))
-  }, [categoryFilter, expenses, search])
+  }, [branchFilter, categoryFilter, expenses, periodFilter, search, selectedMonth])
 
   const visibleExpenses = filteredExpenses.slice(0, visibleCount)
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE)
-  }, [search, categoryFilter])
+  }, [search, categoryFilter, branchFilter, periodFilter, selectedMonth])
 
-  const monthExpense = useMemo(() => {
-    const currentMonth = format(new Date(), "yyyy-MM")
-    return expenses
-      .filter((expense) => expense.date.startsWith(currentMonth))
-      .reduce((sum, expense) => sum + expense.amount, 0)
-  }, [expenses])
+  const periodExpense = useMemo(
+    () => filteredExpenses.reduce((sum, expense) => sum + expense.amount, 0),
+    [filteredExpenses],
+  )
 
   const groupedByCategory = useMemo(() => {
     const summary = new Map<string, number>()
-    for (const expense of expenses) {
+    for (const expense of filteredExpenses) {
       const current = summary.get(expense.category) ?? 0
       summary.set(expense.category, current + expense.amount)
     }
     return Array.from(summary.entries())
       .map(([category, amount]) => ({ category, amount }))
       .sort((a, b) => b.amount - a.amount)
+  }, [filteredExpenses])
+
+  const availableMonths = useMemo(() => {
+    const months = new Set<string>()
+    for (const expense of expenses) {
+      if (expense.date?.length >= 7) months.add(expense.date.slice(0, 7))
+    }
+    if (months.size === 0) months.add(format(new Date(), "yyyy-MM"))
+    return Array.from(months).sort((a, b) => b.localeCompare(a))
   }, [expenses])
+
+  const periodLabel = useMemo(() => {
+    if (periodFilter === "todos") return "todos los periodos"
+    if (periodFilter === "mes_actual") return "el mes actual"
+    if (periodFilter === "mes_especifico") {
+      const parsed = parseISO(`${selectedMonth}-01`)
+      return Number.isNaN(parsed.getTime()) ? "el mes seleccionado" : format(parsed, "MMMM yyyy")
+    }
+    if (periodFilter === "anio_actual") return "el ano actual"
+    return "el ano anterior"
+  }, [periodFilter, selectedMonth])
+
+  const branchLabel =
+    branchFilter === "todas"
+      ? "todas las sucursales"
+      : activeBranches.find((branch) => branch.id === branchFilter)?.name ?? "la sucursal seleccionada"
 
   const openCreate = () => {
     setEditingExpense(null)
@@ -159,14 +201,16 @@ export default function GastosPage() {
       <div className="grid gap-4 sm:grid-cols-2">
         <Card>
           <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground">Gasto del mes actual</p>
-            <p className="text-2xl font-bold text-rose-600">${monthExpense.toLocaleString("es-AR")}</p>
+            <p className="text-sm text-muted-foreground">Gasto de {periodLabel}</p>
+            <p className="text-2xl font-bold text-rose-600">${periodExpense.toLocaleString("es-AR")}</p>
+            <p className="text-xs text-muted-foreground">{branchLabel}</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground">Categorias registradas</p>
+            <p className="text-sm text-muted-foreground">Categorias con gastos</p>
             <p className="text-2xl font-bold">{groupedByCategory.length}</p>
+            <p className="text-xs text-muted-foreground">{branchLabel}</p>
           </CardContent>
         </Card>
       </div>
@@ -190,6 +234,45 @@ export default function GastosPage() {
             ))}
           </SelectContent>
         </Select>
+        <Select value={branchFilter} onValueChange={setBranchFilter}>
+          <SelectTrigger className="w-[190px]">
+            <SelectValue placeholder="Sucursal" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todas">Todas las sucursales</SelectItem>
+            {activeBranches.map((branch) => (
+              <SelectItem key={branch.id} value={branch.id}>
+                {branch.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={periodFilter} onValueChange={(value) => setPeriodFilter(value as ExpensePeriodFilter)}>
+          <SelectTrigger className="w-[190px]">
+            <SelectValue placeholder="Periodo" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="mes_actual">Mes actual</SelectItem>
+            <SelectItem value="mes_especifico">Mes especifico</SelectItem>
+            <SelectItem value="anio_actual">Ano actual</SelectItem>
+            <SelectItem value="anio_anterior">Ano anterior</SelectItem>
+            <SelectItem value="todos">Todos</SelectItem>
+          </SelectContent>
+        </Select>
+        {periodFilter === "mes_especifico" && (
+          <Select value={selectedMonth} onValueChange={setSelectedMonth}>
+            <SelectTrigger className="w-[190px]">
+              <SelectValue placeholder="Seleccionar mes" />
+            </SelectTrigger>
+            <SelectContent>
+              {availableMonths.map((month) => (
+                <SelectItem key={month} value={month}>
+                  {format(parseISO(`${month}-01`), "MMMM yyyy")}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </div>
 
       <div className="rounded-lg border bg-card">
