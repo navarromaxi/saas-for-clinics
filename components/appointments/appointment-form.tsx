@@ -226,7 +226,7 @@ export function AppointmentForm({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{appointment ? "Editar turno" : "Nuevo turno"}</DialogTitle>
           </DialogHeader>
@@ -331,7 +331,7 @@ export function AppointmentForm({
             <Textarea {...register("notes")} rows={2} placeholder="Notas sobre el turno..." />
           </div>
 
-            <div className="flex justify-end gap-2">
+            <div className="sticky bottom-0 z-10 flex justify-end gap-2 border-t bg-background/95 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
               {appointment && onDelete && (
                 <Button type="button" variant="destructive" onClick={onDelete} disabled={isSubmitting}>
                   Eliminar turno

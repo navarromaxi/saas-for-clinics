@@ -207,25 +207,26 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
                       onClick={() => !dayAppts.length && onSelectSlot?.(dateStr, hour)}
                     >
                       <div className="pointer-events-none absolute inset-0.5 overflow-hidden">
-                        {dayAppts.map((apt, index) => {
-                          const minute = Number(apt.startTime.split(":")[1] ?? 0)
-                          const topOffset = Math.min(36, Math.max(0, Math.round((minute / 60) * 40) + index * 2))
-                          return (
-                            <button
-                              key={apt.id}
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                onSelectAppointment?.(apt)
-                              }}
-                              title={apt.professionalName ? `Profesional: ${apt.professionalName}` : undefined}
-                              className={`pointer-events-auto absolute left-0 right-0 rounded-md border px-1.5 py-0.5 text-left text-[10px] leading-tight ${statusColors[apt.status]}`}
-                              style={{ top: `${topOffset}px` }}
-                            >
-                              <p className="font-medium truncate">{getPatientName(apt.patientId)}</p>
-                              <p className="truncate opacity-70">{apt.startTime}-{apt.endTime}</p>
-                            </button>
-                          )
-                        })}
+                        {dayAppts.slice(0, 2).map((apt, index) => (
+                          <button
+                            key={apt.id}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              onSelectAppointment?.(apt)
+                            }}
+                            title={apt.professionalName ? `Profesional: ${apt.professionalName}` : undefined}
+                            className={`pointer-events-auto absolute left-0 right-0 rounded-md border px-1.5 py-0.5 text-left text-[10px] leading-tight ${statusColors[apt.status]}`}
+                            style={{ top: `${index * 23}px` }}
+                          >
+                            <p className="font-medium truncate">{getPatientName(apt.patientId)}</p>
+                            <p className="truncate opacity-70">{apt.startTime}-{apt.endTime}</p>
+                          </button>
+                        ))}
+                        {dayAppts.length > 2 ? (
+                          <span className="absolute bottom-0 right-0 rounded bg-muted px-1 text-[10px] text-muted-foreground">
+                            +{dayAppts.length - 2}
+                          </span>
+                        ) : null}
                       </div>
                     </div>
                   )
