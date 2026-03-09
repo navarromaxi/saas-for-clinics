@@ -127,23 +127,27 @@ type PaymentFormSubmitData = Omit<PaymentFormData, "method" | "cardType" | "card
 interface PaymentFormProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  paymentToEdit?: Payment | null
   onSubmit: (data: PaymentFormSubmitData) => void
 }
 
-export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) {
-  const { clinic, patients, sessions, branches } = useClinic()
-  const supabaseEnabled = isSupabaseConfigured()
-  const activeBranches = branches.filter((branch) => branch.isActive)
-  const [patientSearch, setPatientSearch] = useState("")
-  const [attachments, setAttachments] = useState<Attachment[]>([])
-  const [uploading, setUploading] = useState(false)
+function mapPaymentMethodToFormMethod(payment?: Payment): PaymentFormData["method"] {
+  if (!payment) return "efectivo"
+  if (payment.method === "tarjeta") {
+    return payment.cardType === "debito" ? "tarjeta_debito" : "tarjeta_credito"
+  }
+  if (payment.method === "efectivo" || payment.method === "transferencia" || payment.method === "seguro") {
+    return payment.method
+  }
+  return "efectivo"
+}
 
-  const form = useForm<PaymentFormData>({
-    resolver: zodResolver(paymentSchema),
-    defaultValues: {
+function getDefaultValues(activeBranchId?: string, paymentToEdit?: Payment | null): PaymentFormData {
+  if (!paymentToEdit) {
+    return {
       patientId: "",
       paymentKind: "individual",
-      branchId: activeBranches[0]?.id ?? "",
+      branchId: activeBranchId ?? "",
       sessionId: "",
       amount: 15000,
       accountName: "",
@@ -153,7 +157,36 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
       status: "pagado",
       date: format(new Date(), "yyyy-MM-dd"),
       description: "",
-    },
+    }
+  }
+
+  return {
+    patientId: paymentToEdit.patientId,
+    paymentKind: paymentToEdit.paymentKind ?? "individual",
+    branchId: paymentToEdit.branchId ?? activeBranchId ?? "",
+    sessionId: paymentToEdit.sessionId ?? "",
+    amount: paymentToEdit.amount,
+    accountName: paymentToEdit.accountName ?? "",
+    packageSessionsTotal: paymentToEdit.packageSessionsTotal,
+    method: mapPaymentMethodToFormMethod(paymentToEdit),
+    cardBrand: paymentToEdit.cardBrand,
+    status: paymentToEdit.status,
+    date: paymentToEdit.date,
+    description: paymentToEdit.description ?? "",
+  }
+}
+
+export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: PaymentFormProps) {
+  const { clinic, patients, sessions, branches } = useClinic()
+  const supabaseEnabled = isSupabaseConfigured()
+  const activeBranches = branches.filter((branch) => branch.isActive)
+  const [patientSearch, setPatientSearch] = useState("")
+  const [attachments, setAttachments] = useState<Attachment[]>([])
+  const [uploading, setUploading] = useState(false)
+
+  const form = useForm<PaymentFormData>({
+    resolver: zodResolver(paymentSchema),
+    defaultValues: getDefaultValues(activeBranches[0]?.id),
   })
 
   const selectedPatientId = form.watch("patientId")
@@ -175,9 +208,10 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
 
   useEffect(() => {
     if (!open) return
-    setAttachments([])
+    form.reset(getDefaultValues(activeBranches[0]?.id, paymentToEdit))
+    setAttachments(paymentToEdit?.attachments ?? [])
     setPatientSearch("")
-  }, [open])
+  }, [activeBranches, form, open, paymentToEdit])
 
   const filteredPatients = useMemo(() => {
     if (!patientSearch.trim()) return patients
@@ -243,11 +277,16 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
       sessionId: data.paymentKind === "cuponera" ? undefined : data.sessionId,
       accountName: data.paymentKind === "cuponera" ? (data.accountName || "") : undefined,
       packageSessionsTotal: data.paymentKind === "cuponera" ? data.packageSessionsTotal : undefined,
-      linkedSessionIds: data.paymentKind === "cuponera" ? [] : undefined,
+      linkedSessionIds:
+        data.paymentKind === "cuponera"
+          ? paymentToEdit?.paymentKind === "cuponera"
+            ? (paymentToEdit.linkedSessionIds ?? [])
+            : []
+          : undefined,
       attachments,
     }
     onSubmit(submitData)
-    form.reset()
+    form.reset(getDefaultValues(activeBranches[0]?.id))
     setAttachments([])
     onOpenChange(false)
   }
@@ -260,7 +299,7 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-[500px]">
         <DialogHeader>
-          <DialogTitle>Registrar pago</DialogTitle>
+          <DialogTitle>{paymentToEdit ? "Editar pago" : "Registrar pago"}</DialogTitle>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(handleSubmit, handleError)} className="flex flex-col gap-4">
@@ -551,7 +590,7 @@ export function PaymentForm({ open, onOpenChange, onSubmit }: PaymentFormProps) 
                 Cancelar
               </Button>
               <Button type="submit" disabled={form.formState.isSubmitting || uploading}>
-                {form.formState.isSubmitting ? "Guardando..." : "Registrar pago"}
+                {form.formState.isSubmitting ? "Guardando..." : paymentToEdit ? "Guardar cambios" : "Registrar pago"}
               </Button>
             </div>
           </form>

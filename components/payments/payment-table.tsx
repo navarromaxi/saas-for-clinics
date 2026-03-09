@@ -2,7 +2,7 @@
 
 import { format } from "date-fns"
 import { es } from "date-fns/locale"
-import { MoreHorizontal, Trash2, Eye, Paperclip } from "lucide-react"
+import { MoreHorizontal, Trash2, Eye, Paperclip, Pencil } from "lucide-react"
 import {
   Table,
   TableBody,
@@ -41,10 +41,11 @@ const cardTypeLabels: Record<string, string> = {
 interface PaymentTableProps {
   payments: Payment[]
   onDelete: (id: string) => void
+  onEdit: (payment: Payment) => void
   onViewPatient?: (patientId: string) => void
 }
 
-export function PaymentTable({ payments, onDelete, onViewPatient }: PaymentTableProps) {
+export function PaymentTable({ payments, onDelete, onEdit, onViewPatient }: PaymentTableProps) {
   const { patients, branches } = useClinic()
 
   if (payments.length === 0) {
@@ -155,6 +156,10 @@ export function PaymentTable({ payments, onDelete, onViewPatient }: PaymentTable
                           Ver paciente
                         </DropdownMenuItem>
                       )}
+                      <DropdownMenuItem onClick={() => onEdit(payment)}>
+                        <Pencil className="mr-2 h-4 w-4" />
+                        Editar
+                      </DropdownMenuItem>
                       <DropdownMenuItem
                         className="text-destructive"
                         onClick={() => onDelete(payment.id)}

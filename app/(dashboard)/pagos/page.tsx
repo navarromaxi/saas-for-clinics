@@ -18,13 +18,15 @@ import { PaymentForm } from "@/components/payments/payment-form"
 import { PaymentSummary } from "@/components/payments/payment-summary"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { useClinic } from "@/lib/store"
+import type { Payment } from "@/lib/types"
 import { toast } from "sonner"
 
 export default function PagosPage() {
   const PAGE_SIZE = 10
   const router = useRouter()
-  const { payments, patients, addPayment, deletePayment } = useClinic()
+  const { payments, patients, addPayment, updatePayment, deletePayment } = useClinic()
   const [formOpen, setFormOpen] = useState(false)
+  const [editingPayment, setEditingPayment] = useState<Payment | null>(null)
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState<string>("todos")
@@ -102,7 +104,13 @@ export default function PagosPage() {
           <Printer className="mr-2 h-4 w-4" />
           Exportar PDF
         </Button>
-        <Button onClick={() => setFormOpen(true)} className="no-print">
+        <Button
+          onClick={() => {
+            setEditingPayment(null)
+            setFormOpen(true)
+          }}
+          className="no-print"
+        >
           <Plus className="mr-2 h-4 w-4" />
           Nuevo pago
         </Button>
@@ -145,6 +153,10 @@ export default function PagosPage() {
       <PaymentTable
         payments={visiblePayments}
         onDelete={(id) => setDeleteId(id)}
+        onEdit={(payment) => {
+          setEditingPayment(payment)
+          setFormOpen(true)
+        }}
         onViewPatient={(patientId) => router.push(`/pacientes/${patientId}`)}
       />
 
@@ -158,8 +170,17 @@ export default function PagosPage() {
 
       <PaymentForm
         open={formOpen}
-        onOpenChange={setFormOpen}
+        onOpenChange={(open) => {
+          setFormOpen(open)
+          if (!open) setEditingPayment(null)
+        }}
+        paymentToEdit={editingPayment}
         onSubmit={(data) => {
+          if (editingPayment) {
+            updatePayment(editingPayment.id, data)
+            toast.success("Pago actualizado correctamente")
+            return
+          }
           addPayment(data)
           toast.success(data.paymentKind === "cuponera" ? "Cuponera registrada correctamente" : "Pago registrado correctamente")
         }}
