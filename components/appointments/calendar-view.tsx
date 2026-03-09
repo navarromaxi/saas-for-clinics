@@ -30,8 +30,6 @@ interface CalendarViewProps {
   onSelectAppointment?: (appointment: Appointment) => void
 }
 
-const HOURS = Array.from({ length: 11 }, (_, i) => `${String(8 + i).padStart(2, "0")}:00`)
-
 const statusColors: Record<string, string> = {
   programado: "bg-primary/10 border-primary/30 text-primary",
   realizado: "bg-emerald-50 border-emerald-200 text-emerald-700",
@@ -39,8 +37,10 @@ const statusColors: Record<string, string> = {
   no_asistio: "bg-gray-50 border-gray-200 text-gray-500",
 }
 
+const dayKeys = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"] as const
+
 export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: CalendarViewProps) {
-  const { appointments, patients } = useClinic()
+  const { appointments, patients, branches } = useClinic()
   const [currentDate, setCurrentDate] = useState(new Date())
   const [view, setView] = useState<"week" | "month">("week")
 
@@ -51,6 +51,61 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
   const monthEnd = endOfMonth(currentDate)
   const monthDays = eachDayOfInterval({ start: monthStart, end: monthEnd })
   const startPadding = (getDay(monthStart) + 6) % 7
+  const selectedBranch = branches.find((branch) => branch.id === branchId)
+
+  const weekAppointments = appointments.filter((appointment) => {
+    if (branchId && appointment.branchId !== branchId) return false
+    return weekDays.some((day) => appointment.date === format(day, "yyyy-MM-dd"))
+  })
+
+  const toHour = (time: string) => {
+    const [hour] = time.split(":")
+    const parsed = Number(hour)
+    return Number.isNaN(parsed) ? 0 : parsed
+  }
+
+  const scheduleStartHour = selectedBranch
+    ? weekDays
+        .map((day) => {
+          const dayName = dayKeys[getDay(day)]
+          const schedule = selectedBranch.schedule[dayName]
+          if (!schedule?.enabled) return Number.POSITIVE_INFINITY
+          return toHour(schedule.start)
+        })
+        .reduce((min, hour) => Math.min(min, hour), Number.POSITIVE_INFINITY)
+    : Number.POSITIVE_INFINITY
+
+  const scheduleEndHour = selectedBranch
+    ? weekDays
+        .map((day) => {
+          const dayName = dayKeys[getDay(day)]
+          const schedule = selectedBranch.schedule[dayName]
+          if (!schedule?.enabled) return Number.NEGATIVE_INFINITY
+          return toHour(schedule.end)
+        })
+        .reduce((max, hour) => Math.max(max, hour), Number.NEGATIVE_INFINITY)
+    : Number.NEGATIVE_INFINITY
+
+  const appointmentStartHour = weekAppointments.length > 0
+    ? Math.min(...weekAppointments.map((appointment) => toHour(appointment.startTime)))
+    : Number.POSITIVE_INFINITY
+  const appointmentEndHour = weekAppointments.length > 0
+    ? Math.max(...weekAppointments.map((appointment) => toHour(appointment.endTime)))
+    : Number.NEGATIVE_INFINITY
+
+  const visibleStartHour = Math.max(
+    6,
+    Math.min(8, scheduleStartHour, appointmentStartHour),
+  )
+  const visibleEndHour = Math.min(
+    23,
+    Math.max(20, scheduleEndHour, appointmentEndHour),
+  )
+
+  const hours = Array.from(
+    { length: Math.max(visibleEndHour - visibleStartHour + 1, 1) },
+    (_, index) => `${String(visibleStartHour + index).padStart(2, "0")}:00`,
+  )
 
   const getPatientName = (patientId: string) => {
     const patient = patients.find((p) => p.id === patientId)
@@ -137,7 +192,7 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
               ))}
             </div>
             {/* Time Grid */}
-            {HOURS.map((hour) => (
+            {hours.map((hour) => (
               <div key={hour} className="grid grid-cols-[60px_repeat(7,1fr)] border-b last:border-b-0">
                 <div className="p-2 text-xs text-muted-foreground text-right pr-3 pt-1">{hour}</div>
                 {weekDays.map((day) => {
