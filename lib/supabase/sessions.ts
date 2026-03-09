@@ -7,6 +7,7 @@ type SessionRow = {
   clinic_id: string
   branch_id: string | null
   patient_id: string
+  professional_name: string | null
   date: string
   duration: number
   type: string
@@ -64,6 +65,7 @@ function mapSessionRow(row: SessionRow, documents: Attachment[]): Session {
     patientId: row.patient_id,
     clinicId: row.clinic_id,
     branchId: row.branch_id ?? undefined,
+    professionalName: row.professional_name ?? undefined,
     date: row.date,
     duration: row.duration,
     type: row.type,
@@ -83,6 +85,7 @@ function mapSessionToInsert(session: Omit<Session, "id" | "clinicId" | "createdA
     clinic_id: clinicId,
     branch_id: session.branchId ?? null,
     patient_id: session.patientId,
+    professional_name: session.professionalName ?? null,
     date: session.date,
     duration: session.duration,
     type: session.type,
@@ -99,7 +102,13 @@ function isMissingBranchColumnError(error: any): boolean {
   const code = String(error?.code ?? "")
   const details = String(error?.details ?? "").toLowerCase()
   const message = String(error?.message ?? "").toLowerCase()
-  return code === "42703" || details.includes("branch_id") || message.includes("branch_id")
+  return (
+    code === "42703" ||
+    details.includes("branch_id") ||
+    message.includes("branch_id") ||
+    details.includes("professional_name") ||
+    message.includes("professional_name")
+  )
 }
 
 async function replaceSessionDocuments(clinicId: string, sessionId: string, attachments: Attachment[]) {
@@ -213,6 +222,7 @@ export async function updateSessionInSupabase(id: string, data: Partial<Session>
   const payload: Record<string, unknown> = {}
   if (data.patientId !== undefined) payload.patient_id = data.patientId
   if (data.branchId !== undefined) payload.branch_id = data.branchId || null
+  if (data.professionalName !== undefined) payload.professional_name = data.professionalName || null
   if (data.date !== undefined) payload.date = data.date
   if (data.duration !== undefined) payload.duration = data.duration
   if (data.type !== undefined) payload.type = data.type
@@ -228,7 +238,10 @@ export async function updateSessionInSupabase(id: string, data: Partial<Session>
     if (error && ((data.measurements !== undefined &&
       (String(error.code ?? "") === "42703" || String(error.message ?? "").toLowerCase().includes("measurements"))) || isMissingBranchColumnError(error))) {
       if (data.measurements !== undefined) delete payload.measurements
-      if (isMissingBranchColumnError(error)) delete payload.branch_id
+      if (isMissingBranchColumnError(error)) {
+        delete payload.branch_id
+        delete payload.professional_name
+      }
       const fallback = await supabase.from("sessions").update(payload).eq("id", id)
       error = fallback.error
     }

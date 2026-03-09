@@ -179,7 +179,7 @@ function getDefaultValues(activeBranchId?: string, paymentToEdit?: Payment | nul
 export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: PaymentFormProps) {
   const { clinic, patients, sessions, branches } = useClinic()
   const supabaseEnabled = isSupabaseConfigured()
-  const activeBranches = branches.filter((branch) => branch.isActive)
+  const activeBranches = useMemo(() => branches.filter((branch) => branch.isActive), [branches])
   const [patientSearch, setPatientSearch] = useState("")
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [uploading, setUploading] = useState(false)

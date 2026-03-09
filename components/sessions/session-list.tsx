@@ -80,6 +80,11 @@ export function SessionList({ sessions, onDelete, onOpen }: SessionListProps) {
               <TableCell className="hidden md:table-cell">
                 <div className="flex flex-col gap-1">
                   <Badge variant="outline" className="text-xs w-fit">{session.type}</Badge>
+                  {session.professionalName ? (
+                    <span className="text-xs text-muted-foreground">
+                      Profesional: {session.professionalName}
+                    </span>
+                  ) : null}
                   {session.branchId ? (
                     <span className="text-xs text-muted-foreground">
                       {branches.find((branch) => branch.id === session.branchId)?.name ?? "Sin sucursal"}

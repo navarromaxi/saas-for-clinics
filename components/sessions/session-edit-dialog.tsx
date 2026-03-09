@@ -33,6 +33,7 @@ interface SessionEditDialogProps {
 function createInitialForm(session: Session | null) {
   return {
     branchId: session?.branchId ?? "",
+    professionalName: session?.professionalName ?? "",
     date: session?.date ?? "",
     duration: session?.duration ?? 45,
     type: session?.type ?? "Sesion de tratamiento",
@@ -152,6 +153,7 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
 
     onSave(session.id, {
       branchId: form.branchId || undefined,
+      professionalName: form.professionalName.trim(),
       date: form.date,
       duration: Number(form.duration) || 0,
       type: form.type,
@@ -226,6 +228,16 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
                 </SelectContent>
               </Select>
             </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="sessionEditProfessionalName">Profesional que atiende</Label>
+            <Input
+              id="sessionEditProfessionalName"
+              value={form.professionalName}
+              onChange={(e) => setForm((prev) => ({ ...prev, professionalName: e.target.value }))}
+              placeholder="Ej: Lic. Juan Perez"
+            />
           </div>
 
           <div className="flex flex-col gap-1.5">

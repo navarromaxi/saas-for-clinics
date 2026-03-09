@@ -6,6 +6,7 @@ type AppointmentRow = {
   clinic_id: string
   branch_id: string | null
   patient_id: string
+  professional_name: string | null
   date: string
   start_time: string
   end_time: string
@@ -20,6 +21,7 @@ function mapAppointmentRow(row: AppointmentRow): Appointment {
     clinicId: row.clinic_id,
     branchId: row.branch_id ?? undefined,
     patientId: row.patient_id,
+    professionalName: row.professional_name ?? undefined,
     date: row.date,
     startTime: row.start_time,
     endTime: row.end_time,
@@ -37,6 +39,7 @@ function mapAppointmentToInsert(
     clinic_id: clinicId,
     branch_id: appointment.branchId ?? null,
     patient_id: appointment.patientId,
+    professional_name: appointment.professionalName ?? null,
     date: appointment.date,
     start_time: appointment.startTime,
     end_time: appointment.endTime,
@@ -50,7 +53,13 @@ function isMissingBranchColumnError(error: any): boolean {
   const code = String(error?.code ?? "")
   const details = String(error?.details ?? "").toLowerCase()
   const message = String(error?.message ?? "").toLowerCase()
-  return code === "42703" || details.includes("branch_id") || message.includes("branch_id")
+  return (
+    code === "42703" ||
+    details.includes("branch_id") ||
+    message.includes("branch_id") ||
+    details.includes("professional_name") ||
+    message.includes("professional_name")
+  )
 }
 
 export async function fetchAppointmentsFromSupabase(clinicId: string): Promise<Appointment[]> {
@@ -95,6 +104,7 @@ export async function updateAppointmentInSupabase(id: string, data: Partial<Appo
 
   if (data.patientId !== undefined) payload.patient_id = data.patientId
   if (data.branchId !== undefined) payload.branch_id = data.branchId || null
+  if (data.professionalName !== undefined) payload.professional_name = data.professionalName || null
   if (data.date !== undefined) payload.date = data.date
   if (data.startTime !== undefined) payload.start_time = data.startTime
   if (data.endTime !== undefined) payload.end_time = data.endTime
@@ -105,8 +115,13 @@ export async function updateAppointmentInSupabase(id: string, data: Partial<Appo
   if (Object.keys(payload).length === 0) return
 
   let { error } = await supabase.from("appointments").update(payload).eq("id", id)
-  if (error && isMissingBranchColumnError(error) && "branch_id" in payload) {
+  if (
+    error &&
+    isMissingBranchColumnError(error) &&
+    ("branch_id" in payload || "professional_name" in payload)
+  ) {
     delete payload.branch_id
+    delete payload.professional_name
     const retry = await supabase.from("appointments").update(payload).eq("id", id)
     error = retry.error
   }

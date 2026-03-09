@@ -53,6 +53,7 @@ export default function AgendaPage() {
   const handleSubmit = (data: {
     branchId: string
     patientId: string
+    professionalName: string
     date: string
     startTime: string
     endTime: string

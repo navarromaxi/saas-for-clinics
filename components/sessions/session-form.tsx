@@ -31,6 +31,7 @@ import { getPackageUsage, isPackagePayment } from "@/lib/payment-packages"
 const sessionSchema = z.object({
   branchId: z.string().min(1, "Selecciona una sucursal"),
   patientId: z.string().min(1, "Selecciona un paciente"),
+  professionalName: z.string(),
   date: z.string().min(1, "La fecha es requerida"),
   duration: z.coerce.number().min(15, "La duracion minima es 15 minutos").max(240, "La duracion maxima es 240 minutos"),
   type: z.string().min(1, "El tipo es requerido"),
@@ -104,6 +105,7 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
     defaultValues: {
       branchId: activeBranches[0]?.id ?? "",
       patientId: "",
+      professionalName: "",
       date: format(new Date(), "yyyy-MM-dd"),
       duration: 45,
       type: "Sesion de tratamiento",
@@ -229,6 +231,7 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
   const handleFormSubmit = (data: SessionFormValues) => {
     onSubmit({
       ...data,
+      professionalName: data.professionalName.trim(),
       attachments,
       measurements: measurements.filter((measurement) => measurement.joint.trim() && measurement.movement.trim()),
       packagePaymentId: packagePaymentId === "none" ? undefined : packagePaymentId,
@@ -309,6 +312,15 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
               </p>
             )}
             {errors.patientId && <p className="text-xs text-destructive">{errors.patientId.message}</p>}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="sessionProfessionalName">Profesional que atiende</Label>
+            <Input
+              id="sessionProfessionalName"
+              {...register("professionalName")}
+              placeholder="Ej: Lic. Juan Perez"
+            />
           </div>
 
           {patientId && (

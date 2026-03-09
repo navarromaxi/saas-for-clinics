@@ -63,6 +63,7 @@ export interface Session {
   patientId: string
   clinicId: string
   branchId?: string
+  professionalName?: string
   date: string
   duration: number
   type: string
@@ -90,6 +91,7 @@ export interface Appointment {
   patientId: string
   clinicId: string
   branchId?: string
+  professionalName?: string
   date: string
   startTime: string
   endTime: string

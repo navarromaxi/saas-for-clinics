@@ -42,6 +42,7 @@ const dayKeys = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes",
 const appointmentSchema = z.object({
   branchId: z.string().min(1, "Selecciona una sucursal"),
   patientId: z.string().min(1, "Selecciona un paciente"),
+  professionalName: z.string(),
   date: z.string().min(1, "La fecha es requerida"),
   startTime: z.string().min(1, "La hora de inicio es requerida"),
   endTime: z.string().min(1, "La hora de fin es requerida"),
@@ -122,6 +123,7 @@ export function AppointmentForm({
     defaultValues: {
       branchId: appointment?.branchId ?? currentBranchId ?? defaultBranchId,
       patientId: appointment?.patientId ?? "",
+      professionalName: appointment?.professionalName ?? "",
       date: appointment?.date ?? defaultDate ?? "",
       startTime: appointment?.startTime ?? defaultTime ?? "",
       endTime: appointment?.endTime ?? "",
@@ -159,7 +161,10 @@ export function AppointmentForm({
   }
 
   const submitAppointment = (data: AppointmentFormData) => {
-    onSubmit(data)
+    onSubmit({
+      ...data,
+      professionalName: data.professionalName.trim(),
+    })
     reset()
     setPendingData(null)
     setScheduleWarningMessage("")
@@ -192,6 +197,7 @@ export function AppointmentForm({
     reset({
       branchId: appointment?.branchId ?? currentBranchId ?? defaultBranchId,
       patientId: appointment?.patientId ?? "",
+      professionalName: appointment?.professionalName ?? "",
       date: appointment?.date ?? defaultDate ?? "",
       startTime: appointment?.startTime ?? defaultTime ?? "",
       endTime: appointment?.endTime ?? (appointment?.startTime ?? defaultTime ? addMinutesToTime(appointment?.startTime ?? defaultTime ?? "", 60) : ""),
@@ -257,6 +263,15 @@ export function AppointmentForm({
               </SelectContent>
             </Select>
             {errors.patientId && <p className="text-xs text-destructive">{errors.patientId.message}</p>}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="professionalName">Profesional que atiende</Label>
+            <Input
+              id="professionalName"
+              {...register("professionalName")}
+              placeholder="Ej: Lic. Juan Perez"
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-3">

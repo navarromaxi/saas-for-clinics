@@ -162,6 +162,7 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
                         >
                           <p className="font-medium truncate">{getPatientName(apt.patientId)}</p>
                           <p className="opacity-70">{apt.startTime}-{apt.endTime}</p>
+                          {apt.professionalName ? <p className="opacity-70 truncate">Prof: {apt.professionalName}</p> : null}
                         </button>
                       ))}
                     </div>
@@ -204,6 +205,7 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
                         key={apt.id}
                         onClick={() => onSelectAppointment?.(apt)}
                         className={`rounded px-1 py-0.5 text-[10px] truncate text-left ${statusColors[apt.status]}`}
+                        title={apt.professionalName ? `Profesional: ${apt.professionalName}` : undefined}
                       >
                         {apt.startTime} {getPatientName(apt.patientId).split(" ")[0]}
                       </button>
