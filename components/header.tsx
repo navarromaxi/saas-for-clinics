@@ -14,6 +14,14 @@ import {
 } from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { useClinic } from "@/lib/store"
 import { format, addDays } from "date-fns"
 
@@ -33,7 +41,7 @@ const routeLabels: Record<string, string> = {
 
 export function Header() {
   const pathname = usePathname()
-  const { appointments } = useClinic()
+  const { appointments, patients } = useClinic()
 
   const segments = pathname.split("/").filter(Boolean)
 
@@ -42,6 +50,11 @@ export function Header() {
     (a) => a.date === tomorrow && a.status === "programado"
   )
   const alertCount = tomorrowAppointments.length
+
+  const getPatientName = (patientId: string) => {
+    const patient = patients.find((p) => p.id === patientId)
+    return patient ? `${patient.firstName} ${patient.lastName}` : "Paciente"
+  }
 
   return (
     <header className="flex h-14 items-center gap-3 border-b bg-card px-4">
@@ -67,17 +80,39 @@ export function Header() {
           })}
         </BreadcrumbList>
       </Breadcrumb>
-      <Button variant="ghost" size="icon" className="relative">
-        <Bell className="h-4 w-4" />
-        {alertCount > 0 && (
-          <Badge className="absolute -top-1 -right-1 h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px]">
-            {alertCount}
-          </Badge>
-        )}
-        <span className="sr-only">
-          {alertCount} turnos programados para manana
-        </span>
-      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="relative">
+            <Bell className="h-4 w-4" />
+            {alertCount > 0 && (
+              <Badge className="absolute -top-1 -right-1 h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px]">
+                {alertCount}
+              </Badge>
+            )}
+            <span className="sr-only">
+              {alertCount} turnos programados para manana
+            </span>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-80">
+          <DropdownMenuLabel>Notificaciones</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          {alertCount === 0 ? (
+            <DropdownMenuItem disabled>
+              No hay turnos programados para manana
+            </DropdownMenuItem>
+          ) : (
+            tomorrowAppointments.slice(0, 8).map((appointment) => (
+              <DropdownMenuItem key={appointment.id} className="flex flex-col items-start gap-0.5">
+                <span className="font-medium">{getPatientName(appointment.patientId)}</span>
+                <span className="text-xs text-muted-foreground">
+                  {appointment.startTime} - {appointment.endTime} | {appointment.type}
+                </span>
+              </DropdownMenuItem>
+            ))
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </header>
   )
 }
