@@ -326,7 +326,7 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
         </CardContent>
       </Card>
 
-      <div className="flex justify-end gap-3">
+      <div className="sticky bottom-0 z-10 flex justify-end gap-3 border-t bg-background/95 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
         <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting || isLoading}>Cancelar</Button>
         <Button type="submit" disabled={isSubmitting || isLoading}>
           {isSubmitting || isLoading ? "Guardando..." : patient ? "Guardar cambios" : "Crear paciente"}
