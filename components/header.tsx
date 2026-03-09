@@ -40,7 +40,7 @@ const routeLabels: Record<string, string> = {
 
 export function Header() {
   const pathname = usePathname()
-  const { appointments, patients } = useClinic()
+  const { appointments, patients, branches } = useClinic()
 
   const segments = pathname.split("/").filter(Boolean)
 
@@ -53,6 +53,12 @@ export function Header() {
   const getPatientName = (patientId: string) => {
     const patient = patients.find((p) => p.id === patientId)
     return patient ? `${patient.firstName} ${patient.lastName}` : "Paciente"
+  }
+
+  const getBranchName = (branchId?: string) => {
+    if (!branchId) return "Sin sucursal"
+    const branch = branches.find((b) => b.id === branchId)
+    return branch?.name ?? "Sin sucursal"
   }
 
   return (
@@ -104,6 +110,9 @@ export function Header() {
                 <span className="font-medium">{getPatientName(appointment.patientId)}</span>
                 <span className="text-xs text-muted-foreground">
                   {appointment.startTime} - {appointment.endTime} | {appointment.type}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  Sucursal: {getBranchName(appointment.branchId)}
                 </span>
               </DropdownMenuItem>
             ))
