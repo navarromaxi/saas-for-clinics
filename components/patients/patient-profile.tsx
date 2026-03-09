@@ -44,10 +44,8 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
   const patientAttachments = Array.isArray(patient.attachments) ? patient.attachments : []
 
   useEffect(() => {
-    if (initialTab !== activeTab) {
-      setActiveTab(initialTab)
-    }
-  }, [activeTab, initialTab])
+    setActiveTab(initialTab)
+  }, [initialTab])
 
   const formatPaymentMethod = (method: string, cardType?: string, cardBrand?: string) => {
     if (method === "tarjeta") {
