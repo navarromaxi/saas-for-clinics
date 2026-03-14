@@ -3,6 +3,13 @@
 import { useState } from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { useClinic } from "@/lib/store"
 import {
   format,
@@ -39,10 +46,16 @@ const WEEK_SLOT_BASE_HEIGHT = 72
 const WEEK_SLOT_CARD_HEIGHT = 28
 const WEEK_SLOT_MAX_VISIBLE_APPOINTMENTS = 4
 
+interface OverflowSlot {
+  date: string
+  hour: string
+}
+
 export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: CalendarViewProps) {
   const { appointments, patients, branches } = useClinic()
   const [currentDate, setCurrentDate] = useState(new Date())
   const [view, setView] = useState<"week" | "month">("week")
+  const [overflowSlot, setOverflowSlot] = useState<OverflowSlot | null>(null)
 
   const weekStart = startOfWeek(currentDate, { weekStartsOn: 1 })
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
@@ -143,6 +156,10 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
     const rows = visibleAppointments <= 1 ? 1 : Math.ceil(visibleAppointments / 2)
     return Math.max(WEEK_SLOT_BASE_HEIGHT, rows * WEEK_SLOT_CARD_HEIGHT + 16)
   }
+
+  const overflowAppointments = overflowSlot
+    ? getAppointmentsForHour(overflowSlot.date, overflowSlot.hour)
+    : []
 
   return (
     <div className="flex flex-col gap-4">
@@ -252,13 +269,20 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
                               <p className="truncate opacity-70">{apt.startTime} - {getProfessionalLabel(apt.professionalName)}</p>
                            </button>
                          ))}
-                         {dayAppts.length > WEEK_SLOT_MAX_VISIBLE_APPOINTMENTS ? (
-                           <span className="pointer-events-none absolute bottom-1 right-1 rounded bg-background/95 px-1.5 py-0.5 text-[10px] text-muted-foreground shadow-sm">
-                             +{dayAppts.length - WEEK_SLOT_MAX_VISIBLE_APPOINTMENTS}
-                           </span>
-                         ) : null}
-                       </div>
-                     </div>
+                          {dayAppts.length > WEEK_SLOT_MAX_VISIBLE_APPOINTMENTS ? (
+                            <button
+                              type="button"
+                              className="pointer-events-auto absolute right-1 bottom-1 rounded border bg-background/95 px-1.5 py-0.5 text-[10px] text-muted-foreground shadow-sm transition-colors hover:bg-muted"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setOverflowSlot({ date: dateStr, hour })
+                              }}
+                            >
+                              Ver +{dayAppts.length - WEEK_SLOT_MAX_VISIBLE_APPOINTMENTS}
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
                   )
                 })}
               </div>
@@ -313,6 +337,39 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
           </div>
         </div>
       )}
+
+      <Dialog open={Boolean(overflowSlot)} onOpenChange={(open) => !open && setOverflowSlot(null)}>
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Turnos del horario</DialogTitle>
+            <DialogDescription>
+              {overflowSlot
+                ? `${format(new Date(`${overflowSlot.date}T00:00:00`), "EEEE d 'de' MMMM", { locale: es })} a las ${overflowSlot.hour}`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto pr-1">
+            {overflowAppointments.map((apt) => (
+              <button
+                key={apt.id}
+                type="button"
+                className={`rounded-lg border px-3 py-2 text-left transition-colors hover:bg-muted/40 ${statusColors[apt.status]}`}
+                onClick={() => {
+                  onSelectAppointment?.(apt)
+                  setOverflowSlot(null)
+                }}
+              >
+                <p className="text-sm font-medium">{getPatientName(apt.patientId)}</p>
+                <p className="text-xs opacity-80">
+                  {apt.startTime} - {apt.endTime} · {apt.professionalName || "Sin profesional"}
+                </p>
+                {apt.type ? <p className="text-xs opacity-70">{apt.type}</p> : null}
+              </button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
