@@ -1,10 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react"
+import { ChevronLeft, ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
-import { StatusBadge } from "@/components/shared/status-badge"
 import { useClinic } from "@/lib/store"
 import {
   format,
@@ -13,7 +11,6 @@ import {
   addWeeks,
   subWeeks,
   isSameDay,
-  parseISO,
   startOfMonth,
   endOfMonth,
   eachDayOfInterval,
@@ -38,6 +35,9 @@ const statusColors: Record<string, string> = {
 }
 
 const dayKeys = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"] as const
+const WEEK_SLOT_BASE_HEIGHT = 72
+const WEEK_SLOT_CARD_HEIGHT = 28
+const WEEK_SLOT_MAX_VISIBLE_APPOINTMENTS = 4
 
 export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: CalendarViewProps) {
   const { appointments, patients, branches } = useClinic()
@@ -119,6 +119,31 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
       .sort((a, b) => a.startTime.localeCompare(b.startTime))
   }
 
+  const getAppointmentsForHour = (dateStr: string, hour: string) => (
+    appointments
+      .filter(
+        (a) => a.date === dateStr && (!branchId || a.branchId === branchId) && a.startTime.startsWith(hour.split(":")[0])
+      )
+      .sort((a, b) => a.startTime.localeCompare(b.startTime))
+  )
+
+  const getProfessionalLabel = (professionalName?: string) => {
+    if (!professionalName) return "Sin prof."
+    const parts = professionalName.trim().split(/\s+/).filter(Boolean)
+    if (parts.length === 1) return parts[0]
+    return `${parts[0]} ${parts[1][0]}.`
+  }
+
+  const getHourRowHeight = (hour: string) => {
+    const maxAppointments = weekDays.reduce((max, day) => {
+      const dateStr = format(day, "yyyy-MM-dd")
+      return Math.max(max, getAppointmentsForHour(dateStr, hour).length)
+    }, 0)
+    const visibleAppointments = Math.min(maxAppointments, WEEK_SLOT_MAX_VISIBLE_APPOINTMENTS)
+    const rows = visibleAppointments <= 1 ? 1 : Math.ceil(visibleAppointments / 2)
+    return Math.max(WEEK_SLOT_BASE_HEIGHT, rows * WEEK_SLOT_CARD_HEIGHT + 16)
+  }
+
   return (
     <div className="flex flex-col gap-4">
       {/* Controls */}
@@ -191,44 +216,49 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
                 </div>
               ))}
             </div>
-            {/* Time Grid */}
-            {hours.map((hour) => (
-              <div key={hour} className="grid grid-cols-[60px_repeat(7,1fr)] border-b last:border-b-0">
-                <div className="p-2 text-xs text-muted-foreground text-right pr-3 pt-1">{hour}</div>
-                {weekDays.map((day) => {
-                  const dateStr = format(day, "yyyy-MM-dd")
-                  const dayAppts = appointments.filter(
-                    (a) => a.date === dateStr && (!branchId || a.branchId === branchId) && a.startTime.startsWith(hour.split(":")[0])
-                  )
-                  return (
-                    <div
-                      key={`${dateStr}-${hour}`}
-                      className="relative h-[52px] border-l p-0.5 cursor-pointer hover:bg-muted/30 transition-colors"
-                      onClick={() => !dayAppts.length && onSelectSlot?.(dateStr, hour)}
-                    >
-                      <div className="pointer-events-none absolute inset-0.5 overflow-hidden">
-                        {dayAppts.slice(0, 2).map((apt, index) => (
-                          <button
-                            key={apt.id}
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              onSelectAppointment?.(apt)
-                            }}
-                            title={apt.professionalName ? `Profesional: ${apt.professionalName}` : undefined}
-                            className={`pointer-events-auto absolute left-0 right-0 rounded-md border px-1.5 py-0.5 text-left text-[10px] leading-tight ${statusColors[apt.status]}`}
-                            style={{ top: `${index * 23}px` }}
-                          >
-                            <p className="font-medium truncate">{getPatientName(apt.patientId)}</p>
-                            <p className="truncate opacity-70">{apt.startTime}-{apt.endTime}</p>
-                          </button>
-                        ))}
-                        {dayAppts.length > 2 ? (
-                          <span className="absolute bottom-0 right-0 rounded bg-muted px-1 text-[10px] text-muted-foreground">
-                            +{dayAppts.length - 2}
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
+             {/* Time Grid */}
+             {hours.map((hour) => (
+               <div
+                 key={hour}
+                 className="grid grid-cols-[60px_repeat(7,1fr)] border-b last:border-b-0"
+                 style={{ minHeight: `${getHourRowHeight(hour)}px` }}
+               >
+                 <div className="p-2 text-xs text-muted-foreground text-right pr-3 pt-1">{hour}</div>
+                 {weekDays.map((day) => {
+                   const dateStr = format(day, "yyyy-MM-dd")
+                   const dayAppts = getAppointmentsForHour(dateStr, hour)
+                   return (
+                     <div
+                       key={`${dateStr}-${hour}`}
+                       className="relative border-l p-1 cursor-pointer hover:bg-muted/30 transition-colors"
+                       onClick={() => !dayAppts.length && onSelectSlot?.(dateStr, hour)}
+                     >
+                       <div
+                         className={`pointer-events-none grid h-full gap-1 overflow-hidden ${dayAppts.length <= 1 ? "grid-cols-1" : "grid-cols-2"}`}
+                         style={{ gridAutoRows: `${WEEK_SLOT_CARD_HEIGHT}px` }}
+                       >
+                         {dayAppts.slice(0, WEEK_SLOT_MAX_VISIBLE_APPOINTMENTS).map((apt) => (
+                           <button
+                             key={apt.id}
+                             onClick={(e) => {
+                               e.stopPropagation()
+                               onSelectAppointment?.(apt)
+                             }}
+                             title={apt.professionalName ? `Profesional: ${apt.professionalName}` : undefined}
+                             className={`pointer-events-auto flex flex-col justify-center rounded-md border px-1.5 py-1 text-left text-[10px] leading-tight ${statusColors[apt.status]}`}
+                             style={{ height: `${WEEK_SLOT_CARD_HEIGHT}px` }}
+                           >
+                             <p className="font-medium truncate">{getPatientName(apt.patientId)}</p>
+                              <p className="truncate opacity-70">{apt.startTime} - {getProfessionalLabel(apt.professionalName)}</p>
+                           </button>
+                         ))}
+                         {dayAppts.length > WEEK_SLOT_MAX_VISIBLE_APPOINTMENTS ? (
+                           <span className="pointer-events-none absolute bottom-1 right-1 rounded bg-background/95 px-1.5 py-0.5 text-[10px] text-muted-foreground shadow-sm">
+                             +{dayAppts.length - WEEK_SLOT_MAX_VISIBLE_APPOINTMENTS}
+                           </span>
+                         ) : null}
+                       </div>
+                     </div>
                   )
                 })}
               </div>
