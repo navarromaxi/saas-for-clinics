@@ -32,6 +32,8 @@ const sessionSchema = z.object({
   branchId: z.string().min(1, "Selecciona una sucursal"),
   patientId: z.string().min(1, "Selecciona un paciente"),
   professionalName: z.string(),
+  exerciseCategoryId: z.string().optional(),
+  exerciseSubcategoryId: z.string().optional(),
   date: z.string().min(1, "La fecha es requerida"),
   duration: z.coerce.number().min(15, "La duracion minima es 15 minutos").max(240, "La duracion maxima es 240 minutos"),
   type: z.string().min(1, "El tipo es requerido"),
@@ -47,6 +49,14 @@ const sessionSchema = z.object({
       code: z.ZodIssueCode.custom,
       path: ["date"],
       message: "La fecha ingresada no es valida",
+    })
+  }
+
+  if (data.exerciseSubcategoryId && !data.exerciseCategoryId) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["exerciseCategoryId"],
+      message: "Selecciona una categoria antes de elegir una subcategoria",
     })
   }
 })
@@ -68,7 +78,7 @@ const truncatePackageLabel = (value: string, maxLength = 36) =>
   value.length > maxLength ? `${value.slice(0, maxLength - 1)}...` : value
 
 export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) {
-  const { patients, templates, clinic, payments, branches, sessionTypes } = useClinic()
+  const { patients, templates, clinic, payments, branches, sessionTypes, exerciseCategories, exerciseSubcategories } = useClinic()
   const supabaseEnabled = isSupabaseConfigured()
   const activeBranches = branches.filter((branch) => branch.isActive)
   const activePatients = patients.filter((p) => p.status === "activo")
@@ -100,6 +110,8 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
       branchId: activeBranches[0]?.id ?? "",
       patientId: "",
       professionalName: "",
+      exerciseCategoryId: "",
+      exerciseSubcategoryId: "",
       date: format(new Date(), "yyyy-MM-dd"),
       duration: 45,
       type: defaultSessionType,
@@ -115,6 +127,8 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
   const branchId = watch("branchId")
   const templateUsed = watch("templateUsed")
   const sessionType = watch("type")
+  const exerciseCategoryId = watch("exerciseCategoryId")
+  const exerciseSubcategoryId = watch("exerciseSubcategoryId")
   const patientName = useMemo(() => {
     const patient = patients.find((item) => item.id === patientId)
     return patient ? `${patient.firstName} ${patient.lastName}` : ""
@@ -160,11 +174,34 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
       })
   }, [packageSearch, patientId, patientName, patients, payments])
 
+  const activeExerciseCategories = useMemo(
+    () =>
+      exerciseCategories
+        .filter((category) => category.isActive)
+        .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
+    [exerciseCategories],
+  )
+
+  const availableExerciseSubcategories = useMemo(() => {
+    if (!exerciseCategoryId) return []
+    return exerciseSubcategories
+      .filter((subcategory) => subcategory.categoryId === exerciseCategoryId && subcategory.isActive)
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+  }, [exerciseCategoryId, exerciseSubcategories])
+
   useEffect(() => {
     if (!branchId && activeBranches[0]) {
       setValue("branchId", activeBranches[0].id, { shouldDirty: false, shouldValidate: false })
     }
   }, [activeBranches, branchId, setValue])
+
+  useEffect(() => {
+    if (!exerciseSubcategoryId) return
+    const isStillValid = availableExerciseSubcategories.some((subcategory) => subcategory.id === exerciseSubcategoryId)
+    if (!isStillValid) {
+      setValue("exerciseSubcategoryId", "", { shouldDirty: true, shouldValidate: true })
+    }
+  }, [availableExerciseSubcategories, exerciseSubcategoryId, setValue])
 
   const handleTemplateChange = (templateId: string) => {
     if (templateId === "none") {
@@ -233,6 +270,8 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
     onSubmit({
       ...data,
       professionalName: data.professionalName.trim(),
+      exerciseCategoryId: data.exerciseCategoryId || undefined,
+      exerciseSubcategoryId: data.exerciseSubcategoryId || undefined,
       attachments,
       measurements: measurements.filter((measurement) => measurement.joint.trim() && measurement.movement.trim()),
       packagePaymentId: packagePaymentId === "none" ? undefined : packagePaymentId,
@@ -416,6 +455,54 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
           <div className="flex flex-col gap-1.5">
             <Label>Tecnicas aplicadas</Label>
             <Textarea {...register("techniques")} rows={2} placeholder="Tecnicas y procedimientos realizados..." />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label>Categoria</Label>
+              <Select
+                value={exerciseCategoryId || "none"}
+                onValueChange={(value) => {
+                  const nextCategoryId = value === "none" ? "" : value
+                  setValue("exerciseCategoryId", nextCategoryId, { shouldDirty: true, shouldValidate: true })
+                  setValue("exerciseSubcategoryId", "", { shouldDirty: true, shouldValidate: true })
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Seleccionar categoria" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Sin categoria</SelectItem>
+                  {activeExerciseCategories.map((category) => (
+                    <SelectItem key={category.id} value={category.id}>
+                      {category.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {errors.exerciseCategoryId && <p className="text-xs text-destructive">{errors.exerciseCategoryId.message}</p>}
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label>Subcategoria</Label>
+              <Select
+                value={exerciseSubcategoryId || "none"}
+                onValueChange={(value) => setValue("exerciseSubcategoryId", value === "none" ? "" : value, { shouldDirty: true, shouldValidate: true })}
+                disabled={!exerciseCategoryId}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder={exerciseCategoryId ? "Seleccionar subcategoria" : "Primero elige categoria"} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Sin subcategoria</SelectItem>
+                  {availableExerciseSubcategories.map((subcategory) => (
+                    <SelectItem key={subcategory.id} value={subcategory.id}>
+                      {subcategory.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
           <div className="flex flex-col gap-1.5">

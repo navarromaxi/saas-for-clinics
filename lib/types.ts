@@ -64,6 +64,8 @@ export interface Session {
   clinicId: string
   branchId?: string
   professionalName?: string
+  exerciseCategoryId?: string
+  exerciseSubcategoryId?: string
   date: string
   duration: number
   type: string

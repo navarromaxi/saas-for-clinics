@@ -8,13 +8,14 @@ import { useClinic } from "@/lib/store"
 import { format, isValid, parseISO } from "date-fns"
 import { es } from "date-fns/locale"
 import { formatMeasurementLabel, getMeasurementComparisonsBySession } from "@/lib/session-measurements"
+import { getSessionCategory, getSessionSubcategory } from "@/lib/session-taxonomy"
 
 interface ClinicalHistoryProps {
   patientId: string
 }
 
 export function ClinicalHistory({ patientId }: ClinicalHistoryProps) {
-  const { getPatientSessions } = useClinic()
+  const { getPatientSessions, exerciseCategories, exerciseSubcategories } = useClinic()
   const sessions = getPatientSessions(patientId)
   const measurementComparisons = getMeasurementComparisonsBySession(sessions)
 
@@ -50,6 +51,8 @@ export function ClinicalHistory({ patientId }: ClinicalHistoryProps) {
       {sessions.map((session) => {
         const attachments = Array.isArray(session.attachments) ? session.attachments : []
         const measurements = getSessionMeasurements(session)
+        const category = getSessionCategory(session, exerciseCategories)
+        const subcategory = getSessionSubcategory(session, exerciseSubcategories)
 
         return (
           <div key={session.id} className="relative flex gap-4 pb-8 last:pb-0">
@@ -80,6 +83,16 @@ export function ClinicalHistory({ patientId }: ClinicalHistoryProps) {
                   <div className="mb-2">
                     <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tecnicas</p>
                     <p className="text-sm text-foreground">{session.techniques}</p>
+                  </div>
+                )}
+
+                {(category || subcategory) && (
+                  <div className="mb-2">
+                    <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Categoria clinica</p>
+                    <div className="flex flex-wrap gap-2">
+                      {category && <Badge variant="secondary" className="text-xs">{category.name}</Badge>}
+                      {subcategory && <Badge variant="outline" className="text-xs">{subcategory.name}</Badge>}
+                    </div>
                   </div>
                 )}
 

@@ -21,6 +21,8 @@ import { formatMeasurementLabel, getMeasurementComparisonsBySession } from "@/li
 import { PatientReportDialog } from "./patient-report-dialog"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { getPackageUsage, isPackagePayment } from "@/lib/payment-packages"
+import { Badge } from "@/components/ui/badge"
+import { getSessionCategory, getSessionSubcategory } from "@/lib/session-taxonomy"
 
 interface PatientProfileProps {
   patient: Patient
@@ -31,7 +33,7 @@ type PatientTab = "historia" | "sesiones" | "pagos" | "informes" | "datos"
 
 export function PatientProfile({ patient, initialTab = "historia" }: PatientProfileProps) {
   const router = useRouter()
-  const { updatePatient, getPatientSessions, getPatientPayments, addPatientReport, getPatientReports } = useClinic()
+  const { updatePatient, getPatientSessions, getPatientPayments, addPatientReport, getPatientReports, exerciseCategories, exerciseSubcategories } = useClinic()
   const [activeTab, setActiveTab] = useState<PatientTab>(initialTab)
   const [selectedSession, setSelectedSession] = useState<Session | null>(null)
   const [reportDialogOpen, setReportDialogOpen] = useState(false)
@@ -196,6 +198,10 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
             <section class="session">
               <h3>Sesion ${index + 1}: ${escapeHtml(formatSafeDate(session.date))} - ${escapeHtml(session.type)}</h3>
               <p><strong>Duracion:</strong> ${escapeHtml(String(session.duration))} minutos</p>
+              <p><strong>Categoria clinica:</strong> ${escapeHtml([
+                getSessionCategory(session, exerciseCategories)?.name,
+                getSessionSubcategory(session, exerciseSubcategories)?.name,
+              ].filter(Boolean).join(" / ") || "Sin categoria clinica")}</p>
               <p><strong>Objetivos:</strong><br/>${renderText(session.objectives, "Sin objetivos registrados")}</p>
               <p><strong>Tecnicas:</strong><br/>${renderText(session.techniques, "Sin tecnicas registradas")}</p>
               <p><strong>Evolucion:</strong><br/>${renderText(session.evolution, "Sin evolucion registrada")}</p>
@@ -479,6 +485,8 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
             ) : (
               sessions.map((session) => {
                 const attachments = Array.isArray(session.attachments) ? session.attachments : []
+                const category = getSessionCategory(session, exerciseCategories)
+                const subcategory = getSessionSubcategory(session, exerciseSubcategories)
                 return (
                   <Card key={session.id}>
                     <CardContent className="p-4">
@@ -502,6 +510,15 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
                         <div className="mt-3">
                           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Objetivos</p>
                           <p className="text-sm text-foreground">{session.objectives}</p>
+                        </div>
+                      )}
+                      {(category || subcategory) && (
+                        <div className="mt-2">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Categoria clinica</p>
+                          <div className="mt-1 flex flex-wrap gap-2">
+                            {category && <Badge variant="secondary">{category.name}</Badge>}
+                            {subcategory && <Badge variant="outline">{subcategory.name}</Badge>}
+                          </div>
                         </div>
                       )}
                       {session.evolution && (
@@ -658,6 +675,20 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
                   {selectedSession.duration} minutos
                   {selectedSession.templateUsed ? ` | Plantilla: ${selectedSession.templateUsed}` : ""}
                 </p>
+
+                {(() => {
+                  const category = getSessionCategory(selectedSession, exerciseCategories)
+                  const subcategory = getSessionSubcategory(selectedSession, exerciseSubcategories)
+                  return category || subcategory ? (
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Categoria clinica</p>
+                      <div className="mt-1 flex flex-wrap gap-2">
+                        {category && <Badge variant="secondary">{category.name}</Badge>}
+                        {subcategory && <Badge variant="outline">{subcategory.name}</Badge>}
+                      </div>
+                    </div>
+                  ) : null
+                })()}
 
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Objetivos</p>
