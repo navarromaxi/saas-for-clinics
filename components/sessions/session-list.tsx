@@ -17,6 +17,7 @@ import { getSessionPaymentCoverage } from "@/lib/payment-packages"
 import { format, parseISO } from "date-fns"
 import { es } from "date-fns/locale"
 import type { Session } from "@/lib/types"
+import { getSessionCategory, getSessionSubcategory } from "@/lib/session-taxonomy"
 
 interface SessionListProps {
   sessions: Session[]
@@ -25,7 +26,7 @@ interface SessionListProps {
 }
 
 export function SessionList({ sessions, onDelete, onOpen }: SessionListProps) {
-  const { patients, payments, branches } = useClinic()
+  const { patients, payments, branches, exerciseCategories, exerciseSubcategories } = useClinic()
 
   const getPatientName = (patientId: string) => {
     const patient = patients.find((p) => p.id === patientId)
@@ -62,6 +63,8 @@ export function SessionList({ sessions, onDelete, onOpen }: SessionListProps) {
           {sessions.map((session) => {
             const coverage = getSessionPaymentCoverage(payments, session.id)
             const isPaid = Boolean(coverage)
+            const category = getSessionCategory(session, exerciseCategories)
+            const subcategory = getSessionSubcategory(session, exerciseSubcategories)
 
             return (
             <TableRow
@@ -83,6 +86,11 @@ export function SessionList({ sessions, onDelete, onOpen }: SessionListProps) {
                   {session.professionalName ? (
                     <span className="text-xs text-muted-foreground">
                       Profesional: {session.professionalName}
+                    </span>
+                  ) : null}
+                  {category || subcategory ? (
+                    <span className="text-xs text-muted-foreground">
+                      {[category?.name, subcategory?.name].filter(Boolean).join(" / ")}
                     </span>
                   ) : null}
                   {session.branchId ? (

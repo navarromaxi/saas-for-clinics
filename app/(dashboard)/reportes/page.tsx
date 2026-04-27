@@ -1,14 +1,20 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { endOfMonth, format, parseISO, startOfMonth, subMonths } from "date-fns"
+import { endOfDay, endOfMonth, format, parseISO, startOfDay, startOfMonth, subMonths } from "date-fns"
+import { type DateRange } from "react-day-picker"
+import { CalendarIcon } from "lucide-react"
 import { PageHeader } from "@/components/shared/page-header"
 import { useClinic } from "@/lib/store"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { Calendar } from "@/components/ui/calendar"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { getPackageDisplayName, getSessionPaymentCoverage, isPackagePayment } from "@/lib/payment-packages"
+import { cn } from "@/lib/utils"
 
 const paymentMethodLabel: Record<string, string> = {
   efectivo: "Efectivo",
@@ -35,12 +41,22 @@ function toMonthName(month: string) {
   return format(date, "MMM yyyy")
 }
 
-type ReportRange = "mes_actual" | "mes_especifico" | "ultimos_6_meses" | "ultimos_12_meses" | "anio_actual"
+type ReportRange =
+  | "mes_actual"
+  | "mes_especifico"
+  | "ultimos_6_meses"
+  | "ultimos_12_meses"
+  | "anio_actual"
+  | "personalizado"
 
 export default function ReportesPage() {
   const { patients, sessions, appointments, payments, expenses, branches } = useClinic()
   const [selectedRange, setSelectedRange] = useState<ReportRange>("mes_actual")
   const [selectedMonth, setSelectedMonth] = useState(format(new Date(), "yyyy-MM"))
+  const [customRange, setCustomRange] = useState<DateRange | undefined>({
+    from: startOfMonth(new Date()),
+    to: endOfMonth(new Date()),
+  })
   const currentMonth = format(new Date(), "yyyy-MM")
   const currentYear = format(new Date(), "yyyy")
 
@@ -60,11 +76,18 @@ export default function ReportesPage() {
       return value.startsWith(currentYear)
     }
 
+    if (selectedRange === "personalizado") {
+      if (!customRange?.from || !customRange?.to) return true
+      const start = startOfDay(customRange.from)
+      const end = endOfDay(customRange.to)
+      return parsed >= start && parsed <= end
+    }
+
     const start =
       selectedRange === "ultimos_6_meses"
         ? startOfMonth(subMonths(new Date(), 5))
         : startOfMonth(subMonths(new Date(), 11))
-    const end = selectedRange === "ultimos_12_meses" ? endOfMonth(new Date()) : endOfMonth(new Date())
+    const end = endOfMonth(new Date())
 
     return parsed >= start && parsed <= end
   }
@@ -98,7 +121,7 @@ export default function ReportesPage() {
       newPatients: monthPatients.length,
       avgTicket: monthPayments.length > 0 ? income / monthPayments.length : 0,
     }
-  }, [appointments, expenses, patients, payments, selectedRange, selectedMonth, sessions])
+  }, [appointments, customRange, expenses, patients, payments, selectedRange, selectedMonth, sessions])
 
   const expensesByCategory = useMemo(() => {
     const summary = new Map<string, number>()
@@ -108,7 +131,7 @@ export default function ReportesPage() {
     return Array.from(summary.entries())
       .map(([category, amount]) => ({ category, amount }))
       .sort((a, b) => b.amount - a.amount)
-  }, [expenses, selectedRange, selectedMonth])
+  }, [customRange, expenses, selectedRange, selectedMonth])
 
   const incomeByMethod = useMemo(() => {
     const summary = new Map<string, number>()
@@ -119,7 +142,7 @@ export default function ReportesPage() {
     return Array.from(summary.entries())
       .map(([method, amount]) => ({ method, amount }))
       .sort((a, b) => b.amount - a.amount)
-  }, [payments, selectedRange, selectedMonth])
+  }, [customRange, payments, selectedRange, selectedMonth])
 
   const incomeByCardBrand = useMemo(() => {
     const summary = new Map<string, number>()
@@ -139,7 +162,7 @@ export default function ReportesPage() {
     return Array.from(summary.entries())
       .map(([label, amount]) => ({ label, amount }))
       .sort((a, b) => b.amount - a.amount || a.label.localeCompare(b.label))
-  }, [payments, selectedRange, selectedMonth])
+  }, [customRange, payments, selectedRange, selectedMonth])
 
   const trend = useMemo(() => {
     const now = new Date()
@@ -194,7 +217,7 @@ export default function ReportesPage() {
         }
       })
       .sort((a, b) => b.income - a.income || a.name.localeCompare(b.name))
-  }, [appointments, branches, expenses, payments, selectedRange, selectedMonth, sessions])
+  }, [appointments, branches, customRange, expenses, payments, selectedRange, selectedMonth, sessions])
 
   const unpaidSessions = useMemo(() => {
     return sessions
@@ -230,6 +253,13 @@ export default function ReportesPage() {
       }))
   }, [branches, matchesDateFilter, patients, payments])
 
+  const customRangeLabel =
+    customRange?.from && customRange?.to
+      ? `${format(customRange.from, "dd/MM/yyyy")} - ${format(customRange.to, "dd/MM/yyyy")}`
+      : customRange?.from
+        ? `${format(customRange.from, "dd/MM/yyyy")} - ...`
+        : "Seleccionar rango"
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Reportes" description="Indicadores operativos y financieros de la clinica">
@@ -244,6 +274,7 @@ export default function ReportesPage() {
               <SelectItem value="ultimos_6_meses">Ultimos 6 meses</SelectItem>
               <SelectItem value="ultimos_12_meses">Ultimos 12 meses</SelectItem>
               <SelectItem value="anio_actual">Ano actual</SelectItem>
+              <SelectItem value="personalizado">Personalizado</SelectItem>
             </SelectContent>
           </Select>
           {selectedRange === "mes_especifico" && (
@@ -260,30 +291,55 @@ export default function ReportesPage() {
               </SelectContent>
             </Select>
           )}
+          {selectedRange === "personalizado" && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  className={cn(
+                    "w-full justify-start text-left font-normal sm:w-[320px]",
+                    !customRange?.from && "text-muted-foreground",
+                  )}
+                >
+                  <CalendarIcon className="mr-2 h-4 w-4" />
+                  {customRangeLabel}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar
+                  mode="range"
+                  selected={customRange}
+                  onSelect={setCustomRange}
+                  numberOfMonths={2}
+                  defaultMonth={customRange?.from}
+                />
+              </PopoverContent>
+            </Popover>
+          )}
         </div>
       </PageHeader>
 
       <section className="flex flex-col gap-4">
         <div>
           <h2 className="text-lg font-semibold text-foreground">Indicadores operativos</h2>
-          <p className="text-sm text-muted-foreground">Actividad clinica del mes seleccionado.</p>
+          <p className="text-sm text-muted-foreground">Actividad clinica del periodo seleccionado.</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Card>
             <CardContent className="p-4">
-              <p className="text-sm text-muted-foreground">Turnos del mes</p>
+              <p className="text-sm text-muted-foreground">Turnos del periodo</p>
               <p className="text-2xl font-bold">{metrics.appointments}</p>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="p-4">
-              <p className="text-sm text-muted-foreground">Sesiones del mes</p>
+              <p className="text-sm text-muted-foreground">Sesiones del periodo</p>
               <p className="text-2xl font-bold">{metrics.sessions}</p>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="p-4">
-              <p className="text-sm text-muted-foreground">Pacientes nuevos del mes</p>
+              <p className="text-sm text-muted-foreground">Pacientes nuevos del periodo</p>
               <p className="text-2xl font-bold">{metrics.newPatients}</p>
             </CardContent>
           </Card>
@@ -293,12 +349,12 @@ export default function ReportesPage() {
       <section className="flex flex-col gap-4">
         <div>
           <h2 className="text-lg font-semibold text-foreground">Indicadores financieros</h2>
-          <p className="text-sm text-muted-foreground">Cobros, gastos y rentabilidad del mes seleccionado.</p>
+          <p className="text-sm text-muted-foreground">Cobros, gastos y rentabilidad del periodo seleccionado.</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Card>
             <CardContent className="p-4">
-              <p className="text-sm text-muted-foreground">Ganancia neta mensual</p>
+              <p className="text-sm text-muted-foreground">Ganancia neta del periodo</p>
               <p className={`text-2xl font-bold ${metrics.net >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
                 ${metrics.net.toLocaleString("es-AR")}
               </p>
@@ -312,7 +368,7 @@ export default function ReportesPage() {
           </Card>
           <Card>
             <CardContent className="p-4">
-              <p className="text-sm text-muted-foreground">Gastos del mes</p>
+              <p className="text-sm text-muted-foreground">Gastos del periodo</p>
               <p className="text-2xl font-bold text-rose-600">${metrics.expenseTotal.toLocaleString("es-AR")}</p>
             </CardContent>
           </Card>
@@ -328,7 +384,7 @@ export default function ReportesPage() {
       <section className="flex flex-col gap-4">
         <div>
           <h2 className="text-lg font-semibold text-foreground">Desglose por sucursal</h2>
-          <p className="text-sm text-muted-foreground">Resumen operativo y financiero por sede para el mes seleccionado.</p>
+          <p className="text-sm text-muted-foreground">Resumen operativo y financiero por sede para el periodo seleccionado.</p>
         </div>
         <Card>
           <CardContent className="pt-6">

@@ -34,6 +34,8 @@ function createInitialForm(session: Session | null) {
   return {
     branchId: session?.branchId ?? "",
     professionalName: session?.professionalName ?? "",
+    exerciseCategoryId: session?.exerciseCategoryId ?? "",
+    exerciseSubcategoryId: session?.exerciseSubcategoryId ?? "",
     date: session?.date ?? "",
     duration: session?.duration ?? 45,
     type: session?.type ?? "Sesion de tratamiento",
@@ -45,7 +47,7 @@ function createInitialForm(session: Session | null) {
 }
 
 export function SessionEditDialog({ open, session, onOpenChange, onSave }: SessionEditDialogProps) {
-  const { clinic, payments, patients, branches, sessionTypes } = useClinic()
+  const { clinic, payments, patients, branches, sessionTypes, exerciseCategories, exerciseSubcategories } = useClinic()
   const supabaseEnabled = isSupabaseConfigured()
   const activeBranches = branches.filter((branch) => branch.isActive)
   const selectableBranches = session
@@ -72,6 +74,36 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
   const sessionTypeOptions = selectableSessionTypes.length > 0
     ? selectableSessionTypes
     : [{ id: "stype-fallback", clinicId: "", name: session?.type || "Sesion de tratamiento", isActive: true, sortOrder: 1 }]
+  const selectableExerciseCategories = useMemo(() => {
+    const activeCategories = exerciseCategories.filter((category) => category.isActive)
+    if (!session?.exerciseCategoryId) {
+      return activeCategories.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+    }
+
+    return Array.from(
+      new Map(
+        [...activeCategories, ...exerciseCategories.filter((category) => category.id === session.exerciseCategoryId)]
+          .map((category) => [category.id, category]),
+      ).values(),
+    ).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+  }, [exerciseCategories, session?.exerciseCategoryId])
+
+  const selectableExerciseSubcategories = useMemo(() => {
+    if (!form.exerciseCategoryId) return []
+    const activeSubcategories = exerciseSubcategories.filter(
+      (subcategory) => subcategory.categoryId === form.exerciseCategoryId && subcategory.isActive,
+    )
+    if (!session?.exerciseSubcategoryId) {
+      return activeSubcategories.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+    }
+
+    return Array.from(
+      new Map(
+        [...activeSubcategories, ...exerciseSubcategories.filter((subcategory) => subcategory.id === session.exerciseSubcategoryId)]
+          .map((subcategory) => [subcategory.id, subcategory]),
+      ).values(),
+    ).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+  }, [exerciseSubcategories, form.exerciseCategoryId, session?.exerciseSubcategoryId])
 
   useEffect(() => {
     setForm(createInitialForm(session))
@@ -80,6 +112,16 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
     setPackagePaymentId(session ? getAssignedPackagePayment(payments, session.id)?.id ?? "none" : "none")
     setPackageSearch("")
   }, [payments, session])
+
+  useEffect(() => {
+    if (!form.exerciseSubcategoryId) return
+    const isStillValid = selectableExerciseSubcategories.some(
+      (subcategory) => subcategory.id === form.exerciseSubcategoryId,
+    )
+    if (!isStillValid) {
+      setForm((prev) => ({ ...prev, exerciseSubcategoryId: "" }))
+    }
+  }, [form.exerciseSubcategoryId, selectableExerciseSubcategories])
 
   const directPaymentCoverage = session ? getSessionPaymentCoverage(payments, session.id) : null
   const hasDirectIndividualPayment = Boolean(
@@ -167,6 +209,8 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
     onSave(session.id, {
       branchId: form.branchId || undefined,
       professionalName: form.professionalName.trim(),
+      exerciseCategoryId: form.exerciseCategoryId || undefined,
+      exerciseSubcategoryId: form.exerciseSubcategoryId || undefined,
       date: form.date,
       duration: Number(form.duration) || 0,
       type: form.type,
@@ -261,6 +305,52 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
           <div className="flex flex-col gap-1.5">
             <Label>Tecnicas</Label>
             <Textarea rows={2} value={form.techniques} onChange={(e) => setForm((prev) => ({ ...prev, techniques: e.target.value }))} />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label>Categoria</Label>
+              <Select
+                value={form.exerciseCategoryId || "none"}
+                onValueChange={(value) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    exerciseCategoryId: value === "none" ? "" : value,
+                    exerciseSubcategoryId: "",
+                  }))}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Seleccionar categoria" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Sin categoria</SelectItem>
+                  {selectableExerciseCategories.map((category) => (
+                    <SelectItem key={category.id} value={category.id}>
+                      {category.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Subcategoria</Label>
+              <Select
+                value={form.exerciseSubcategoryId || "none"}
+                onValueChange={(value) => setForm((prev) => ({ ...prev, exerciseSubcategoryId: value === "none" ? "" : value }))}
+                disabled={!form.exerciseCategoryId}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder={form.exerciseCategoryId ? "Seleccionar subcategoria" : "Primero elige categoria"} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Sin subcategoria</SelectItem>
+                  {selectableExerciseSubcategories.map((subcategory) => (
+                    <SelectItem key={subcategory.id} value={subcategory.id}>
+                      {subcategory.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
           <div className="flex flex-col gap-1.5">
             <Label>Evolucion</Label>

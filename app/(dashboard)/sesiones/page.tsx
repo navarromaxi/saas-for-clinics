@@ -49,6 +49,8 @@ export default function SesionesPage() {
     branchId: string
     patientId: string
     professionalName: string
+    exerciseCategoryId?: string
+    exerciseSubcategoryId?: string
     date: string
     duration: number
     type: string
