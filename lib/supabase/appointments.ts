@@ -7,6 +7,8 @@ type AppointmentRow = {
   branch_id: string | null
   patient_id: string
   professional_name: string | null
+  google_calendar_id?: string | null
+  google_event_id?: string | null
   date: string
   start_time: string
   end_time: string
@@ -22,6 +24,8 @@ function mapAppointmentRow(row: AppointmentRow): Appointment {
     branchId: row.branch_id ?? undefined,
     patientId: row.patient_id,
     professionalName: row.professional_name ?? undefined,
+    googleCalendarId: row.google_calendar_id ?? undefined,
+    googleEventId: row.google_event_id ?? undefined,
     date: row.date,
     startTime: row.start_time,
     endTime: row.end_time,
@@ -40,6 +44,8 @@ function mapAppointmentToInsert(
     branch_id: appointment.branchId ?? null,
     patient_id: appointment.patientId,
     professional_name: appointment.professionalName ?? null,
+    google_calendar_id: appointment.googleCalendarId ?? null,
+    google_event_id: appointment.googleEventId ?? null,
     date: appointment.date,
     start_time: appointment.startTime,
     end_time: appointment.endTime,
@@ -59,6 +65,19 @@ function isMissingBranchColumnError(error: any): boolean {
     message.includes("branch_id") ||
     details.includes("professional_name") ||
     message.includes("professional_name")
+  )
+}
+
+function isMissingGoogleCalendarColumnError(error: any): boolean {
+  const code = String(error?.code ?? "")
+  const details = String(error?.details ?? "").toLowerCase()
+  const message = String(error?.message ?? "").toLowerCase()
+  return (
+    code === "42703" ||
+    details.includes("google_calendar_id") ||
+    message.includes("google_calendar_id") ||
+    details.includes("google_event_id") ||
+    message.includes("google_event_id")
   )
 }
 
@@ -86,9 +105,15 @@ export async function createAppointmentInSupabase(
     .select("*")
     .single()
 
-  if (error && isMissingBranchColumnError(error)) {
+  if (error && (isMissingBranchColumnError(error) || isMissingGoogleCalendarColumnError(error))) {
     const fallbackPayload = mapAppointmentToInsert(clinicId, appointment)
-    delete (fallbackPayload as any).branch_id
+    if (isMissingBranchColumnError(error)) {
+      delete (fallbackPayload as any).branch_id
+    }
+    if (isMissingGoogleCalendarColumnError(error)) {
+      delete (fallbackPayload as any).google_calendar_id
+      delete (fallbackPayload as any).google_event_id
+    }
     const retry = await supabase.from("appointments").insert(fallbackPayload).select("*").single()
     data = retry.data
     error = retry.error
@@ -105,6 +130,8 @@ export async function updateAppointmentInSupabase(id: string, data: Partial<Appo
   if (data.patientId !== undefined) payload.patient_id = data.patientId
   if (data.branchId !== undefined) payload.branch_id = data.branchId || null
   if (data.professionalName !== undefined) payload.professional_name = data.professionalName || null
+  if (data.googleCalendarId !== undefined) payload.google_calendar_id = data.googleCalendarId || null
+  if (data.googleEventId !== undefined) payload.google_event_id = data.googleEventId || null
   if (data.date !== undefined) payload.date = data.date
   if (data.startTime !== undefined) payload.start_time = data.startTime
   if (data.endTime !== undefined) payload.end_time = data.endTime
@@ -117,11 +144,19 @@ export async function updateAppointmentInSupabase(id: string, data: Partial<Appo
   let { error } = await supabase.from("appointments").update(payload).eq("id", id)
   if (
     error &&
-    isMissingBranchColumnError(error) &&
-    ("branch_id" in payload || "professional_name" in payload)
+    (
+      (isMissingBranchColumnError(error) && ("branch_id" in payload || "professional_name" in payload)) ||
+      (isMissingGoogleCalendarColumnError(error) && ("google_calendar_id" in payload || "google_event_id" in payload))
+    )
   ) {
-    delete payload.branch_id
-    delete payload.professional_name
+    if (isMissingBranchColumnError(error)) {
+      delete payload.branch_id
+      delete payload.professional_name
+    }
+    if (isMissingGoogleCalendarColumnError(error)) {
+      delete payload.google_calendar_id
+      delete payload.google_event_id
+    }
     const retry = await supabase.from("appointments").update(payload).eq("id", id)
     error = retry.error
   }

@@ -94,6 +94,8 @@ export interface Appointment {
   clinicId: string
   branchId?: string
   professionalName?: string
+  googleCalendarId?: string
+  googleEventId?: string
   date: string
   startTime: string
   endTime: string
