@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
@@ -77,8 +78,8 @@ interface AppointmentFormProps {
   defaultDate?: string
   defaultTime?: string
   currentBranchId?: string
-  onSubmit: (data: AppointmentFormData) => void
-  onDelete?: () => void
+  onSubmit: (data: AppointmentFormData) => void | Promise<void>
+  onDelete?: () => void | Promise<void>
 }
 
 export function AppointmentForm({
@@ -174,8 +175,8 @@ export function AppointmentForm({
     return null
   }
 
-  const submitAppointment = (data: AppointmentFormData) => {
-    onSubmit({
+  const submitAppointment = async (data: AppointmentFormData) => {
+    await onSubmit({
       ...data,
       professionalName: data.professionalName.trim(),
     })
@@ -185,7 +186,7 @@ export function AppointmentForm({
     onOpenChange(false)
   }
 
-  const handleFormSubmit = (data: AppointmentFormData) => {
+  const handleFormSubmit = async (data: AppointmentFormData) => {
     const warning = getScheduleWarning(data)
     if (warning) {
       setPendingData(data)
@@ -194,7 +195,7 @@ export function AppointmentForm({
       return
     }
 
-    submitAppointment(data)
+    await submitAppointment(data)
   }
 
   const handleFormError = () => {
@@ -243,6 +244,11 @@ export function AppointmentForm({
         <DialogContent className="sm:max-w-md max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{appointment ? "Editar turno" : "Nuevo turno"}</DialogTitle>
+            <DialogDescription>
+              {appointment
+                ? "Actualiza la informacion del turno y su sincronizacion con agenda."
+                : "Completa los datos para registrar un nuevo turno en la agenda."}
+            </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
@@ -348,7 +354,7 @@ export function AppointmentForm({
 
             <div className="sticky bottom-0 z-10 flex justify-end gap-2 border-t bg-background/95 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
               {appointment && onDelete && (
-                <Button type="button" variant="destructive" onClick={onDelete} disabled={isSubmitting}>
+                <Button type="button" variant="destructive" onClick={() => void onDelete?.()} disabled={isSubmitting}>
                   Eliminar turno
                 </Button>
               )}
@@ -370,9 +376,9 @@ export function AppointmentForm({
         confirmLabel="Guardar igual"
         cancelLabel="Volver"
         onConfirm={() => {
-          if (pendingData) submitAppointment(pendingData)
-        }}
-      />
+            if (pendingData) void submitAppointment(pendingData)
+          }}
+        />
     </>
   )
 }
