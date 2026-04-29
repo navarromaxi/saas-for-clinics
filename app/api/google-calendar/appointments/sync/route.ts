@@ -61,6 +61,8 @@ export async function POST(request: NextRequest) {
     }
 
     if (body.action === "delete") {
+      let googleEventWasAlreadyMissing = false
+
       if (effectiveGoogleCalendarId && effectiveGoogleEventId) {
         try {
           await deleteGoogleCalendarEventFromRefreshToken(
@@ -69,7 +71,9 @@ export async function POST(request: NextRequest) {
             effectiveGoogleEventId,
           )
         } catch (error) {
-          if (!isMissingGoogleEventError(error)) {
+          if (isMissingGoogleEventError(error)) {
+            googleEventWasAlreadyMissing = true
+          } else {
             throw error
           }
         }
@@ -89,7 +93,7 @@ export async function POST(request: NextRequest) {
         synced: true,
         googleCalendarId: null,
         googleEventId: null,
-        reason: effectiveGoogleCalendarId && effectiveGoogleEventId ? "google_event_missing" : undefined,
+        reason: googleEventWasAlreadyMissing ? "google_event_missing" : undefined,
       })
     }
 
