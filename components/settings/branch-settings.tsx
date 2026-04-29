@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { Pencil, Plus, Store, ToggleLeft, ToggleRight } from "lucide-react"
 import { toast } from "sonner"
 import { useClinic } from "@/lib/store"
+import { getBranchLimitForPlan, getSubscriptionPlanLabel } from "@/lib/subscription"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -26,8 +27,14 @@ export function BranchSettings() {
     () => branches.find((branch) => branch.id === editingId) ?? null,
     [branches, editingId],
   )
+  const branchLimit = getBranchLimitForPlan(clinic.subscriptionPlan)
+  const hasReachedBranchLimit = branchLimit !== null && branches.length >= branchLimit
 
   const openCreate = () => {
+    if (hasReachedBranchLimit) {
+      toast.error(`El plan ${getSubscriptionPlanLabel(clinic.subscriptionPlan)} permite hasta ${branchLimit} sucursales.`)
+      return
+    }
     setEditingId(null)
     setName("")
     setOpen(true)
@@ -52,13 +59,18 @@ export function BranchSettings() {
       updateBranch(editingBranch.id, { name: trimmedName })
       toast.success("Sucursal actualizada")
     } else {
-      addBranch({
-        name: trimmedName,
-        schedule: clinic.schedule,
-        isActive: true,
-        isPrimary: false,
-      })
-      toast.success("Sucursal creada")
+      try {
+        addBranch({
+          name: trimmedName,
+          schedule: clinic.schedule,
+          isActive: true,
+          isPrimary: false,
+        })
+        toast.success("Sucursal creada")
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "No se pudo crear la sucursal")
+        return
+      }
     }
 
     setOpen(false)
@@ -72,15 +84,25 @@ export function BranchSettings() {
         <div className="flex items-center justify-between gap-3">
           <div>
             <CardTitle>Sucursales</CardTitle>
-            <CardDescription>Gestiona las sedes que tendran agenda propia dentro de la clinica</CardDescription>
+            <CardDescription>
+              {branchLimit === null
+                ? "Tu plan Premium permite crear todas las sucursales que necesites."
+                : `El plan Basico incluye hasta ${branchLimit} sucursales.`}
+            </CardDescription>
           </div>
-          <Button onClick={openCreate} size="sm">
+          <Button onClick={openCreate} size="sm" disabled={hasReachedBranchLimit}>
             <Plus className="mr-2 h-4 w-4" />
             Nueva sucursal
           </Button>
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
+        {branchLimit !== null ? (
+          <div className="rounded-lg border border-dashed bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+            Estas usando {branches.length} de {branchLimit} sucursales incluidas en el plan Basico.
+          </div>
+        ) : null}
+
         {branches.map((branch) => (
           <div key={branch.id} className="flex items-center justify-between rounded-lg border p-3">
             <div className="flex min-w-0 items-center gap-3">

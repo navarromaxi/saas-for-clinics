@@ -30,6 +30,7 @@ export const mockClinic: Clinic = {
   address: "Av. Libertador 1250, Piso 3, Oficina B",
   phone: "+54 11 4555-1234",
   email: "contacto@fisiointegral.com",
+  subscriptionPlan: "premium",
   schedule: {
     lunes: { start: "08:00", end: "18:00", enabled: true },
     martes: { start: "08:00", end: "18:00", enabled: true },

@@ -117,6 +117,7 @@ import {
 import { fetchCurrentUserProfileFromSupabase, updateCurrentUserProfileInSupabase } from "./supabase/profile"
 import { createPatientReportInSupabase, fetchPatientReportsFromSupabase } from "./supabase/patient-reports"
 import { reassignSessionPackage } from "./payment-packages"
+import { getBranchLimitForPlan } from "./subscription"
 
 interface ClinicState {
   clinic: Clinic
@@ -233,9 +234,18 @@ function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
 }
 
+function normalizeClinic(clinic: Clinic): Clinic {
+  return {
+    ...clinic,
+    subscriptionPlan: clinic.subscriptionPlan === "basic" ? "basic" : "premium",
+  }
+}
+
 export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const supabaseEnabled = isSupabaseConfigured()
-  const [clinic, setClinic] = useState<Clinic>(() => (supabaseEnabled ? mockClinic : loadFromStorage("clinic", mockClinic)))
+  const [clinic, setClinic] = useState<Clinic>(() =>
+    normalizeClinic(supabaseEnabled ? mockClinic : loadFromStorage("clinic", mockClinic)),
+  )
   const [branches, setBranches] = useState<Branch[]>(() => (supabaseEnabled ? [] : loadFromStorage("branches", mockBranches)))
   const [patients, setPatients] = useState<Patient[]>(() => (supabaseEnabled ? [] : loadFromStorage("patients", mockPatients)))
   const [patientReports, setPatientReports] = useState<PatientReport[]>(() => (supabaseEnabled ? [] : loadFromStorage("patientReports", mockPatientReports)))
@@ -352,7 +362,13 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
       try {
         const clinicContext = await getCurrentClinicContext()
         if (cancelled) return
-        setClinic((prev) => ({ ...prev, id: clinicContext.clinicId, name: clinicContext.clinicName, logo: clinicContext.clinicLogo }))
+        setClinic((prev) => ({
+          ...prev,
+          id: clinicContext.clinicId,
+          name: clinicContext.clinicName,
+          logo: clinicContext.clinicLogo,
+          subscriptionPlan: clinicContext.clinicSubscriptionPlan,
+        }))
 
         const [
           remoteBranches,
@@ -544,6 +560,11 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   }, [patientReports])
 
   const addBranch = useCallback((data: Omit<Branch, "id" | "clinicId">) => {
+    const branchLimit = getBranchLimitForPlan(clinic.subscriptionPlan)
+    if (branchLimit !== null && branches.length >= branchLimit) {
+      throw new Error(`El plan basico permite hasta ${branchLimit} sucursales. Actualiza a Premium para agregar mas.`)
+    }
+
     const branch: Branch = {
       ...data,
       id: generateId("branch"),
@@ -567,7 +588,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     }
 
     return branch
-  }, [clinic.id, supabaseEnabled])
+  }, [branches.length, clinic.id, clinic.subscriptionPlan, supabaseEnabled])
 
   const updateBranch = useCallback((id: string, data: Partial<Branch>) => {
     setBranches((prev) =>

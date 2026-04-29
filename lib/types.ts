@@ -1,3 +1,5 @@
+export type SubscriptionPlan = "basic" | "premium"
+
 export interface Clinic {
   id: string
   name: string
@@ -5,6 +7,7 @@ export interface Clinic {
   phone: string
   email: string
   logo?: string
+  subscriptionPlan: SubscriptionPlan
   schedule: WeekSchedule
 }
 

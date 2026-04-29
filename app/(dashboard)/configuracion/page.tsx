@@ -2,6 +2,7 @@
 
 import { PageHeader } from "@/components/shared/page-header"
 import { ClinicForm } from "@/components/settings/clinic-form"
+import { SubscriptionSettings } from "@/components/settings/subscription-settings"
 import { BranchSettings } from "@/components/settings/branch-settings"
 import { ExerciseTaxonomySettings } from "@/components/settings/exercise-taxonomy-settings"
 import { SessionTypeSettings } from "@/components/settings/session-type-settings"
@@ -21,6 +22,7 @@ export default function ConfiguracionPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="flex flex-col gap-6">
+          <SubscriptionSettings />
           <ClinicForm />
           <BranchSettings />
           <ExerciseTaxonomySettings />

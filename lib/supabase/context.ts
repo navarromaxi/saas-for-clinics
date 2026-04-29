@@ -1,10 +1,14 @@
 import { getSupabaseClient } from "./client"
 import { getSignedDocumentUrl, isStoragePath } from "./storage"
+import type { SubscriptionPlan } from "@/lib/types"
 
 type MembershipRow = {
   clinic_id: string
   role: string
-  clinics: { name: string; logo_url?: string | null } | { name: string; logo_url?: string | null }[] | null
+  clinics:
+    | { name: string; logo_url?: string | null; subscription_plan?: string | null }
+    | { name: string; logo_url?: string | null; subscription_plan?: string | null }[]
+    | null
 }
 
 export async function getCurrentClinicContext() {
@@ -17,16 +21,31 @@ export async function getCurrentClinicContext() {
 
   let { data, error } = await supabase
     .from("clinic_memberships")
-    .select("clinic_id, role, clinics(name, logo_url)")
+    .select("clinic_id, role, clinics(name, logo_url, subscription_plan)")
     .eq("user_id", userId)
     .single()
 
-  if (error && (String(error.code) === "42703" || String(error.message ?? "").toLowerCase().includes("logo_url"))) {
-    const fallback = await supabase
+  if (
+    error &&
+    (String(error.code) === "42703" ||
+      String(error.message ?? "").toLowerCase().includes("logo_url") ||
+      String(error.message ?? "").toLowerCase().includes("subscription_plan"))
+  ) {
+    let fallback = await supabase
       .from("clinic_memberships")
-      .select("clinic_id, role, clinics(name)")
+      .select("clinic_id, role, clinics(name, logo_url)")
       .eq("user_id", userId)
       .single()
+    if (
+      fallback.error &&
+      (String(fallback.error.code) === "42703" || String(fallback.error.message ?? "").toLowerCase().includes("logo_url"))
+    ) {
+      fallback = await supabase
+        .from("clinic_memberships")
+        .select("clinic_id, role, clinics(name)")
+        .eq("user_id", userId)
+        .single()
+    }
     data = fallback.data
     error = fallback.error
   }
@@ -42,11 +61,13 @@ export async function getCurrentClinicContext() {
   const logoUrl = logoPath
     ? (isStoragePath(logoPath) ? await getSignedDocumentUrl(logoPath).catch(() => undefined) : logoPath)
     : undefined
+  const clinicSubscriptionPlan: SubscriptionPlan = clinicInfo?.subscription_plan === "basic" ? "basic" : "premium"
 
   return {
     clinicId: membership.clinic_id,
     role: membership.role,
     clinicName: clinicInfo?.name ?? "ForClinicsApp",
     clinicLogo: logoUrl,
+    clinicSubscriptionPlan,
   }
 }
