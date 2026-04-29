@@ -39,7 +39,7 @@ type AppointmentFormInput = {
 
 type SyncResponse = {
   synced: boolean
-  reason?: "branch_not_connected" | "calendar_not_selected"
+  reason?: "branch_not_connected" | "calendar_not_selected" | "google_event_missing"
   googleCalendarId: string | null
   googleEventId: string | null
 }
@@ -345,7 +345,7 @@ export default function AgendaPage() {
         googleCalendarId: result.googleCalendarId ?? undefined,
         googleEventId: result.googleEventId ?? undefined,
       })
-      return "synced"
+      return result.reason ?? "synced"
     }
 
     return result.reason ?? "not_synced"
@@ -410,11 +410,15 @@ export default function AgendaPage() {
     const appointment = editingAppointment
 
     try {
-      await syncAppointmentToGoogle(appointment, "delete")
+      const result = await syncAppointmentToGoogle(appointment, "delete")
       deleteAppointment(appointment.id)
       setFormOpen(false)
       setEditingAppointment(undefined)
-      toast.success("Turno eliminado")
+      toast.success(
+        result === "google_event_missing"
+          ? "Turno eliminado en ForClinics. Ya no existia en Google Calendar."
+          : "Turno eliminado",
+      )
     } catch (error) {
       toast.error(error instanceof Error ? `No se pudo eliminar el turno en Google: ${error.message}` : "No se pudo eliminar el turno en Google")
     }

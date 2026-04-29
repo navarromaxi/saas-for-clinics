@@ -21,6 +21,11 @@ type SyncPayload = {
   clearStoredEvent?: boolean
 }
 
+function isMissingGoogleEventError(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error ?? "")
+  return message.includes("(Google: deleted)") || message.includes("(Google: notFound)")
+}
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json() as SyncPayload
@@ -57,11 +62,17 @@ export async function POST(request: NextRequest) {
 
     if (body.action === "delete") {
       if (effectiveGoogleCalendarId && effectiveGoogleEventId) {
-        await deleteGoogleCalendarEventFromRefreshToken(
-          refreshToken,
-          effectiveGoogleCalendarId,
-          effectiveGoogleEventId,
-        )
+        try {
+          await deleteGoogleCalendarEventFromRefreshToken(
+            refreshToken,
+            effectiveGoogleCalendarId,
+            effectiveGoogleEventId,
+          )
+        } catch (error) {
+          if (!isMissingGoogleEventError(error)) {
+            throw error
+          }
+        }
       }
 
       if (body.clearStoredEvent) {
@@ -74,7 +85,12 @@ export async function POST(request: NextRequest) {
           .eq("id", body.appointmentId)
       }
 
-      return NextResponse.json({ synced: true, googleCalendarId: null, googleEventId: null })
+      return NextResponse.json({
+        synced: true,
+        googleCalendarId: null,
+        googleEventId: null,
+        reason: effectiveGoogleCalendarId && effectiveGoogleEventId ? "google_event_missing" : undefined,
+      })
     }
 
     if (!body.event) {
