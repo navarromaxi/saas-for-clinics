@@ -164,7 +164,7 @@ interface ClinicActions {
   addBranch: (branch: Omit<Branch, "id" | "clinicId">) => Branch
   updateBranch: (id: string, data: Partial<Branch>) => void
   // Appointments
-  addAppointment: (appointment: Omit<Appointment, "id" | "clinicId">) => Appointment
+  addAppointment: (appointment: Omit<Appointment, "id" | "clinicId">) => Promise<Appointment>
   updateAppointment: (id: string, data: Partial<Appointment>) => void
   deleteAppointment: (id: string) => void
   getAppointmentsByDate: (date: string) => Appointment[]
@@ -677,20 +677,15 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   }, [supabaseEnabled])
 
   // Appointments
-  const addAppointment = useCallback((data: Omit<Appointment, "id" | "clinicId">) => {
-    const appointment: Appointment = { ...data, id: generateId("apt"), clinicId: clinic.id }
-    setAppointments(prev => [...prev, appointment])
-
+  const addAppointment = useCallback(async (data: Omit<Appointment, "id" | "clinicId">) => {
     if (supabaseEnabled) {
-      void createAppointmentInSupabase(clinic.id, data)
-        .then((remoteAppointment) => {
-          setAppointments((prev) => prev.map((item) => (item.id === appointment.id ? remoteAppointment : item)))
-        })
-        .catch((error) => {
-          console.error("No se pudo crear cita en Supabase", error)
-        })
+      const remoteAppointment = await createAppointmentInSupabase(clinic.id, data)
+      setAppointments((prev) => [...prev, remoteAppointment])
+      return remoteAppointment
     }
 
+    const appointment: Appointment = { ...data, id: generateId("apt"), clinicId: clinic.id }
+    setAppointments(prev => [...prev, appointment])
     return appointment
   }, [clinic.id, supabaseEnabled])
 

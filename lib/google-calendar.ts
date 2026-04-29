@@ -1,37 +1,4 @@
-const GOOGLE_IDENTITY_SCRIPT = "https://accounts.google.com/gsi/client"
-const GOOGLE_CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar"
-
-const GOOGLE_CALENDAR_API_BASE = "https://www.googleapis.com/calendar/v3"
-
-type GoogleTokenResponse = {
-  access_token?: string
-  expires_in?: number
-  error?: string
-  error_description?: string
-}
-
-type GoogleTokenClient = {
-  requestAccessToken: (overrideConfig?: { prompt?: string }) => void
-}
-
-type GoogleIdentityServices = {
-  accounts: {
-    oauth2: {
-      initTokenClient: (config: {
-        client_id: string
-        scope: string
-        callback: (response: GoogleTokenResponse) => void
-      }) => GoogleTokenClient
-      revoke: (token: string, callback?: () => void) => void
-    }
-  }
-}
-
-declare global {
-  interface Window {
-    google?: GoogleIdentityServices
-  }
-}
+const GOOGLE_CALENDAR_OAUTH_POPUP_MESSAGE = "kinesioapp-google-calendar-oauth"
 
 export type GoogleCalendarListEntry = {
   id: string
@@ -40,22 +7,12 @@ export type GoogleCalendarListEntry = {
   primary?: boolean
 }
 
-export type GoogleCalendarEventInput = {
-  summary: string
-  description?: string
-  start: {
-    dateTime: string
-    timeZone: string
-  }
-  end: {
-    dateTime: string
-    timeZone: string
-  }
-}
-
-export type GoogleCalendarAccessToken = {
-  accessToken: string
-  expiresAt: number
+type GoogleCalendarPopupMessage = {
+  source: string
+  code?: string
+  error?: string
+  errorDescription?: string
+  state?: string
 }
 
 export function getGoogleCalendarClientId() {
@@ -66,151 +23,68 @@ export function isGoogleCalendarConfigured() {
   return Boolean(getGoogleCalendarClientId())
 }
 
-function loadGoogleIdentityScript() {
+export function getGoogleCalendarPopupMessageSource() {
+  return GOOGLE_CALENDAR_OAUTH_POPUP_MESSAGE
+}
+
+export async function requestGoogleCalendarAuthorizationCode(branchId: string) {
   if (typeof window === "undefined") {
-    return Promise.reject(new Error("Google Identity solo esta disponible en el navegador"))
+    throw new Error("Google Calendar solo puede conectarse desde el navegador")
   }
 
-  if (window.google?.accounts?.oauth2) return Promise.resolve()
+  const state = window.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  const popupUrl = `/api/google-calendar/oauth/start?branchId=${encodeURIComponent(branchId)}&state=${encodeURIComponent(state)}`
 
-  return new Promise<void>((resolve, reject) => {
-    const existingScript = document.querySelector<HTMLScriptElement>(`script[src="${GOOGLE_IDENTITY_SCRIPT}"]`)
-    if (existingScript) {
-      existingScript.addEventListener("load", () => resolve(), { once: true })
-      existingScript.addEventListener("error", () => reject(new Error("No se pudo cargar Google Identity Services")), { once: true })
+  return new Promise<{ code: string; redirectUri: string }>((resolve, reject) => {
+    const popup = window.open(
+      popupUrl,
+      "google-calendar-oauth",
+      "popup=yes,width=520,height=700,resizable=yes,scrollbars=yes",
+    )
+
+    if (!popup) {
+      reject(new Error("No se pudo abrir la ventana de Google. Revisa el bloqueador de popups."))
       return
     }
 
-    const script = document.createElement("script")
-    script.src = GOOGLE_IDENTITY_SCRIPT
-    script.async = true
-    script.defer = true
-    script.onload = () => resolve()
-    script.onerror = () => reject(new Error("No se pudo cargar Google Identity Services"))
-    document.head.appendChild(script)
-  })
-}
+    let settled = false
 
-export async function requestGoogleCalendarAccessToken(currentAccessToken?: string | null) {
-  const clientId = getGoogleCalendarClientId()
-  if (!clientId) {
-    throw new Error("Falta configurar NEXT_PUBLIC_GOOGLE_CLIENT_ID")
-  }
-
-  await loadGoogleIdentityScript()
-
-  return new Promise<GoogleCalendarAccessToken>((resolve, reject) => {
-    const tokenClient = window.google?.accounts.oauth2.initTokenClient({
-      client_id: clientId,
-      scope: GOOGLE_CALENDAR_SCOPE,
-      callback: (response) => {
-        if (response.error || !response.access_token) {
-          reject(new Error(response.error_description || response.error || "No se pudo obtener acceso a Google Calendar"))
-          return
-        }
-
-        resolve({
-          accessToken: response.access_token,
-          expiresAt: Date.now() + Math.max((response.expires_in ?? 3600) - 60, 60) * 1000,
-        })
-      },
-    })
-
-    if (!tokenClient) {
-      reject(new Error("No se pudo inicializar el cliente OAuth de Google"))
-      return
+    const cleanup = () => {
+      settled = true
+      window.removeEventListener("message", handleMessage)
+      window.clearTimeout(abortTimer)
     }
 
-    tokenClient.requestAccessToken({ prompt: currentAccessToken ? "" : "consent" })
+    const handleMessage = (event: MessageEvent<GoogleCalendarPopupMessage>) => {
+      if (event.origin !== window.location.origin) return
+      const payload = event.data
+      if (!payload || payload.source !== GOOGLE_CALENDAR_OAUTH_POPUP_MESSAGE) return
+      if (payload.state !== state) return
+
+      cleanup()
+
+      if (payload.error) {
+        reject(new Error(payload.errorDescription || payload.error))
+        return
+      }
+
+      if (!payload.code) {
+        reject(new Error("Google no devolvio el codigo de autorizacion"))
+        return
+      }
+
+      resolve({
+        code: payload.code,
+        redirectUri: `${window.location.origin}/api/google-calendar/oauth/callback`,
+      })
+    }
+
+    const abortTimer = window.setTimeout(() => {
+      if (settled) return
+      cleanup()
+      reject(new Error("Google no termino la autorizacion a tiempo. Si cerraste la ventana, vuelve a intentarlo."))
+    }, 180000)
+
+    window.addEventListener("message", handleMessage)
   })
-}
-
-export async function revokeGoogleCalendarAccess(accessToken: string) {
-  if (typeof window === "undefined" || !window.google?.accounts?.oauth2 || !accessToken) return
-
-  await new Promise<void>((resolve) => {
-    window.google?.accounts.oauth2.revoke(accessToken, () => resolve())
-  })
-}
-
-async function googleCalendarFetch<T>(accessToken: string, path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${GOOGLE_CALENDAR_API_BASE}${path}`, {
-    ...init,
-    headers: {
-      "Authorization": `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-      ...(init?.headers ?? {}),
-    },
-  })
-
-  if (!response.ok) {
-    const errorText = await response.text()
-    throw new Error(errorText || "Google Calendar devolvio un error")
-  }
-
-  if (response.status === 204) {
-    return undefined as T
-  }
-
-  return response.json() as Promise<T>
-}
-
-export async function listGoogleCalendars(accessToken: string) {
-  const response = await googleCalendarFetch<{ items?: GoogleCalendarListEntry[] }>(
-    accessToken,
-    "/users/me/calendarList",
-  )
-
-  return (response.items ?? [])
-    .filter((calendar) => calendar.accessRole !== "reader" && calendar.accessRole !== "freeBusyReader")
-    .sort((a, b) => {
-      if (a.primary && !b.primary) return -1
-      if (!a.primary && b.primary) return 1
-      return a.summary.localeCompare(b.summary)
-    })
-}
-
-export async function createGoogleCalendarEvent(
-  accessToken: string,
-  calendarId: string,
-  event: GoogleCalendarEventInput,
-) {
-  return googleCalendarFetch<{ id: string }>(
-    accessToken,
-    `/calendars/${encodeURIComponent(calendarId)}/events`,
-    {
-      method: "POST",
-      body: JSON.stringify(event),
-    },
-  )
-}
-
-export async function updateGoogleCalendarEvent(
-  accessToken: string,
-  calendarId: string,
-  eventId: string,
-  event: GoogleCalendarEventInput,
-) {
-  return googleCalendarFetch<{ id: string }>(
-    accessToken,
-    `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`,
-    {
-      method: "PUT",
-      body: JSON.stringify(event),
-    },
-  )
-}
-
-export async function deleteGoogleCalendarEvent(
-  accessToken: string,
-  calendarId: string,
-  eventId: string,
-) {
-  await googleCalendarFetch<void>(
-    accessToken,
-    `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`,
-    {
-      method: "DELETE",
-    },
-  )
 }
