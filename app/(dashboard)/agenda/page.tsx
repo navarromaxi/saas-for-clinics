@@ -408,15 +408,15 @@ export default function AgendaPage() {
     if (!editingAppointment) return
 
     const appointment = editingAppointment
-    deleteAppointment(appointment.id)
-    setFormOpen(false)
-    setEditingAppointment(undefined)
 
     try {
       await syncAppointmentToGoogle(appointment, "delete")
+      deleteAppointment(appointment.id)
+      setFormOpen(false)
+      setEditingAppointment(undefined)
       toast.success("Turno eliminado")
     } catch (error) {
-      toast.error(error instanceof Error ? `Turno eliminado localmente, pero Google fallo: ${error.message}` : "Turno eliminado localmente, pero no se pudo quitar de Google")
+      toast.error(error instanceof Error ? `No se pudo eliminar el turno en Google: ${error.message}` : "No se pudo eliminar el turno en Google")
     }
   }
 

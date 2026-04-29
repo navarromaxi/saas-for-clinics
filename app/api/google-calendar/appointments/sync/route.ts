@@ -30,6 +30,11 @@ export async function POST(request: NextRequest) {
 
     const access = await requireBranchAccess(request, body.branchId)
     const supabase = getServiceRoleSupabaseClient() as any
+    const { data: appointmentRow } = await supabase
+      .from("appointments")
+      .select("google_calendar_id, google_event_id, branch_id")
+      .eq("id", body.appointmentId)
+      .maybeSingle()
     const { data: connection, error: connectionError } = await supabase
       .from("branch_google_connections")
       .select("encrypted_refresh_token")
@@ -41,17 +46,21 @@ export async function POST(request: NextRequest) {
     }
 
     const refreshToken = getRefreshTokenFromRecord(connection)
-    const targetCalendarId = body.googleCalendarId || access.branch.google_calendar_id
+    const persistedGoogleCalendarId = appointmentRow?.google_calendar_id ?? null
+    const persistedGoogleEventId = appointmentRow?.google_event_id ?? null
+    const effectiveGoogleCalendarId = body.googleCalendarId || persistedGoogleCalendarId || null
+    const effectiveGoogleEventId = body.googleEventId || persistedGoogleEventId || null
+    const targetCalendarId = effectiveGoogleCalendarId || access.branch.google_calendar_id
     if (!targetCalendarId) {
       return NextResponse.json({ synced: false, reason: "calendar_not_selected" })
     }
 
     if (body.action === "delete") {
-      if (body.googleCalendarId && body.googleEventId) {
+      if (effectiveGoogleCalendarId && effectiveGoogleEventId) {
         await deleteGoogleCalendarEventFromRefreshToken(
           refreshToken,
-          body.googleCalendarId,
-          body.googleEventId,
+          effectiveGoogleCalendarId,
+          effectiveGoogleEventId,
         )
       }
 
@@ -72,17 +81,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Falta el payload del evento para Google" }, { status: 400 })
     }
 
-    if (body.googleCalendarId && body.googleEventId) {
+    if (effectiveGoogleCalendarId && effectiveGoogleEventId) {
       await updateGoogleCalendarEventFromRefreshToken(
         refreshToken,
-        body.googleCalendarId,
-        body.googleEventId,
+        effectiveGoogleCalendarId,
+        effectiveGoogleEventId,
         body.event,
       )
       return NextResponse.json({
         synced: true,
-        googleCalendarId: body.googleCalendarId,
-        googleEventId: body.googleEventId,
+        googleCalendarId: effectiveGoogleCalendarId,
+        googleEventId: effectiveGoogleEventId,
       })
     }
 
