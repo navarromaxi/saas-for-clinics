@@ -16,6 +16,9 @@ export interface Branch {
   id: string
   clinicId: string
   name: string
+  googleCalendarId?: string
+  googleCalendarSummary?: string
+  googleCalendarConnected?: boolean
   schedule: WeekSchedule
   isActive: boolean
   isPrimary: boolean

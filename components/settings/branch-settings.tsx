@@ -94,6 +94,11 @@ export function BranchSettings() {
                   <Badge variant={branch.isActive ? "default" : "outline"}>
                     {branch.isActive ? "Activa" : "Inactiva"}
                   </Badge>
+                  {branch.googleCalendarConnected ? (
+                    <Badge variant="outline">
+                      Google: {branch.googleCalendarSummary ?? "Conectado"}
+                    </Badge>
+                  ) : null}
                 </div>
               </div>
             </div>
