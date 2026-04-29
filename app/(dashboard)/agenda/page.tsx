@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { CalendarSync, Link2Off, Plus, RefreshCw } from "lucide-react"
+import { CalendarSync, CheckCircle2, Link2Off, MapPin, Plus, RefreshCw, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Select,
@@ -10,7 +10,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { PageHeader } from "@/components/shared/page-header"
 import { CalendarView } from "@/components/appointments/calendar-view"
 import { AppointmentForm } from "@/components/appointments/appointment-form"
@@ -433,82 +434,125 @@ export default function AgendaPage() {
         </Button>
       </PageHeader>
 
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <CalendarSync className="h-4 w-4" />
-            Google Calendar
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          {!googleConfigured ? (
-            <p className="text-sm text-muted-foreground">
-              Configura <code>NEXT_PUBLIC_GOOGLE_CLIENT_ID</code> para habilitar la sincronizacion con Google Calendar.
-            </p>
-          ) : (
-            <>
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <Button type="button" variant="outline" onClick={() => void handleConnectGoogle()} disabled={googleLoading || !selectedBranch}>
-                  {googleLoading ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <CalendarSync className="mr-2 h-4 w-4" />}
-                  {selectedBranch?.googleCalendarConnected ? "Reconectar Google" : "Conectar Google"}
-                </Button>
-                {selectedBranch?.googleCalendarConnected && (
-                  <Button type="button" variant="ghost" onClick={() => void handleDisconnectGoogle()} disabled={googleLoading}>
-                    <Link2Off className="mr-2 h-4 w-4" />
-                    Desconectar
-                  </Button>
-                )}
-                {selectedBranch?.googleCalendarConnected && (
-                  <Button type="button" variant="ghost" onClick={() => void handleBackfillBranchAppointments()} disabled={googleLoading}>
-                    {googleLoading ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
-                    Sincronizar turnos previos
-                  </Button>
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        <Card className="gap-3 overflow-hidden border-primary/10 bg-gradient-to-br from-background via-background to-primary/5 py-0">
+          <CardHeader className="gap-2 border-b bg-background/70 py-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <div className="rounded-lg bg-primary/10 p-2 text-primary">
+                    <MapPin className="h-4 w-4" />
+                  </div>
+                  <CardTitle className="text-base">Sucursal activa</CardTitle>
+                </div>
+              </div>
+              <Badge variant="secondary">{activeBranches.length} sucursales</Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="pb-4">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="outline" className="rounded-full px-3 py-1">
+                  {selectedBranch?.isPrimary ? "Sucursal principal" : "Sucursal secundaria"}
+                </Badge>
+                {selectedBranch?.googleCalendarConnected ? (
+                  <Badge className="rounded-full bg-emerald-600 px-3 py-1 text-white hover:bg-emerald-600">
+                    <CheckCircle2 className="h-3 w-3" />
+                    Google conectado
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="rounded-full px-3 py-1">
+                    Sin Google conectado
+                  </Badge>
                 )}
               </div>
 
-              {selectedBranch?.googleCalendarConnected && googleCalendars.length > 0 && (
-                <div className="flex max-w-md flex-col gap-1.5">
-                  <label className="text-sm font-medium">
-                    Calendario de {selectedBranch.name}
-                  </label>
-                  <Select value={selectedBranch.googleCalendarId ?? ""} onValueChange={(value) => void handleGoogleCalendarChange(value)}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Seleccionar calendario" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {googleCalendars.map((calendar) => (
-                        <SelectItem key={calendar.id} value={calendar.id}>
-                          {calendar.summary}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+              <div className="max-w-sm space-y-1.5">
+                <label className="text-sm font-medium">Sucursal</label>
+                <Select value={selectedBranchId} onValueChange={setSelectedBranchId}>
+                  <SelectTrigger className="h-11 bg-background">
+                    <SelectValue placeholder="Seleccionar sucursal" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {activeBranches.map((branch) => (
+                      <SelectItem key={branch.id} value={branch.id}>
+                        {branch.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <p className="text-sm font-medium">{selectedBranch?.name ?? "Sin sucursal seleccionada"}</p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="gap-3 py-0">
+          <CardHeader className="gap-2 border-b py-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <div className="rounded-lg bg-primary/10 p-2 text-primary">
+                    <CalendarSync className="h-4 w-4" />
+                  </div>
+                  <CardTitle className="text-base">Google Calendar</CardTitle>
                 </div>
+              </div>
+              {selectedBranch?.googleCalendarConnected ? (
+                <Badge className="rounded-full bg-emerald-600 px-3 py-1 text-white hover:bg-emerald-600">
+                  <Sparkles className="h-3 w-3" />
+                  Activo
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="rounded-full px-3 py-1">Pendiente</Badge>
               )}
+            </div>
+          </CardHeader>
+          <CardContent className="pb-4">
+            {!googleConfigured ? (
+              <div className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">
+                Configura <code>NEXT_PUBLIC_GOOGLE_CLIENT_ID</code> para habilitar la sincronizacion con Google Calendar.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" onClick={() => void handleConnectGoogle()} disabled={googleLoading || !selectedBranch}>
+                    {googleLoading ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <CalendarSync className="mr-2 h-4 w-4" />}
+                    {selectedBranch?.googleCalendarConnected ? "Reconectar Google" : "Conectar Google"}
+                  </Button>
+                  {selectedBranch?.googleCalendarConnected ? (
+                    <Button type="button" size="sm" variant="outline" onClick={() => void handleDisconnectGoogle()} disabled={googleLoading}>
+                      <Link2Off className="mr-2 h-4 w-4" />
+                      Desconectar
+                    </Button>
+                  ) : null}
+                  {selectedBranch?.googleCalendarConnected ? (
+                    <Button type="button" size="sm" variant="secondary" onClick={() => void handleBackfillBranchAppointments()} disabled={googleLoading}>
+                      {googleLoading ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+                      Sincronizar turnos previos
+                    </Button>
+                  ) : null}
+                </div>
 
-              <p className="text-xs text-muted-foreground">
-                Cada sucursal puede conectar su propia cuenta Google y elegir su propio calendario. Los turnos de esa sucursal se sincronizan usando esa conexion, no la del navegador actual.
-                {selectedBranch?.googleCalendarSummary ? ` Calendario actual de ${selectedBranch.name}: ${selectedBranch.googleCalendarSummary}.` : ""}
-              </p>
-            </>
-          )}
-        </CardContent>
-      </Card>
-
-      <div className="flex max-w-sm flex-col gap-1.5">
-        <label className="text-sm font-medium">Sucursal</label>
-        <Select value={selectedBranchId} onValueChange={setSelectedBranchId}>
-          <SelectTrigger>
-            <SelectValue placeholder="Seleccionar sucursal" />
-          </SelectTrigger>
-          <SelectContent>
-            {activeBranches.map((branch) => (
-              <SelectItem key={branch.id} value={branch.id}>
-                {branch.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+                {selectedBranch?.googleCalendarConnected && googleCalendars.length > 0 ? (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Calendario vinculado
+                    </p>
+                    <p className="text-sm font-medium">
+                      {selectedBranch.googleCalendarSummary ?? "Sin calendario seleccionado"}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">
+                    Conectá Google para esta sucursal.
+                  </div>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
       <CalendarView
