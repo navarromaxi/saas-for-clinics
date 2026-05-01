@@ -21,7 +21,7 @@ import { Textarea } from "@/components/ui/textarea"
 
 const SLOT_INTERVAL_OPTIONS = [15, 30, 45, 60]
 const DEFAULT_TERMS =
-  "Comprendo que la reserva requiere una seña previa para dejar el horario solicitado registrado."
+  "Comprendo que la reserva requiere una seña previa para confirmar el turno."
 
 type BookingDraft = {
   onlineBookingEnabled: boolean

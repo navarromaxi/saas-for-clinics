@@ -2,7 +2,7 @@ import { BranchBookingForm } from "@/components/public/branch-booking-form"
 import { getPublicBookableBranch } from "@/lib/online-booking-server"
 
 const DEFAULT_TERMS =
-  "Comprendo que la reserva requiere una seña previa para dejar el horario solicitado registrado."
+  "Comprendo que la reserva requiere una seña previa para confirmar el turno."
 
 export default async function BranchBookingPage({
   params,
