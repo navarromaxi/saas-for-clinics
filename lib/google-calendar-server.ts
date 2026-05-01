@@ -44,19 +44,11 @@ function normalizeEventDateTime(value: string, timeZone?: string) {
   }
 
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(normalized)) {
-    const withSeconds = normalized.length === 16 ? `${normalized}:00` : normalized
-    const date = new Date(withSeconds)
-    if (!Number.isNaN(date.getTime())) {
-      return date.toISOString()
-    }
+    return normalized.length === 16 ? `${normalized}:00` : normalized
   }
 
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}:\d{2}$/.test(normalized)) {
-    const repaired = normalized.replace(/:\d{2}$/, "")
-    const date = new Date(repaired)
-    if (!Number.isNaN(date.getTime())) {
-      return date.toISOString()
-    }
+    return normalized.replace(/:\d{2}$/, "")
   }
 
   throw new Error(`Fecha/hora invalida para Google Calendar: ${value}${timeZone ? ` (${timeZone})` : ""}`)

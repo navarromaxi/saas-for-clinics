@@ -21,6 +21,11 @@ type SyncPayload = {
   clearStoredEvent?: boolean
 }
 
+function isMissingGoogleEventError(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error ?? "")
+  return message.includes("(Google: deleted)") || message.includes("(Google: notFound)")
+}
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json() as SyncPayload
@@ -30,6 +35,11 @@ export async function POST(request: NextRequest) {
 
     const access = await requireBranchAccess(request, body.branchId)
     const supabase = getServiceRoleSupabaseClient() as any
+    const { data: appointmentRow } = await supabase
+      .from("appointments")
+      .select("google_calendar_id, google_event_id, branch_id")
+      .eq("id", body.appointmentId)
+      .maybeSingle()
     const { data: connection, error: connectionError } = await supabase
       .from("branch_google_connections")
       .select("encrypted_refresh_token")
@@ -41,18 +51,32 @@ export async function POST(request: NextRequest) {
     }
 
     const refreshToken = getRefreshTokenFromRecord(connection)
-    const targetCalendarId = body.googleCalendarId || access.branch.google_calendar_id
+    const persistedGoogleCalendarId = appointmentRow?.google_calendar_id ?? null
+    const persistedGoogleEventId = appointmentRow?.google_event_id ?? null
+    const effectiveGoogleCalendarId = body.googleCalendarId || persistedGoogleCalendarId || null
+    const effectiveGoogleEventId = body.googleEventId || persistedGoogleEventId || null
+    const targetCalendarId = effectiveGoogleCalendarId || access.branch.google_calendar_id
     if (!targetCalendarId) {
       return NextResponse.json({ synced: false, reason: "calendar_not_selected" })
     }
 
     if (body.action === "delete") {
-      if (body.googleCalendarId && body.googleEventId) {
-        await deleteGoogleCalendarEventFromRefreshToken(
-          refreshToken,
-          body.googleCalendarId,
-          body.googleEventId,
-        )
+      let googleEventWasAlreadyMissing = false
+
+      if (effectiveGoogleCalendarId && effectiveGoogleEventId) {
+        try {
+          await deleteGoogleCalendarEventFromRefreshToken(
+            refreshToken,
+            effectiveGoogleCalendarId,
+            effectiveGoogleEventId,
+          )
+        } catch (error) {
+          if (isMissingGoogleEventError(error)) {
+            googleEventWasAlreadyMissing = true
+          } else {
+            throw error
+          }
+        }
       }
 
       if (body.clearStoredEvent) {
@@ -65,24 +89,29 @@ export async function POST(request: NextRequest) {
           .eq("id", body.appointmentId)
       }
 
-      return NextResponse.json({ synced: true, googleCalendarId: null, googleEventId: null })
+      return NextResponse.json({
+        synced: true,
+        googleCalendarId: null,
+        googleEventId: null,
+        reason: googleEventWasAlreadyMissing ? "google_event_missing" : undefined,
+      })
     }
 
     if (!body.event) {
       return NextResponse.json({ error: "Falta el payload del evento para Google" }, { status: 400 })
     }
 
-    if (body.googleCalendarId && body.googleEventId) {
+    if (effectiveGoogleCalendarId && effectiveGoogleEventId) {
       await updateGoogleCalendarEventFromRefreshToken(
         refreshToken,
-        body.googleCalendarId,
-        body.googleEventId,
+        effectiveGoogleCalendarId,
+        effectiveGoogleEventId,
         body.event,
       )
       return NextResponse.json({
         synced: true,
-        googleCalendarId: body.googleCalendarId,
-        googleEventId: body.googleEventId,
+        googleCalendarId: effectiveGoogleCalendarId,
+        googleEventId: effectiveGoogleEventId,
       })
     }
 
