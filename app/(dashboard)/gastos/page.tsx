@@ -143,8 +143,8 @@ export default function GastosPage() {
       const parsed = parseISO(`${selectedMonth}-01`)
       return Number.isNaN(parsed.getTime()) ? "el mes seleccionado" : format(parsed, "MMMM yyyy")
     }
-    if (periodFilter === "anio_actual") return "el ano actual"
-    return "el ano anterior"
+    if (periodFilter === "anio_actual") return "el año actual"
+    return "el año anterior"
   }, [periodFilter, selectedMonth])
 
   const branchLabel =
@@ -254,8 +254,8 @@ export default function GastosPage() {
           <SelectContent>
             <SelectItem value="mes_actual">Mes actual</SelectItem>
             <SelectItem value="mes_especifico">Mes especifico</SelectItem>
-            <SelectItem value="anio_actual">Ano actual</SelectItem>
-            <SelectItem value="anio_anterior">Ano anterior</SelectItem>
+            <SelectItem value="anio_actual">Año actual</SelectItem>
+            <SelectItem value="anio_anterior">Año anterior</SelectItem>
             <SelectItem value="todos">Todos</SelectItem>
           </SelectContent>
         </Select>

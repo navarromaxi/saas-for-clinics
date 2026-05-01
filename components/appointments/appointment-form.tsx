@@ -42,13 +42,17 @@ const dayKeys = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes",
 
 const appointmentSchema = z.object({
   branchId: z.string().min(1, "Selecciona una sucursal"),
-  patientId: z.string().min(1, "Selecciona un paciente"),
+  patientId: z.string(),
+  bookingSource: z.enum(["manual", "online"]),
+  requesterFirstName: z.string(),
+  requesterLastName: z.string(),
+  requesterPhone: z.string(),
   professionalName: z.string(),
   date: z.string().min(1, "La fecha es requerida"),
   startTime: z.string().min(1, "La hora de inicio es requerida"),
   endTime: z.string().min(1, "La hora de fin es requerida"),
   type: z.string().min(1, "El tipo es requerido"),
-  status: z.enum(["programado", "realizado", "cancelado", "no_asistio"]),
+  status: z.enum(["programado", "pendiente_confirmacion", "realizado", "cancelado", "no_asistio"]),
   notes: z.string(),
 }).superRefine((data, ctx) => {
   const date = parseISO(data.date)
@@ -66,6 +70,38 @@ const appointmentSchema = z.object({
       path: ["endTime"],
       message: "La hora de fin debe ser mayor a la hora de inicio",
     })
+  }
+
+  if (data.bookingSource === "manual" && !data.patientId) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["patientId"],
+      message: "Selecciona un paciente",
+    })
+  }
+
+  if (data.bookingSource === "online" && !data.patientId) {
+    if (!data.requesterFirstName.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["requesterFirstName"],
+        message: "Ingresa el nombre del solicitante",
+      })
+    }
+    if (!data.requesterLastName.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["requesterLastName"],
+        message: "Ingresa el apellido del solicitante",
+      })
+    }
+    if (!data.requesterPhone.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["requesterPhone"],
+        message: "Ingresa el celular de contacto",
+      })
+    }
   }
 })
 
@@ -138,6 +174,10 @@ export function AppointmentForm({
     defaultValues: {
       branchId: appointment?.branchId ?? currentBranchId ?? defaultBranchId,
       patientId: appointment?.patientId ?? "",
+      bookingSource: appointment?.bookingSource ?? "manual",
+      requesterFirstName: appointment?.requesterFirstName ?? "",
+      requesterLastName: appointment?.requesterLastName ?? "",
+      requesterPhone: appointment?.requesterPhone ?? "",
       professionalName: appointment?.professionalName ?? "",
       date: appointment?.date ?? defaultDate ?? "",
       startTime: appointment?.startTime ?? defaultTime ?? "",
@@ -203,8 +243,10 @@ export function AppointmentForm({
   }
 
   const patientId = watch("patientId")
+  const bookingSource = watch("bookingSource")
   const status = watch("status")
   const startTime = watch("startTime")
+  const isOnlineRequest = bookingSource === "online"
 
   useEffect(() => {
     if (!open) return
@@ -212,6 +254,10 @@ export function AppointmentForm({
     reset({
       branchId: appointment?.branchId ?? currentBranchId ?? defaultBranchId,
       patientId: appointment?.patientId ?? "",
+      bookingSource: appointment?.bookingSource ?? "manual",
+      requesterFirstName: appointment?.requesterFirstName ?? "",
+      requesterLastName: appointment?.requesterLastName ?? "",
+      requesterPhone: appointment?.requesterPhone ?? "",
       professionalName: appointment?.professionalName ?? "",
       date: appointment?.date ?? defaultDate ?? "",
       startTime: appointment?.startTime ?? defaultTime ?? "",
@@ -246,11 +292,12 @@ export function AppointmentForm({
             <DialogTitle>{appointment ? "Editar turno" : "Nuevo turno"}</DialogTitle>
             <DialogDescription>
               {appointment
-                ? "Actualiza la informacion del turno y su sincronizacion con agenda."
+                ? "Actualiza la información del turno y su sincronización con agenda."
                 : "Completa los datos para registrar un nuevo turno en la agenda."}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="flex flex-col gap-4">
+          <input type="hidden" {...register("bookingSource")} />
           <div className="flex flex-col gap-1.5">
             <Label>Sucursal *</Label>
             <Select value={watch("branchId")} onValueChange={(value) => setValue("branchId", value, { shouldDirty: true, shouldValidate: true })}>
@@ -270,11 +317,15 @@ export function AppointmentForm({
 
           <div className="flex flex-col gap-1.5">
             <Label>Paciente *</Label>
-            <Select value={patientId} onValueChange={(v) => setValue("patientId", v, { shouldDirty: true, shouldValidate: true })}>
+            <Select
+              value={patientId || (isOnlineRequest ? "__none__" : "")}
+              onValueChange={(v) => setValue("patientId", v === "__none__" ? "" : v, { shouldDirty: true, shouldValidate: true })}
+            >
               <SelectTrigger>
-                <SelectValue placeholder="Seleccionar paciente" />
+                <SelectValue placeholder={isOnlineRequest ? "Sin asignar por ahora" : "Seleccionar paciente"} />
               </SelectTrigger>
               <SelectContent>
+                {isOnlineRequest ? <SelectItem value="__none__">Sin asignar por ahora</SelectItem> : null}
                 {selectablePatients.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
                     {p.firstName} {p.lastName} - {p.cedula}
@@ -284,6 +335,26 @@ export function AppointmentForm({
             </Select>
             {errors.patientId && <p className="text-xs text-destructive">{errors.patientId.message}</p>}
           </div>
+
+          {isOnlineRequest ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <Label>Nombre del solicitante</Label>
+                <Input {...register("requesterFirstName")} />
+                {errors.requesterFirstName && <p className="text-xs text-destructive">{errors.requesterFirstName.message}</p>}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Apellido del solicitante</Label>
+                <Input {...register("requesterLastName")} />
+                {errors.requesterLastName && <p className="text-xs text-destructive">{errors.requesterLastName.message}</p>}
+              </div>
+              <div className="flex flex-col gap-1.5 sm:col-span-2">
+                <Label>Celular de contacto</Label>
+                <Input {...register("requesterPhone")} />
+                {errors.requesterPhone && <p className="text-xs text-destructive">{errors.requesterPhone.message}</p>}
+              </div>
+            </div>
+          ) : null}
 
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="professionalName">Profesional que atiende</Label>
@@ -339,6 +410,7 @@ export function AppointmentForm({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="programado">Programado</SelectItem>
+                  <SelectItem value="pendiente_confirmacion">Pendiente de confirmacion</SelectItem>
                   <SelectItem value="realizado">Realizado</SelectItem>
                   <SelectItem value="cancelado">Cancelado</SelectItem>
                   <SelectItem value="no_asistio">No asistio</SelectItem>
@@ -351,6 +423,30 @@ export function AppointmentForm({
             <Label>Notas</Label>
             <Textarea {...register("notes")} rows={2} placeholder="Notas sobre el turno..." />
           </div>
+
+          {appointment?.reservationReceipt ? (
+            <div className="rounded-lg border bg-muted/20 p-3">
+              <p className="text-sm font-medium">Comprobante de reserva</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Seña declarada: ${appointment.reservationDepositAmount ?? 0}
+              </p>
+              <a
+                href={appointment.reservationReceipt.url}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2 inline-block text-sm font-medium text-primary underline-offset-4 hover:underline"
+              >
+                Ver comprobante
+              </a>
+              {appointment.reservationReceipt.type === "image" ? (
+                <img
+                  src={appointment.reservationReceipt.url}
+                  alt={appointment.reservationReceipt.name}
+                  className="mt-3 max-h-48 rounded-md border object-contain"
+                />
+              ) : null}
+            </div>
+          ) : null}
 
             <div className="sticky bottom-0 z-10 flex justify-end gap-2 border-t bg-background/95 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
               {appointment && onDelete && (

@@ -1,14 +1,23 @@
 import type { Appointment } from "@/lib/types"
 import { getSupabaseClient } from "./client"
+import { getSignedDocumentUrl, isStoragePath } from "./storage"
 
 type AppointmentRow = {
   id: string
   clinic_id: string
   branch_id: string | null
-  patient_id: string
+  patient_id: string | null
   professional_name: string | null
   google_calendar_id?: string | null
   google_event_id?: string | null
+  booking_source?: Appointment["bookingSource"] | null
+  requester_first_name?: string | null
+  requester_last_name?: string | null
+  requester_phone?: string | null
+  reservation_deposit_amount?: number | null
+  reservation_accepted_terms?: boolean | null
+  reservation_receipt?: Appointment["reservationReceipt"] | null
+  approved_at?: string | null
   date: string
   start_time: string
   end_time: string
@@ -22,16 +31,49 @@ function mapAppointmentRow(row: AppointmentRow): Appointment {
     id: row.id,
     clinicId: row.clinic_id,
     branchId: row.branch_id ?? undefined,
-    patientId: row.patient_id,
+    patientId: row.patient_id ?? undefined,
     professionalName: row.professional_name ?? undefined,
     googleCalendarId: row.google_calendar_id ?? undefined,
     googleEventId: row.google_event_id ?? undefined,
+    bookingSource: row.booking_source ?? undefined,
+    requesterFirstName: row.requester_first_name ?? undefined,
+    requesterLastName: row.requester_last_name ?? undefined,
+    requesterPhone: row.requester_phone ?? undefined,
+    reservationDepositAmount: row.reservation_deposit_amount != null ? Number(row.reservation_deposit_amount) : undefined,
+    reservationAcceptedTerms: row.reservation_accepted_terms ?? undefined,
+    reservationReceipt: row.reservation_receipt ?? undefined,
+    approvedAt: row.approved_at ?? undefined,
     date: row.date,
     startTime: row.start_time,
     endTime: row.end_time,
     status: row.status,
     type: row.type,
     notes: row.notes,
+  }
+}
+
+async function hydrateReservationReceipt(appointment: Appointment): Promise<Appointment> {
+  const receipt = appointment.reservationReceipt
+  if (!receipt?.storagePath && !receipt?.url) {
+    return appointment
+  }
+
+  const source = receipt.storagePath || receipt.url
+  if (!source || !isStoragePath(source)) {
+    return appointment
+  }
+
+  try {
+    const signedUrl = await getSignedDocumentUrl(source)
+    return {
+      ...appointment,
+      reservationReceipt: {
+        ...receipt,
+        url: signedUrl,
+      },
+    }
+  } catch {
+    return appointment
   }
 }
 
@@ -42,10 +84,18 @@ function mapAppointmentToInsert(
   return {
     clinic_id: clinicId,
     branch_id: appointment.branchId ?? null,
-    patient_id: appointment.patientId,
+    patient_id: appointment.patientId ?? null,
     professional_name: appointment.professionalName ?? null,
     google_calendar_id: appointment.googleCalendarId ?? null,
     google_event_id: appointment.googleEventId ?? null,
+    booking_source: appointment.bookingSource ?? "manual",
+    requester_first_name: appointment.requesterFirstName ?? null,
+    requester_last_name: appointment.requesterLastName ?? null,
+    requester_phone: appointment.requesterPhone ?? null,
+    reservation_deposit_amount: appointment.reservationDepositAmount ?? null,
+    reservation_accepted_terms: appointment.reservationAcceptedTerms ?? null,
+    reservation_receipt: appointment.reservationReceipt ?? null,
+    approved_at: appointment.approvedAt ?? null,
     date: appointment.date,
     start_time: appointment.startTime,
     end_time: appointment.endTime,
@@ -91,7 +141,8 @@ export async function fetchAppointmentsFromSupabase(clinicId: string): Promise<A
     .order("start_time", { ascending: true })
 
   if (error) throw error
-  return (data ?? []).map((row: AppointmentRow) => mapAppointmentRow(row))
+  const mapped = (data ?? []).map((row: AppointmentRow) => mapAppointmentRow(row))
+  return Promise.all(mapped.map((appointment: Appointment) => hydrateReservationReceipt(appointment)))
 }
 
 export async function createAppointmentInSupabase(
@@ -127,11 +178,19 @@ export async function updateAppointmentInSupabase(id: string, data: Partial<Appo
   const supabase = getSupabaseClient() as any
   const payload: Record<string, unknown> = {}
 
-  if (data.patientId !== undefined) payload.patient_id = data.patientId
+  if (data.patientId !== undefined) payload.patient_id = data.patientId || null
   if (data.branchId !== undefined) payload.branch_id = data.branchId || null
   if (data.professionalName !== undefined) payload.professional_name = data.professionalName || null
   if (data.googleCalendarId !== undefined) payload.google_calendar_id = data.googleCalendarId || null
   if (data.googleEventId !== undefined) payload.google_event_id = data.googleEventId || null
+  if (data.bookingSource !== undefined) payload.booking_source = data.bookingSource || null
+  if (data.requesterFirstName !== undefined) payload.requester_first_name = data.requesterFirstName || null
+  if (data.requesterLastName !== undefined) payload.requester_last_name = data.requesterLastName || null
+  if (data.requesterPhone !== undefined) payload.requester_phone = data.requesterPhone || null
+  if (data.reservationDepositAmount !== undefined) payload.reservation_deposit_amount = data.reservationDepositAmount
+  if (data.reservationAcceptedTerms !== undefined) payload.reservation_accepted_terms = data.reservationAcceptedTerms
+  if (data.reservationReceipt !== undefined) payload.reservation_receipt = data.reservationReceipt || null
+  if (data.approvedAt !== undefined) payload.approved_at = data.approvedAt || null
   if (data.date !== undefined) payload.date = data.date
   if (data.startTime !== undefined) payload.start_time = data.startTime
   if (data.endTime !== undefined) payload.end_time = data.endTime

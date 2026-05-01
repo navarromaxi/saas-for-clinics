@@ -36,6 +36,7 @@ interface CalendarViewProps {
 
 const statusColors: Record<string, string> = {
   programado: "bg-primary/10 border-primary/30 text-primary",
+  pendiente_confirmacion: "bg-amber-50 border-amber-200 text-amber-700",
   realizado: "bg-emerald-50 border-emerald-200 text-emerald-700",
   cancelado: "bg-rose-50 border-rose-200 text-rose-600 line-through",
   no_asistio: "bg-gray-50 border-gray-200 text-gray-500",
@@ -120,9 +121,16 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
     (_, index) => `${String(visibleStartHour + index).padStart(2, "0")}:00`,
   )
 
-  const getPatientName = (patientId: string) => {
-    const patient = patients.find((p) => p.id === patientId)
-    return patient ? `${patient.firstName} ${patient.lastName}` : "Paciente"
+  const getPatientName = (appointment: Appointment) => {
+    if (appointment.patientId) {
+      const patient = patients.find((p) => p.id === appointment.patientId)
+      if (patient) {
+        return `${patient.firstName} ${patient.lastName}`
+      }
+    }
+
+    const guestName = [appointment.requesterFirstName, appointment.requesterLastName].filter(Boolean).join(" ").trim()
+    return guestName || "Solicitud pendiente"
   }
 
   const getAppointmentsForDate = (date: Date) => {
@@ -265,7 +273,7 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
                              className={`pointer-events-auto flex flex-col justify-center rounded-md border px-1.5 py-1 text-left text-[10px] leading-tight ${statusColors[apt.status]}`}
                              style={{ height: `${WEEK_SLOT_CARD_HEIGHT}px` }}
                            >
-                             <p className="font-medium truncate">{getPatientName(apt.patientId)}</p>
+                              <p className="font-medium truncate">{getPatientName(apt)}</p>
                               <p className="truncate opacity-70">{apt.startTime} - {getProfessionalLabel(apt.professionalName)}</p>
                            </button>
                          ))}
@@ -324,7 +332,7 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
                         className={`rounded px-1 py-0.5 text-[10px] truncate text-left ${statusColors[apt.status]}`}
                         title={apt.professionalName ? `Profesional: ${apt.professionalName}` : undefined}
                       >
-                        {apt.startTime} {getPatientName(apt.patientId).split(" ")[0]}
+                        {apt.startTime} {getPatientName(apt).split(" ")[0]}
                       </button>
                     ))}
                     {dayAppts.length > 3 && (
@@ -360,7 +368,7 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
                   setOverflowSlot(null)
                 }}
               >
-                <p className="text-sm font-medium">{getPatientName(apt.patientId)}</p>
+                <p className="text-sm font-medium">{getPatientName(apt)}</p>
                 <p className="text-xs opacity-80">
                   {apt.startTime} - {apt.endTime} · {apt.professionalName || "Sin profesional"}
                 </p>

@@ -33,8 +33,8 @@ const methodLabels: Record<string, string> = {
 }
 
 const cardTypeLabels: Record<string, string> = {
-  credito: "Credito",
-  debito: "Debito",
+  credito: "Crédito",
+  debito: "Débito",
   otra: "Otra",
 }
 

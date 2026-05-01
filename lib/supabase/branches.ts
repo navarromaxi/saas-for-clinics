@@ -8,6 +8,11 @@ type BranchRow = {
   google_calendar_id?: string | null
   google_calendar_summary?: string | null
   google_calendar_connected?: boolean | null
+  online_booking_enabled?: boolean | null
+  online_booking_deposit_amount?: number | null
+  online_booking_slot_interval_minutes?: number | null
+  online_booking_capacity?: number | null
+  online_booking_terms?: string | null
   schedule: WeekSchedule
   is_active: boolean
   is_primary: boolean
@@ -21,6 +26,11 @@ function mapBranchRow(row: BranchRow): Branch {
     googleCalendarId: row.google_calendar_id ?? undefined,
     googleCalendarSummary: row.google_calendar_summary ?? undefined,
     googleCalendarConnected: row.google_calendar_connected ?? undefined,
+    onlineBookingEnabled: row.online_booking_enabled ?? undefined,
+    onlineBookingDepositAmount: row.online_booking_deposit_amount != null ? Number(row.online_booking_deposit_amount) : undefined,
+    onlineBookingSlotIntervalMinutes: row.online_booking_slot_interval_minutes != null ? Number(row.online_booking_slot_interval_minutes) : undefined,
+    onlineBookingCapacity: row.online_booking_capacity != null ? Number(row.online_booking_capacity) : undefined,
+    onlineBookingTerms: row.online_booking_terms ?? undefined,
     schedule: row.schedule,
     isActive: row.is_active,
     isPrimary: row.is_primary,
@@ -34,6 +44,11 @@ function mapBranchToInsert(clinicId: string, branch: Omit<Branch, "id" | "clinic
     google_calendar_id: branch.googleCalendarId ?? null,
     google_calendar_summary: branch.googleCalendarSummary ?? null,
     google_calendar_connected: branch.googleCalendarConnected ?? null,
+    online_booking_enabled: branch.onlineBookingEnabled ?? null,
+    online_booking_deposit_amount: branch.onlineBookingDepositAmount ?? null,
+    online_booking_slot_interval_minutes: branch.onlineBookingSlotIntervalMinutes ?? null,
+    online_booking_capacity: branch.onlineBookingCapacity ?? null,
+    online_booking_terms: branch.onlineBookingTerms ?? null,
     schedule: branch.schedule,
     is_active: branch.isActive,
     is_primary: branch.isPrimary,
@@ -76,6 +91,11 @@ export async function updateBranchInSupabase(id: string, data: Partial<Branch>):
   if (data.googleCalendarId !== undefined) payload.google_calendar_id = data.googleCalendarId || null
   if (data.googleCalendarSummary !== undefined) payload.google_calendar_summary = data.googleCalendarSummary || null
   if (data.googleCalendarConnected !== undefined) payload.google_calendar_connected = data.googleCalendarConnected
+  if (data.onlineBookingEnabled !== undefined) payload.online_booking_enabled = data.onlineBookingEnabled
+  if (data.onlineBookingDepositAmount !== undefined) payload.online_booking_deposit_amount = data.onlineBookingDepositAmount
+  if (data.onlineBookingSlotIntervalMinutes !== undefined) payload.online_booking_slot_interval_minutes = data.onlineBookingSlotIntervalMinutes
+  if (data.onlineBookingCapacity !== undefined) payload.online_booking_capacity = data.onlineBookingCapacity
+  if (data.onlineBookingTerms !== undefined) payload.online_booking_terms = data.onlineBookingTerms || null
   if (data.schedule !== undefined) payload.schedule = data.schedule
   if (data.isActive !== undefined) payload.is_active = data.isActive
   if (data.isPrimary !== undefined) payload.is_primary = data.isPrimary

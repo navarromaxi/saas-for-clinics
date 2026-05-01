@@ -140,10 +140,10 @@ export default function PagosPage() {
             <SelectValue placeholder="Metodo" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="todos">Todos los metodos</SelectItem>
+            <SelectItem value="todos">Todos los métodos</SelectItem>
             <SelectItem value="efectivo">Efectivo</SelectItem>
-            <SelectItem value="tarjeta_debito">Tarjeta de Debito</SelectItem>
-            <SelectItem value="tarjeta_credito">Tarjeta de Credito</SelectItem>
+            <SelectItem value="tarjeta_debito">Tarjeta de Débito</SelectItem>
+            <SelectItem value="tarjeta_credito">Tarjeta de Crédito</SelectItem>
             <SelectItem value="transferencia">Transferencia</SelectItem>
             <SelectItem value="seguro">Seguro</SelectItem>
           </SelectContent>

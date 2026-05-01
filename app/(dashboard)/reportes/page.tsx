@@ -19,8 +19,8 @@ import { cn } from "@/lib/utils"
 const paymentMethodLabel: Record<string, string> = {
   efectivo: "Efectivo",
   tarjeta: "Tarjeta",
-  tarjeta_credito: "Tarjeta de Credito",
-  tarjeta_debito: "Tarjeta de Debito",
+  tarjeta_credito: "Tarjeta de Crédito",
+  tarjeta_debito: "Tarjeta de Débito",
   transferencia: "Transferencia",
   seguro: "Seguro",
 }
@@ -150,9 +150,9 @@ export default function ReportesPage() {
       if (payment.method !== "tarjeta") continue
       const typeLabel =
         payment.cardType === "credito"
-          ? "Credito"
+          ? "Crédito"
           : payment.cardType === "debito"
-            ? "Debito"
+            ? "Débito"
             : "Otra"
       const brandLabel = payment.cardBrand?.trim() || "Sin marca"
       const key = `${typeLabel} - ${brandLabel}`
@@ -270,10 +270,10 @@ export default function ReportesPage() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="mes_actual">Mes actual</SelectItem>
-              <SelectItem value="mes_especifico">Mes especifico</SelectItem>
-              <SelectItem value="ultimos_6_meses">Ultimos 6 meses</SelectItem>
-              <SelectItem value="ultimos_12_meses">Ultimos 12 meses</SelectItem>
-              <SelectItem value="anio_actual">Ano actual</SelectItem>
+              <SelectItem value="mes_especifico">Mes específico</SelectItem>
+              <SelectItem value="ultimos_6_meses">Últimos 6 meses</SelectItem>
+              <SelectItem value="ultimos_12_meses">Últimos 12 meses</SelectItem>
+              <SelectItem value="anio_actual">Año actual</SelectItem>
               <SelectItem value="personalizado">Personalizado</SelectItem>
             </SelectContent>
           </Select>
@@ -322,7 +322,7 @@ export default function ReportesPage() {
       <section className="flex flex-col gap-4">
         <div>
           <h2 className="text-lg font-semibold text-foreground">Indicadores operativos</h2>
-          <p className="text-sm text-muted-foreground">Actividad clinica del periodo seleccionado.</p>
+          <p className="text-sm text-muted-foreground">Actividad clínica del periodo seleccionado.</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Card>
@@ -427,13 +427,13 @@ export default function ReportesPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Gastos por categoria</CardTitle>
+            <CardTitle className="text-base">Gastos por categoría</CardTitle>
           </CardHeader>
           <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Categoria</TableHead>
+                  <TableHead>Categoría</TableHead>
                   <TableHead className="text-right">Monto</TableHead>
                 </TableRow>
               </TableHeader>
@@ -461,13 +461,13 @@ export default function ReportesPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Ingresos por metodo de pago</CardTitle>
+            <CardTitle className="text-base">Ingresos por método de pago</CardTitle>
           </CardHeader>
           <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Metodo</TableHead>
+                  <TableHead>Método</TableHead>
                   <TableHead className="text-right">Monto</TableHead>
                 </TableRow>
               </TableHeader>
@@ -600,7 +600,7 @@ export default function ReportesPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Tendencia ultimos 6 meses</CardTitle>
+            <CardTitle className="text-base">Tendencia últimos 6 meses</CardTitle>
         </CardHeader>
         <CardContent>
           <Table>

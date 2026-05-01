@@ -167,7 +167,7 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
         <CardHeader><CardTitle className="text-base">Datos personales</CardTitle></CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="cedula">Cedula *</Label>
+            <Label htmlFor="cedula">Cédula *</Label>
             <Input id="cedula" {...register("cedula")} placeholder="XX.XXX.XXX" />
             {errors.cedula && <p className="text-xs text-destructive">{errors.cedula.message}</p>}
           </div>

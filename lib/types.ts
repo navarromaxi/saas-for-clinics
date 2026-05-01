@@ -22,6 +22,11 @@ export interface Branch {
   googleCalendarId?: string
   googleCalendarSummary?: string
   googleCalendarConnected?: boolean
+  onlineBookingEnabled?: boolean
+  onlineBookingDepositAmount?: number
+  onlineBookingSlotIntervalMinutes?: number
+  onlineBookingCapacity?: number
+  onlineBookingTerms?: string
   schedule: WeekSchedule
   isActive: boolean
   isPrimary: boolean
@@ -96,16 +101,24 @@ export interface SessionMeasurement {
 
 export interface Appointment {
   id: string
-  patientId: string
+  patientId?: string
   clinicId: string
   branchId?: string
   professionalName?: string
   googleCalendarId?: string
   googleEventId?: string
+  bookingSource?: "manual" | "online"
+  requesterFirstName?: string
+  requesterLastName?: string
+  requesterPhone?: string
+  reservationDepositAmount?: number
+  reservationAcceptedTerms?: boolean
+  reservationReceipt?: Attachment
+  approvedAt?: string
   date: string
   startTime: string
   endTime: string
-  status: "programado" | "realizado" | "cancelado" | "no_asistio"
+  status: "programado" | "pendiente_confirmacion" | "realizado" | "cancelado" | "no_asistio"
   type: string
   notes: string
 }

@@ -138,7 +138,7 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
         <h2>Datos del paciente</h2>
         <div class="grid">
           <p><strong>Nombre:</strong> ${escapeHtml(`${patient.firstName} ${patient.lastName}`)}</p>
-          <p><strong>Cedula:</strong> ${escapeHtml(patient.cedula)}</p>
+          <p><strong>Cédula:</strong> ${escapeHtml(patient.cedula)}</p>
           <p><strong>Telefono:</strong> ${renderText(patient.phone)}</p>
           <p><strong>Email:</strong> ${renderText(patient.email, "No registrado")}</p>
           <p><strong>Diagnostico base:</strong> ${renderText(patient.diagnosis, "Sin diagnostico registrado")}</p>
@@ -297,8 +297,8 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
           <h2>Datos Generales</h2>
           <div class="grid">
             <p><strong>Nombre:</strong> ${escapeHtml(patientName)}</p>
-            <p><strong>Cedula:</strong> ${escapeHtml(patient.cedula)}</p>
-            <p><strong>Edad:</strong> ${escapeHtml(String(age))} anos</p>
+            <p><strong>Cédula:</strong> ${escapeHtml(patient.cedula)}</p>
+            <p><strong>Edad:</strong> ${escapeHtml(String(age))} años</p>
             <p><strong>Genero:</strong> ${renderText(patient.gender)}</p>
             <p><strong>Telefono:</strong> ${renderText(patient.phone)}</p>
             <p><strong>Email:</strong> ${renderText(patient.email, "No registrado")}</p>
@@ -342,7 +342,7 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
               <StatusBadge status={patient.status} />
             </div>
             <p className="text-sm text-muted-foreground">
-              Cedula: {patient.cedula} | {age} anos | {patient.gender}
+              Cédula: {patient.cedula} | {age} años | {patient.gender}
             </p>
           </div>
         </div>

@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { CalendarSync, CheckCircle2, Link2Off, MapPin, Plus, RefreshCw, Sparkles } from "lucide-react"
+import { CalendarSync, CheckCircle2, Clock3, Link2Off, MapPin, Plus, RefreshCw, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Select,
@@ -15,7 +15,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { PageHeader } from "@/components/shared/page-header"
 import { CalendarView } from "@/components/appointments/calendar-view"
 import { AppointmentForm } from "@/components/appointments/appointment-form"
+import { PendingRequestsDialog } from "@/components/appointments/pending-requests-dialog"
 import { useClinic } from "@/lib/store"
+import { canUseOnlineBooking } from "@/lib/subscription"
 import { toast } from "sonner"
 import type { Appointment } from "@/lib/types"
 import {
@@ -28,12 +30,16 @@ import { getSupabaseClient } from "@/lib/supabase/client"
 type AppointmentFormInput = {
   branchId: string
   patientId: string
+  bookingSource: "manual" | "online"
+  requesterFirstName: string
+  requesterLastName: string
+  requesterPhone: string
   professionalName: string
   date: string
   startTime: string
   endTime: string
   type: string
-  status: "programado" | "realizado" | "cancelado" | "no_asistio"
+  status: "programado" | "pendiente_confirmacion" | "realizado" | "cancelado" | "no_asistio"
   notes: string
 }
 
@@ -69,13 +75,14 @@ function buildLocalDateTime(date: string, time: string) {
 }
 
 export default function AgendaPage() {
-  const { addAppointment, updateAppointment, deleteAppointment, branches, patients, appointments, updateBranch } = useClinic()
+  const { clinic, addAppointment, updateAppointment, deleteAppointment, branches, patients, appointments, updateBranch } = useClinic()
   const activeBranches = useMemo(() => branches.filter((branch) => branch.isActive), [branches])
   const [formOpen, setFormOpen] = useState(false)
   const [editingAppointment, setEditingAppointment] = useState<Appointment | undefined>()
   const [defaultDate, setDefaultDate] = useState<string>()
   const [defaultTime, setDefaultTime] = useState<string>()
   const [selectedBranchId, setSelectedBranchId] = useState("")
+  const [pendingDialogOpen, setPendingDialogOpen] = useState(false)
   const [googleCalendars, setGoogleCalendars] = useState<GoogleCalendarListEntry[]>([])
   const [googleLoading, setGoogleLoading] = useState(false)
   const googleConfigured = isGoogleCalendarConfigured()
@@ -83,6 +90,14 @@ export default function AgendaPage() {
     () => activeBranches.find((branch) => branch.id === selectedBranchId) ?? null,
     [activeBranches, selectedBranchId],
   )
+  const pendingAppointments = useMemo(
+    () => appointments
+      .filter((appointment) => appointment.status === "pendiente_confirmacion")
+      .sort((a, b) => `${a.date}-${a.startTime}`.localeCompare(`${b.date}-${b.startTime}`)),
+    [appointments],
+  )
+  const pendingCount = pendingAppointments.length
+  const canManageOnlineRequests = canUseOnlineBooking(clinic.subscriptionPlan)
 
   useEffect(() => {
     const defaultBranchId = activeBranches[0]?.id
@@ -298,15 +313,16 @@ export default function AgendaPage() {
     const patient = patients.find((item) => item.id === appointment.patientId)
     const branch = branches.find((item) => item.id === appointment.branchId)
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Montevideo"
-    const summary = patient
-      ? `${patient.firstName} ${patient.lastName} - ${appointment.type}`
-      : appointment.type
+    const guestName = [appointment.requesterFirstName, appointment.requesterLastName].filter(Boolean).join(" ").trim()
+    const summaryName = patient ? `${patient.firstName} ${patient.lastName}` : guestName
+    const summary = summaryName ? `${summaryName} - ${appointment.type}` : appointment.type
     const details = [
       appointment.professionalName ? `Profesional: ${appointment.professionalName}` : "",
-      branch?.name ? `Sucursal: ${branch.name}` : "",
-      appointment.status !== "programado" ? `Estado: ${appointment.status}` : "",
-      appointment.notes ? `Notas: ${appointment.notes}` : "",
-    ].filter(Boolean)
+        branch?.name ? `Sucursal: ${branch.name}` : "",
+        appointment.status !== "programado" ? `Estado: ${appointment.status}` : "",
+        appointment.requesterPhone ? `Contacto: ${appointment.requesterPhone}` : "",
+        appointment.notes ? `Notas: ${appointment.notes}` : "",
+      ].filter(Boolean)
 
     return {
       summary,
@@ -375,6 +391,15 @@ export default function AgendaPage() {
         if (nextAppointment.status === "cancelado") {
           const result = await syncAppointmentToGoogle(nextAppointment, "delete", true)
           toast.success(result === "synced" ? "Turno cancelado y quitado de Google" : "Turno cancelado")
+        } else if (nextAppointment.status === "pendiente_confirmacion") {
+          if (editingAppointment.googleCalendarId && editingAppointment.googleEventId) {
+            await syncAppointmentToGoogle(editingAppointment, "delete", true)
+            updateAppointment(editingAppointment.id, {
+              googleCalendarId: undefined,
+              googleEventId: undefined,
+            })
+          }
+          toast.success("Solicitud pendiente actualizada")
         } else {
           if (branchChanged && editingAppointment.googleCalendarId && editingAppointment.googleEventId) {
             await syncAppointmentToGoogle(editingAppointment, "delete", true)
@@ -397,6 +422,11 @@ export default function AgendaPage() {
 
     try {
       const appointment = await addAppointment(data)
+      if (appointment.status === "pendiente_confirmacion") {
+        toast.success("Solicitud pendiente creada")
+        return
+      }
+
       const result = await syncAppointmentToGoogle(appointment, "upsert")
       toast.success(result === "synced" ? "Turno creado y sincronizado con Google" : "Turno creado")
     } catch (error) {
@@ -420,9 +450,50 @@ export default function AgendaPage() {
     }
   }
 
+  const handleOpenPendingAppointment = (appointment: Appointment) => {
+    setPendingDialogOpen(false)
+    setEditingAppointment(appointment)
+    setDefaultDate(undefined)
+    setDefaultTime(undefined)
+    setFormOpen(true)
+  }
+
+  const handleApprovePendingAppointment = async (appointment: Appointment) => {
+    updateAppointment(appointment.id, {
+      status: "programado",
+      approvedAt: new Date().toISOString(),
+    })
+
+    try {
+      const result = await syncAppointmentToGoogle(
+        { ...appointment, status: "programado", approvedAt: new Date().toISOString() },
+        "upsert",
+      )
+      toast.success(result === "synced" ? "Solicitud aprobada y sincronizada con Google" : "Solicitud aprobada")
+    } catch (error) {
+      toast.error(error instanceof Error ? `Solicitud aprobada, pero Google fallo: ${error.message}` : "Solicitud aprobada, pero no se pudo sincronizar con Google")
+    }
+  }
+
+  const handleRejectPendingAppointment = async (appointment: Appointment) => {
+    deleteAppointment(appointment.id)
+    toast.success("Solicitud rechazada y cupo liberado")
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Agenda" description="Calendario de turnos y citas">
+        {canManageOnlineRequests ? (
+          <Button variant="outline" onClick={() => setPendingDialogOpen(true)} className="relative">
+            <Clock3 className="mr-2 h-4 w-4" />
+            Solicitudes pendientes
+            {pendingCount > 0 ? (
+              <span className="ml-2 rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
+                {pendingCount}
+              </span>
+            ) : null}
+          </Button>
+        ) : null}
         <Button onClick={() => {
           setEditingAppointment(undefined)
           setDefaultDate(undefined)
@@ -512,7 +583,7 @@ export default function AgendaPage() {
           <CardContent className="pb-4">
             {!googleConfigured ? (
               <div className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">
-                Configura <code>NEXT_PUBLIC_GOOGLE_CLIENT_ID</code> para habilitar la sincronizacion con Google Calendar.
+                Configura <code>NEXT_PUBLIC_GOOGLE_CLIENT_ID</code> para habilitar la sincronización con Google Calendar.
               </div>
             ) : (
               <div className="space-y-3">
@@ -575,6 +646,19 @@ export default function AgendaPage() {
             : undefined
         }
       />
+
+      {canManageOnlineRequests ? (
+        <PendingRequestsDialog
+          open={pendingDialogOpen}
+          onOpenChange={setPendingDialogOpen}
+          appointments={pendingAppointments}
+          patients={patients}
+          branches={branches}
+          onApprove={(appointment) => void handleApprovePendingAppointment(appointment)}
+          onReject={(appointment) => void handleRejectPendingAppointment(appointment)}
+          onEdit={handleOpenPendingAppointment}
+        />
+      ) : null}
     </div>
   )
 }

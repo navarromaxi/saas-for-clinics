@@ -43,7 +43,7 @@ export function PatientTable({ patients, onDelete }: PatientTableProps) {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Cedula</TableHead>
+            <TableHead>Cédula</TableHead>
             <TableHead>Nombre</TableHead>
             <TableHead className="hidden md:table-cell">Telefono</TableHead>
             <TableHead className="hidden lg:table-cell">Contraindicaciones</TableHead>

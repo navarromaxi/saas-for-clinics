@@ -52,8 +52,8 @@ const paymentMethodOptions = [
   { value: "efectivo", label: "Efectivo" },
   { value: "transferencia", label: "Transferencia" },
   { value: "seguro", label: "Seguro" },
-  { value: "tarjeta_debito", label: "Tarjeta de Debito" },
-  { value: "tarjeta_credito", label: "Tarjeta de Credito" },
+  { value: "tarjeta_debito", label: "Tarjeta de Débito" },
+  { value: "tarjeta_credito", label: "Tarjeta de Crédito" },
 ] as const
 
 const paymentSchema = z.object({
@@ -67,7 +67,7 @@ const paymentSchema = z.object({
   accountName: z.string().optional(),
   packageSessionsTotal: z.coerce.number().optional(),
   method: z.enum(["efectivo", "transferencia", "seguro", "tarjeta_debito", "tarjeta_credito"], {
-    required_error: "Seleccione un metodo de pago",
+    required_error: "Seleccione un método de pago",
   }),
   cardBrand: z.string().optional(),
   status: z.enum(["pendiente", "pagado", "anulado"], {

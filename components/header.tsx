@@ -50,9 +50,16 @@ export function Header() {
   )
   const todayCount = todayAppointments.length
 
-  const getPatientName = (patientId: string) => {
-    const patient = patients.find((p) => p.id === patientId)
-    return patient ? `${patient.firstName} ${patient.lastName}` : "Paciente"
+  const getPatientName = (appointment: (typeof todayAppointments)[number]) => {
+    if (appointment.patientId) {
+      const patient = patients.find((p) => p.id === appointment.patientId)
+      if (patient) {
+        return `${patient.firstName} ${patient.lastName}`
+      }
+    }
+
+    const guestName = [appointment.requesterFirstName, appointment.requesterLastName].filter(Boolean).join(" ").trim()
+    return guestName || "Paciente"
   }
 
   const getBranchName = (branchId?: string) => {
@@ -107,7 +114,7 @@ export function Header() {
               .slice(0, 8)
               .map((appointment) => (
               <DropdownMenuItem key={appointment.id} className="flex flex-col items-start gap-0.5">
-                <span className="font-medium">{getPatientName(appointment.patientId)}</span>
+                <span className="font-medium">{getPatientName(appointment)}</span>
                 <span className="text-xs text-muted-foreground">
                   {appointment.startTime} - {appointment.endTime} | {appointment.type}
                 </span>

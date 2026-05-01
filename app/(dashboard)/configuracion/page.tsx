@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/shared/page-header"
 import { ClinicForm } from "@/components/settings/clinic-form"
 import { SubscriptionSettings } from "@/components/settings/subscription-settings"
 import { BranchSettings } from "@/components/settings/branch-settings"
+import { OnlineBookingSettings } from "@/components/settings/online-booking-settings"
 import { ExerciseTaxonomySettings } from "@/components/settings/exercise-taxonomy-settings"
 import { SessionTypeSettings } from "@/components/settings/session-type-settings"
 import { ScheduleSettings } from "@/components/settings/schedule-settings"
@@ -51,6 +52,8 @@ export default function ConfiguracionPage() {
           </Card>
         </div>
       </div>
+
+      <OnlineBookingSettings />
     </div>
   )
 }
