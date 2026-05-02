@@ -23,17 +23,21 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { getPackageUsage, isPackagePayment } from "@/lib/payment-packages"
 import { Badge } from "@/components/ui/badge"
 import { getSessionCategory, getSessionSubcategory } from "@/lib/session-taxonomy"
+import { DentalRecordSummary } from "./dental-record-summary"
+import { getClinicSpecialtyConfig } from "@/lib/clinic-specialties"
 
 interface PatientProfileProps {
   patient: Patient
-  initialTab?: "historia" | "sesiones" | "pagos" | "informes" | "datos"
+  initialTab?: "historia" | "sesiones" | "pagos" | "informes" | "datos" | "odontologia"
 }
 
-type PatientTab = "historia" | "sesiones" | "pagos" | "informes" | "datos"
+type PatientTab = "historia" | "sesiones" | "pagos" | "informes" | "datos" | "odontologia"
 
 export function PatientProfile({ patient, initialTab = "historia" }: PatientProfileProps) {
   const router = useRouter()
-  const { updatePatient, getPatientSessions, getPatientPayments, addPatientReport, getPatientReports, exerciseCategories, exerciseSubcategories } = useClinic()
+  const { clinic, updatePatient, getPatientSessions, getPatientPayments, addPatientReport, getPatientReports, exerciseCategories, exerciseSubcategories } = useClinic()
+  const isDentalClinic = clinic.clinicType === "dental"
+  const specialty = getClinicSpecialtyConfig(clinic.clinicType)
   const [activeTab, setActiveTab] = useState<PatientTab>(initialTab)
   const [selectedSession, setSelectedSession] = useState<Session | null>(null)
   const [reportDialogOpen, setReportDialogOpen] = useState(false)
@@ -356,7 +360,7 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
           </Button>
           <Button variant="outline" onClick={handleExportClinicalHistory}>
             <FileDown className="mr-2 h-4 w-4" />
-            Exportar Historial Clinico
+            {isDentalClinic ? "Exportar ficha clínica" : "Exportar Historial Clinico"}
           </Button>
         </div>
       </div>
@@ -406,11 +410,15 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
         <CardContent className="p-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Diagnostico</p>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                {isDentalClinic ? "Diagnostico / motivo clínico" : "Diagnostico"}
+              </p>
               <p className="text-sm">{patient.diagnosis || "Sin diagnostico registrado"}</p>
             </div>
             <div>
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Derivado por</p>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                {isDentalClinic ? "Derivado por / referencia" : "Derivado por"}
+              </p>
               <p className="text-sm">{patient.referredBy || "No especificado"}</p>
             </div>
             <div>
@@ -461,23 +469,44 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
       <Tabs
         value={activeTab}
         onValueChange={(value) => {
-          if (value === "historia" || value === "sesiones" || value === "pagos" || value === "informes" || value === "datos") {
+          if (value === "historia" || value === "sesiones" || value === "pagos" || value === "informes" || value === "datos" || value === "odontologia") {
             setActiveTab(value)
           }
         }}
       >
         <TabsList>
-          <TabsTrigger value="historia">Historia clinica</TabsTrigger>
-          <TabsTrigger value="sesiones">Sesiones ({sessions.length})</TabsTrigger>
+          <TabsTrigger value="historia">{isDentalClinic ? "Resumen clinico" : "Historia clinica"}</TabsTrigger>
+          {isDentalClinic ? <TabsTrigger value="odontologia">Odontologia</TabsTrigger> : null}
+          {!isDentalClinic ? <TabsTrigger value="sesiones">Sesiones ({sessions.length})</TabsTrigger> : null}
           <TabsTrigger value="pagos">Pagos ({payments.length})</TabsTrigger>
           <TabsTrigger value="informes">Informes ({reports.length})</TabsTrigger>
           <TabsTrigger value="datos">Editar datos</TabsTrigger>
         </TabsList>
 
         <TabsContent value="historia" className="mt-4">
-          <ClinicalHistory patientId={patient.id} />
+          {isDentalClinic ? (
+            <div className="space-y-4">
+              <Card>
+                <CardContent className="p-4">
+                  <p className="text-sm text-muted-foreground">
+                    Estás viendo la experiencia de {specialty.label.toLowerCase()}. El historial de sesiones de fisioterapia queda reemplazado por una ficha clínica dental básica y un resumen de odontograma.
+                  </p>
+                </CardContent>
+              </Card>
+              <DentalRecordSummary patient={patient} />
+            </div>
+          ) : (
+            <ClinicalHistory patientId={patient.id} />
+          )}
         </TabsContent>
 
+        {isDentalClinic ? (
+          <TabsContent value="odontologia" className="mt-4">
+            <DentalRecordSummary patient={patient} />
+          </TabsContent>
+        ) : null}
+
+        {!isDentalClinic ? (
         <TabsContent value="sesiones" className="mt-4">
           <div className="flex flex-col gap-3">
             {sessions.length === 0 ? (
@@ -557,6 +586,7 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
             )}
           </div>
         </TabsContent>
+        ) : null}
 
         <TabsContent value="pagos" className="mt-4">
           <div className="flex flex-col gap-3">

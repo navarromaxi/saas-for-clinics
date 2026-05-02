@@ -24,6 +24,12 @@ type PatientRow = {
   diagnosis: string
   referred_by: string
   notes: string
+  dental_chief_complaint?: string | null
+  dental_last_visit_date?: string | null
+  dental_hygiene_level?: Patient["dentalHygieneLevel"] | null
+  dental_odontogram_summary?: string | null
+  dental_treatment_plan?: string | null
+  dental_observations?: string | null
   status: Patient["status"]
   created_at: string
   updated_at: string
@@ -91,6 +97,12 @@ function mapPatientRow(row: PatientRow, documents: Attachment[] = []): Patient {
     diagnosis: row.diagnosis,
     referredBy: row.referred_by,
     notes: row.notes,
+    dentalChiefComplaint: row.dental_chief_complaint ?? "",
+    dentalLastVisitDate: row.dental_last_visit_date ?? "",
+    dentalHygieneLevel: row.dental_hygiene_level ?? undefined,
+    dentalOdontogramSummary: row.dental_odontogram_summary ?? "",
+    dentalTreatmentPlan: row.dental_treatment_plan ?? "",
+    dentalObservations: row.dental_observations ?? "",
     attachments: documents,
     createdAt: row.created_at.slice(0, 10),
     updatedAt: row.updated_at.slice(0, 10),
@@ -123,8 +135,23 @@ function mapPatientToInsert(
     diagnosis: patient.diagnosis,
     referred_by: patient.referredBy,
     notes: patient.notes,
+    dental_chief_complaint: patient.dentalChiefComplaint?.trim() || null,
+    dental_last_visit_date: patient.dentalLastVisitDate?.trim() || null,
+    dental_hygiene_level: patient.dentalHygieneLevel ?? null,
+    dental_odontogram_summary: patient.dentalOdontogramSummary?.trim() || null,
+    dental_treatment_plan: patient.dentalTreatmentPlan?.trim() || null,
+    dental_observations: patient.dentalObservations?.trim() || null,
     status: patient.status,
   }
+}
+
+function stripUnsupportedDentalFields(payload: Record<string, unknown>) {
+  delete payload.dental_chief_complaint
+  delete payload.dental_last_visit_date
+  delete payload.dental_hygiene_level
+  delete payload.dental_odontogram_summary
+  delete payload.dental_treatment_plan
+  delete payload.dental_observations
 }
 
 async function replacePatientDocuments(clinicId: string, patientId: string, attachments: Attachment[] | undefined) {
@@ -262,9 +289,15 @@ export async function createPatientInSupabase(
     .select("*")
     .single()
 
-  if (error && (String(error.code) === "42703" || String(error.message ?? "").toLowerCase().includes("contraindications"))) {
+  if (
+    error &&
+    (String(error.code) === "42703" ||
+      String(error.message ?? "").toLowerCase().includes("contraindications") ||
+      String(error.message ?? "").toLowerCase().includes("dental_"))
+  ) {
     const fallbackPayload = mapPatientToInsert(patient, clinicId)
     delete (fallbackPayload as any).contraindications
+    stripUnsupportedDentalFields(fallbackPayload as Record<string, unknown>)
     const retry = await supabase.from("patients").insert(fallbackPayload).select("*").single()
     data = retry.data
     error = retry.error
@@ -301,6 +334,12 @@ export async function updatePatientInSupabase(id: string, data: Partial<Patient>
   if (data.diagnosis !== undefined) payload.diagnosis = data.diagnosis
   if (data.referredBy !== undefined) payload.referred_by = data.referredBy
   if (data.notes !== undefined) payload.notes = data.notes
+  if (data.dentalChiefComplaint !== undefined) payload.dental_chief_complaint = data.dentalChiefComplaint
+  if (data.dentalLastVisitDate !== undefined) payload.dental_last_visit_date = data.dentalLastVisitDate || null
+  if (data.dentalHygieneLevel !== undefined) payload.dental_hygiene_level = data.dentalHygieneLevel ?? null
+  if (data.dentalOdontogramSummary !== undefined) payload.dental_odontogram_summary = data.dentalOdontogramSummary
+  if (data.dentalTreatmentPlan !== undefined) payload.dental_treatment_plan = data.dentalTreatmentPlan
+  if (data.dentalObservations !== undefined) payload.dental_observations = data.dentalObservations
   if (data.status !== undefined) payload.status = data.status
   if (data.emergencyContact !== undefined) {
     payload.emergency_contact_name = data.emergencyContact.name
@@ -310,8 +349,14 @@ export async function updatePatientInSupabase(id: string, data: Partial<Patient>
 
   if (Object.keys(payload).length > 0) {
     let { error } = await supabase.from("patients").update(payload).eq("id", id)
-    if (error && (String(error.code) === "42703" || String(error.message ?? "").toLowerCase().includes("contraindications"))) {
+    if (
+      error &&
+      (String(error.code) === "42703" ||
+        String(error.message ?? "").toLowerCase().includes("contraindications") ||
+        String(error.message ?? "").toLowerCase().includes("dental_"))
+    ) {
       delete payload.contraindications
+      stripUnsupportedDentalFields(payload)
       const retry = await supabase.from("patients").update(payload).eq("id", id)
       error = retry.error
     }

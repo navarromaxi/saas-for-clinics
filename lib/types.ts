@@ -54,6 +54,12 @@ export interface Patient {
   diagnosis: string
   referredBy: string
   notes: string
+  dentalChiefComplaint?: string
+  dentalLastVisitDate?: string
+  dentalHygieneLevel?: "buena" | "regular" | "deficiente"
+  dentalOdontogramSummary?: string
+  dentalTreatmentPlan?: string
+  dentalObservations?: string
   attachments?: Attachment[]
   createdAt: string
   updatedAt: string

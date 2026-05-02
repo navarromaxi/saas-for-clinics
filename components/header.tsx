@@ -59,6 +59,7 @@ export function Header() {
     const routeLabels: Record<string, string> = {
       dashboard: getClinicModuleLabel(clinic.clinicType, "dashboard"),
       pacientes: getClinicModuleLabel(clinic.clinicType, "patients"),
+      odontologia: getClinicModuleLabel(clinic.clinicType, "odontology"),
       agenda: getClinicModuleLabel(clinic.clinicType, "agenda"),
       sesiones: getClinicModuleLabel(clinic.clinicType, "sessions"),
       pagos: getClinicModuleLabel(clinic.clinicType, "payments"),

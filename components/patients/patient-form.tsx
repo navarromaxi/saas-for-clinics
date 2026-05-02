@@ -39,6 +39,12 @@ const patientSchema = z.object({
   diagnosis: z.string(),
   referredBy: z.string(),
   notes: z.string(),
+  dentalChiefComplaint: z.string(),
+  dentalLastVisitDate: z.string(),
+  dentalHygieneLevel: z.enum(["buena", "regular", "deficiente"]).optional().or(z.literal("")),
+  dentalOdontogramSummary: z.string(),
+  dentalTreatmentPlan: z.string(),
+  dentalObservations: z.string(),
   status: z.enum(["activo", "inactivo", "alta"]),
 }).superRefine((data, ctx) => {
   const dob = parseISO(data.dateOfBirth)
@@ -69,7 +75,10 @@ const patientSchema = z.object({
 })
 
 type PatientFormValues = z.infer<typeof patientSchema>
-type PatientFormData = PatientFormValues & { attachments: Attachment[] }
+type PatientFormData = Omit<PatientFormValues, "dentalHygieneLevel"> & {
+  dentalHygieneLevel?: Patient["dentalHygieneLevel"]
+  attachments: Attachment[]
+}
 
 interface PatientFormProps {
   patient?: Patient
@@ -80,6 +89,7 @@ interface PatientFormProps {
 
 export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientFormProps) {
   const { clinic } = useClinic()
+  const isDentalClinic = clinic.clinicType === "dental"
   const supabaseEnabled = isSupabaseConfigured()
   const [attachments, setAttachments] = useState<Attachment[]>(patient?.attachments ?? [])
   const [uploadingDocs, setUploadingDocs] = useState(false)
@@ -112,6 +122,12 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
       diagnosis: patient?.diagnosis ?? "",
       referredBy: patient?.referredBy ?? "",
       notes: patient?.notes ?? "",
+      dentalChiefComplaint: patient?.dentalChiefComplaint ?? "",
+      dentalLastVisitDate: patient?.dentalLastVisitDate ?? "",
+      dentalHygieneLevel: patient?.dentalHygieneLevel ?? "",
+      dentalOdontogramSummary: patient?.dentalOdontogramSummary ?? "",
+      dentalTreatmentPlan: patient?.dentalTreatmentPlan ?? "",
+      dentalObservations: patient?.dentalObservations ?? "",
       status: patient?.status ?? "activo",
     },
   })
@@ -154,7 +170,11 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
   }
 
   const handleFormSubmit = (data: PatientFormValues) => {
-    onSubmit({ ...data, attachments })
+    onSubmit({
+      ...data,
+      dentalHygieneLevel: data.dentalHygieneLevel || undefined,
+      attachments,
+    })
   }
 
   const handleFormError = () => {
@@ -325,6 +345,50 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
           </div>
         </CardContent>
       </Card>
+
+      {isDentalClinic ? (
+        <Card>
+          <CardHeader><CardTitle className="text-base">Ficha odontologica inicial</CardTitle></CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="dentalChiefComplaint">Motivo principal de consulta</Label>
+              <Input id="dentalChiefComplaint" {...register("dentalChiefComplaint")} placeholder="Ej: dolor en molar superior derecho" />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="dentalLastVisitDate">Ultima visita odontologica</Label>
+                <Input id="dentalLastVisitDate" type="date" {...register("dentalLastVisitDate")} />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Higiene oral</Label>
+                <Select
+                  value={watch("dentalHygieneLevel") || ""}
+                  onValueChange={(value) => setValue("dentalHygieneLevel", value as PatientFormValues["dentalHygieneLevel"])}
+                >
+                  <SelectTrigger><SelectValue placeholder="Seleccionar nivel" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="buena">Buena</SelectItem>
+                    <SelectItem value="regular">Regular</SelectItem>
+                    <SelectItem value="deficiente">Deficiente</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="dentalOdontogramSummary">Resumen de odontograma</Label>
+              <Textarea id="dentalOdontogramSummary" {...register("dentalOdontogramSummary")} rows={3} placeholder="Piezas tratadas, caries detectadas, ausencias, implantes, etc." />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="dentalTreatmentPlan">Plan de tratamiento sugerido</Label>
+              <Textarea id="dentalTreatmentPlan" {...register("dentalTreatmentPlan")} rows={3} placeholder="Ej: limpieza, restauracion 1.6, control en 30 dias." />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="dentalObservations">Observaciones odontologicas</Label>
+              <Textarea id="dentalObservations" {...register("dentalObservations")} rows={3} placeholder="Observaciones clínicas iniciales del caso." />
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <div className="sticky bottom-0 z-10 flex justify-end gap-3 border-t bg-background/95 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
         <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting || isLoading}>Cancelar</Button>

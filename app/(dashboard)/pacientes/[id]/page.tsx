@@ -17,7 +17,8 @@ export default function PatientDetailPage({
 }) {
   const { id } = use(params)
   const resolvedSearchParams = use<{ tab?: string }>(searchParams ?? Promise.resolve({}))
-  const initialTab = resolvedSearchParams.tab === "datos" ? "datos" : "historia"
+  const allowedTabs = new Set(["historia", "sesiones", "pagos", "informes", "datos", "odontologia"])
+  const initialTab = allowedTabs.has(resolvedSearchParams.tab ?? "") ? (resolvedSearchParams.tab as any) : "historia"
   const { authReady, getPatient, isAuthenticated } = useClinic()
   const supabaseEnabled = isSupabaseConfigured()
   const storePatient = getPatient(id)

@@ -3,6 +3,7 @@ import type { ClinicType } from "./types"
 export type ClinicModuleId =
   | "dashboard"
   | "patients"
+  | "odontology"
   | "agenda"
   | "sessions"
   | "payments"
@@ -35,6 +36,7 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
     enabledModules: [
       "dashboard",
       "patients",
+      "odontology",
       "agenda",
       "sessions",
       "payments",
@@ -48,6 +50,7 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
     moduleLabels: {
       dashboard: "Dashboard",
       patients: "Pacientes",
+      odontology: "Odontología",
       agenda: "Agenda",
       sessions: "Sesiones",
       payments: "Pagos",
@@ -69,6 +72,7 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
     enabledModules: [
       "dashboard",
       "patients",
+      "odontology",
       "agenda",
       "payments",
       "plans",
@@ -80,6 +84,7 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
     moduleLabels: {
       dashboard: "Dashboard",
       patients: "Pacientes",
+      odontology: "Odontología",
       agenda: "Agenda",
       sessions: "Sesiones",
       payments: "Pagos",

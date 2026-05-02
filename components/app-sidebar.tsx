@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import {
   LayoutDashboard,
   Users,
+  Smile,
   CalendarDays,
   ClipboardList,
   CreditCard,
@@ -37,6 +38,7 @@ import { clinicSupportsModule, getClinicModuleLabel, getClinicSpecialtyConfig, t
 const navItems: Array<{ moduleId: ClinicModuleId; title: string; url: string; icon: React.ComponentType }> = [
   { moduleId: "dashboard", title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
   { moduleId: "patients", title: "Pacientes", url: "/pacientes", icon: Users },
+  { moduleId: "odontology", title: "Odontología", url: "/odontologia", icon: Smile },
   { moduleId: "agenda", title: "Agenda", url: "/agenda", icon: CalendarDays },
   { moduleId: "sessions", title: "Sesiones", url: "/sesiones", icon: ClipboardList },
   { moduleId: "payments", title: "Pagos", url: "/pagos", icon: CreditCard },
