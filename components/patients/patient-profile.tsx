@@ -611,6 +611,11 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
                       <p className="text-xs text-muted-foreground mt-0.5">
                         {format(parseISO(payment.date), "d MMM yyyy", { locale: es })} | {formatPaymentMethod(payment.method, payment.cardType, payment.cardBrand)}
                       </p>
+                      {(payment.dentalTreatmentIds?.length ?? 0) > 0 && (
+                        <p className="mt-1 text-xs font-medium text-primary">
+                          Tratamientos dentales vinculados: {payment.dentalTreatmentIds?.length}
+                        </p>
+                      )}
                       {isPackagePayment(payment) && (
                         <p className="mt-1 text-xs text-primary">
                           Usadas: {getPackageUsage(payment).used}/{getPackageUsage(payment).total} | Disponibles: {getPackageUsage(payment).remaining}

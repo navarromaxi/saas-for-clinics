@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/select"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
+import { Checkbox } from "@/components/ui/checkbox"
 import { useClinic } from "@/lib/store"
 import { format } from "date-fns"
 import { toast } from "sonner"
@@ -37,6 +38,7 @@ import type { Attachment, Payment } from "@/lib/types"
 import { filesToAttachments } from "@/lib/attachments"
 import { isSupabaseConfigured } from "@/lib/supabase/client"
 import { deleteDocumentFromStorage, uploadFilesToStorage } from "@/lib/supabase/storage"
+import { buildDentalPaymentDescription } from "@/lib/dental-treatment-payments"
 
 const cardBrandsFromGym = [
   "VISA",
@@ -121,6 +123,7 @@ type PaymentFormSubmitData = Omit<PaymentFormData, "method" | "cardType" | "card
   cardBrand?: string
   packageSessionsTotal?: number
   linkedSessionIds?: string[]
+  dentalTreatmentIds?: string[]
   attachments?: Attachment[]
 }
 
@@ -177,12 +180,13 @@ function getDefaultValues(activeBranchId?: string, paymentToEdit?: Payment | nul
 }
 
 export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: PaymentFormProps) {
-  const { clinic, patients, sessions, branches } = useClinic()
+  const { clinic, patients, sessions, branches, payments } = useClinic()
   const supabaseEnabled = isSupabaseConfigured()
   const activeBranches = useMemo(() => branches.filter((branch) => branch.isActive), [branches])
   const [patientSearch, setPatientSearch] = useState("")
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [uploading, setUploading] = useState(false)
+  const [selectedDentalTreatmentIds, setSelectedDentalTreatmentIds] = useState<string[]>([])
 
   const form = useForm<PaymentFormData>({
     resolver: zodResolver(paymentSchema),
@@ -194,6 +198,7 @@ export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: Pay
   const paymentKind = form.watch("paymentKind")
   const selectedMethod = form.watch("method")
   const selectedMethodIsCard = selectedMethod.startsWith("tarjeta_")
+  const isDentalClinic = clinic.clinicType === "dental"
 
   useEffect(() => {
     if (!selectedBranchId && activeBranches[0]) {
@@ -210,6 +215,7 @@ export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: Pay
     if (!open) return
     form.reset(getDefaultValues(activeBranches[0]?.id, paymentToEdit))
     setAttachments(paymentToEdit?.attachments ?? [])
+    setSelectedDentalTreatmentIds(paymentToEdit?.dentalTreatmentIds ?? [])
     setPatientSearch("")
   }, [activeBranches, form, open, paymentToEdit])
 
@@ -225,6 +231,37 @@ export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: Pay
   const patientSessions = selectedPatientId
     ? sessions.filter((s) => s.patientId === selectedPatientId)
     : []
+  const selectedPatient = patients.find((patient) => patient.id === selectedPatientId)
+  const dentalTreatments = selectedPatient?.dentalTreatments ?? []
+  const existingTreatmentIds = useMemo(() => {
+    const currentPaymentId = paymentToEdit?.id
+    return new Set(
+      payments
+        .filter((payment) => payment.id !== currentPaymentId)
+        .flatMap((payment) => payment.dentalTreatmentIds ?? []),
+    )
+  }, [paymentToEdit?.id, payments])
+  const selectableDentalTreatments = dentalTreatments.filter((treatment) =>
+    selectedDentalTreatmentIds.includes(treatment.id) || !existingTreatmentIds.has(treatment.id),
+  )
+  const selectedDentalTreatments = selectableDentalTreatments.filter((treatment) =>
+    selectedDentalTreatmentIds.includes(treatment.id),
+  )
+
+  useEffect(() => {
+    setSelectedDentalTreatmentIds((prev) => prev.filter((id) => dentalTreatments.some((treatment) => treatment.id === id)))
+  }, [selectedPatientId, dentalTreatments])
+
+  useEffect(() => {
+    if (!isDentalClinic || paymentKind !== "individual" || selectedDentalTreatments.length === 0) return
+
+    const nextAmount = selectedDentalTreatments.reduce((sum, treatment) => sum + treatment.amount, 0)
+    const patientName = selectedPatient ? `${selectedPatient.firstName} ${selectedPatient.lastName}`.trim() : "Paciente"
+    const nextDescription = buildDentalPaymentDescription(selectedDentalTreatments, patientName)
+
+    form.setValue("amount", nextAmount, { shouldDirty: true, shouldValidate: true })
+    form.setValue("description", nextDescription, { shouldDirty: true, shouldValidate: false })
+  }, [form, isDentalClinic, paymentKind, selectedDentalTreatments, selectedPatient])
 
   const handleFilesSelected = async (event: ChangeEvent<HTMLInputElement>) => {
     try {
@@ -283,11 +320,13 @@ export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: Pay
             ? (paymentToEdit.linkedSessionIds ?? [])
             : []
           : undefined,
+      dentalTreatmentIds: data.paymentKind === "individual" ? selectedDentalTreatmentIds : [],
       attachments,
     }
     onSubmit(submitData)
     form.reset(getDefaultValues(activeBranches[0]?.id))
     setAttachments([])
+    setSelectedDentalTreatmentIds([])
     onOpenChange(false)
   }
 
@@ -440,6 +479,50 @@ export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: Pay
                   </FormItem>
                 )}
               />
+            ) : null}
+
+            {isDentalClinic && paymentKind === "individual" && selectedPatient ? (
+              <div className="rounded-lg border p-3">
+                <div className="mb-3">
+                  <p className="text-sm font-medium">Tratamientos dentales a cobrar</p>
+                  <p className="text-xs text-muted-foreground">
+                    Puedes vincular uno o varios tratamientos del paciente a este pago.
+                  </p>
+                </div>
+                {selectableDentalTreatments.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No hay tratamientos dentales disponibles para este paciente.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {selectableDentalTreatments.map((treatment) => {
+                      const checked = selectedDentalTreatmentIds.includes(treatment.id)
+                      return (
+                        <label key={treatment.id} className="flex items-start gap-3 rounded-md border bg-muted/20 px-3 py-2">
+                          <Checkbox
+                            checked={checked}
+                            onCheckedChange={(nextChecked) => {
+                              setSelectedDentalTreatmentIds((prev) =>
+                                nextChecked
+                                  ? [...prev, treatment.id]
+                                  : prev.filter((id) => id !== treatment.id),
+                              )
+                            }}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-medium">
+                              {treatment.planName}
+                              {treatment.tooth ? ` - pieza ${treatment.tooth}` : ""}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              ${treatment.amount.toLocaleString("es-AR")}
+                              {treatment.notes ? ` | ${treatment.notes}` : ""}
+                            </p>
+                          </div>
+                        </label>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
             ) : null}
 
             <div className="grid grid-cols-2 gap-4">

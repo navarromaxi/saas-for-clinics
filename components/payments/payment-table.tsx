@@ -99,6 +99,11 @@ export function PaymentTable({ payments, onDelete, onEdit, onViewPatient }: Paym
                   {isPackagePayment(payment)
                     ? getPackageDisplayName(payment)
                     : payment.description || "Sin descripcion"}
+                  {(payment.dentalTreatmentIds?.length ?? 0) > 0 && (
+                    <p className="mt-1 text-xs font-medium text-primary">
+                      Tratamientos dentales vinculados: {payment.dentalTreatmentIds?.length}
+                    </p>
+                  )}
                   {payment.branchId ? (
                     <p className="mt-1 text-xs text-muted-foreground">
                       Sucursal: {branches.find((branch) => branch.id === payment.branchId)?.name ?? "Sin sucursal"}

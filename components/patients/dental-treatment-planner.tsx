@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { getDentalScopeLabel, planRequiresTooth } from "@/lib/dental-plan-catalog"
+import { buildDentalPaymentDescription, getEffectiveDentalTreatmentStatus, getLinkedPaymentForDentalTreatment } from "@/lib/dental-treatment-payments"
 import { createDentalTreatmentFromPlan, DENTAL_TREATMENT_STATUS_OPTIONS, getDentalTreatmentBudgetTotal, getDentalTreatmentStatusMeta, normalizeDentalTreatments } from "@/lib/dental-treatments"
 import { useClinic } from "@/lib/store"
 import type { BillingPlan, DentalTreatmentStatus, Payment, Patient } from "@/lib/types"
@@ -35,10 +36,6 @@ const emptyDraft: DraftTreatment = {
   status: "propuesto",
   amount: "",
   notes: "",
-}
-
-function getTreatmentPayment(paymentList: Payment[], treatmentId: string) {
-  return paymentList.find((payment) => (payment.dentalTreatmentIds ?? []).includes(treatmentId))
 }
 
 export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps) {
@@ -140,10 +137,10 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
     const treatment = treatments.find((item) => item.id === treatmentId)
     if (!treatment) return
 
-    if (getTreatmentPayment(payments, treatmentId)) {
-      toast.message("Este tratamiento ya tiene un cobro asociado")
-      return
-    }
+      if (getLinkedPaymentForDentalTreatment(payments, treatmentId)) {
+        toast.message("Este tratamiento ya tiene un cobro asociado")
+        return
+      }
 
     if (!activeBranchId) {
       toast.error("Necesitas al menos una sucursal activa para registrar cobros")
@@ -159,7 +156,7 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
       method: "efectivo",
       status: treatment.status === "realizado" ? "pagado" : "pendiente",
       date: new Date().toISOString().slice(0, 10),
-      description: `Tratamiento dental${treatment.tooth ? ` pieza ${treatment.tooth}` : ""} - ${treatment.planName} - ${patientName}`,
+      description: buildDentalPaymentDescription([treatment], patientName),
       dentalTreatmentIds: [treatment.id],
       attachments: [],
     })
@@ -188,7 +185,7 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
           <div className="rounded-xl border bg-muted/20 p-4">
             <p className="text-sm text-muted-foreground">Cobros generados</p>
             <p className="mt-1 text-2xl font-bold text-emerald-600">
-              {treatments.filter((item) => Boolean(getTreatmentPayment(payments, item.id))).length}
+              {treatments.filter((item) => Boolean(getLinkedPaymentForDentalTreatment(payments, item.id))).length}
             </p>
           </div>
         </div>
@@ -308,8 +305,9 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
             </div>
           ) : (
             treatments.map((treatment) => {
-              const statusMeta = getDentalTreatmentStatusMeta(treatment.status)
-              const linkedPayment = getTreatmentPayment(payments, treatment.id)
+              const linkedPayment = getLinkedPaymentForDentalTreatment(payments, treatment.id)
+              const effectiveStatus = getEffectiveDentalTreatmentStatus(treatment, linkedPayment)
+              const statusMeta = getDentalTreatmentStatusMeta(effectiveStatus)
               const linkedPlan = treatmentCatalog.find((plan) => plan.id === treatment.planId)
               return (
                 <div key={treatment.id} className="rounded-xl border p-4">
@@ -320,7 +318,7 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
                         {treatment.tooth ? <Badge variant="outline">Pieza {treatment.tooth}</Badge> : null}
                         {linkedPlan?.dentalCategory ? <Badge variant="outline">{linkedPlan.dentalCategory}</Badge> : null}
                         <Badge variant="outline" className={statusMeta?.badgeClassName}>
-                          {statusMeta?.label ?? treatment.status}
+                          {statusMeta?.label ?? effectiveStatus}
                         </Badge>
                         {linkedPayment ? (
                           <Badge variant={linkedPayment.status === "pagado" ? "secondary" : "outline"}>
