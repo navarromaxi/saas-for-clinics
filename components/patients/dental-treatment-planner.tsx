@@ -10,9 +10,10 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { getDentalScopeLabel, planRequiresTooth } from "@/lib/dental-plan-catalog"
 import { createDentalTreatmentFromPlan, DENTAL_TREATMENT_STATUS_OPTIONS, getDentalTreatmentBudgetTotal, getDentalTreatmentStatusMeta, normalizeDentalTreatments } from "@/lib/dental-treatments"
 import { useClinic } from "@/lib/store"
-import type { DentalTreatmentStatus, Patient } from "@/lib/types"
+import type { BillingPlan, DentalTreatmentStatus, Payment, Patient } from "@/lib/types"
 
 interface DentalTreatmentPlannerProps {
   patient: Patient
@@ -36,8 +37,12 @@ const emptyDraft: DraftTreatment = {
   notes: "",
 }
 
+function getTreatmentPayment(paymentList: Payment[], treatmentId: string) {
+  return paymentList.find((payment) => (payment.dentalTreatmentIds ?? []).includes(treatmentId))
+}
+
 export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps) {
-  const { billingPlans, updatePatient } = useClinic()
+  const { billingPlans, updatePatient, addPayment, payments, branches } = useClinic()
   const [treatments, setTreatments] = useState(() => normalizeDentalTreatments(patient.dentalTreatments))
   const [draft, setDraft] = useState<DraftTreatment>(emptyDraft)
 
@@ -45,9 +50,14 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
     setTreatments(normalizeDentalTreatments(patient.dentalTreatments))
   }, [patient.dentalTreatments, patient.id])
 
+  const activeBranchId = useMemo(() => branches.find((branch) => branch.isActive)?.id, [branches])
   const treatmentCatalog = useMemo(
     () => billingPlans.filter((plan) => plan.isActive).sort((a, b) => a.name.localeCompare(b.name)),
     [billingPlans],
+  )
+  const selectedPlan = useMemo(
+    () => treatmentCatalog.find((plan) => plan.id === draft.planId),
+    [draft.planId, treatmentCatalog],
   )
   const totalBudget = useMemo(() => getDentalTreatmentBudgetTotal(treatments), [treatments])
   const originalSerialized = useMemo(() => JSON.stringify(normalizeDentalTreatments(patient.dentalTreatments)), [patient.dentalTreatments])
@@ -64,8 +74,8 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
   const resetDraft = () => setDraft(emptyDraft)
 
   const handleSelectPlan = (planId: string) => {
-    const selectedPlan = treatmentCatalog.find((plan) => plan.id === planId)
-    const base = createDentalTreatmentFromPlan(selectedPlan)
+    const plan = treatmentCatalog.find((item) => item.id === planId)
+    const base = createDentalTreatmentFromPlan(plan)
     setDraft({
       planId: base.planId,
       planName: base.planName,
@@ -79,6 +89,7 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
   const handleAddTreatment = () => {
     const name = draft.planName.trim()
     const amount = Number(draft.amount)
+    const tooth = draft.tooth.trim()
 
     if (!name) {
       toast.error("Selecciona o ingresa un tratamiento")
@@ -86,7 +97,12 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
     }
 
     if (!Number.isFinite(amount) || amount <= 0) {
-      toast.error("Ingresa un monto válido")
+      toast.error("Ingresa un monto valido")
+      return
+    }
+
+    if (planRequiresTooth(selectedPlan) && !tooth) {
+      toast.error("Este tratamiento requiere indicar la pieza dental")
       return
     }
 
@@ -95,7 +111,7 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
         id: `dt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         planId: draft.planId,
         planName: name,
-        tooth: draft.tooth.trim() || undefined,
+        tooth: tooth || undefined,
         status: draft.status,
         amount,
         notes: draft.notes.trim() || undefined,
@@ -120,12 +136,43 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
     toast.success("Plan de tratamientos actualizado")
   }
 
+  const handleCreatePayment = (treatmentId: string) => {
+    const treatment = treatments.find((item) => item.id === treatmentId)
+    if (!treatment) return
+
+    if (getTreatmentPayment(payments, treatmentId)) {
+      toast.message("Este tratamiento ya tiene un cobro asociado")
+      return
+    }
+
+    if (!activeBranchId) {
+      toast.error("Necesitas al menos una sucursal activa para registrar cobros")
+      return
+    }
+
+    const patientName = `${patient.firstName} ${patient.lastName}`.trim()
+    addPayment({
+      patientId: patient.id,
+      branchId: activeBranchId,
+      paymentKind: "individual",
+      amount: treatment.amount,
+      method: "efectivo",
+      status: treatment.status === "realizado" ? "pagado" : "pendiente",
+      date: new Date().toISOString().slice(0, 10),
+      description: `Tratamiento dental${treatment.tooth ? ` pieza ${treatment.tooth}` : ""} - ${treatment.planName} - ${patientName}`,
+      dentalTreatmentIds: [treatment.id],
+      attachments: [],
+    })
+
+    toast.success("Cobro generado en Pagos")
+  }
+
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Plan de tratamientos y presupuesto</CardTitle>
         <CardDescription>
-          Arma tratamientos por pieza usando el catálogo dental y deja registrado el presupuesto clínico del paciente.
+          Arma tratamientos por pieza usando el catalogo dental y genera cobros reales desde la misma ficha del paciente.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
@@ -139,9 +186,9 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
             <p className="mt-1 text-2xl font-bold">${totalBudget.toLocaleString("es-AR")}</p>
           </div>
           <div className="rounded-xl border bg-muted/20 p-4">
-            <p className="text-sm text-muted-foreground">Tratamientos realizados</p>
+            <p className="text-sm text-muted-foreground">Cobros generados</p>
             <p className="mt-1 text-2xl font-bold text-emerald-600">
-              {treatments.filter((item) => item.status === "realizado").length}
+              {treatments.filter((item) => Boolean(getTreatmentPayment(payments, item.id))).length}
             </p>
           </div>
         </div>
@@ -164,7 +211,7 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
               <Label>Tratamiento base</Label>
               <Select value={draft.planId ?? ""} onValueChange={handleSelectPlan}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Seleccionar del catálogo dental" />
+                  <SelectValue placeholder="Seleccionar del catalogo dental" />
                 </SelectTrigger>
                 <SelectContent>
                   {treatmentCatalog.map((plan) => (
@@ -174,6 +221,13 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
                   ))}
                 </SelectContent>
               </Select>
+              {selectedPlan ? (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {selectedPlan.dentalCategory ? <Badge variant="outline">{selectedPlan.dentalCategory}</Badge> : null}
+                  <Badge variant="outline">{getDentalScopeLabel(selectedPlan.dentalScope)}</Badge>
+                  {planRequiresTooth(selectedPlan) ? <Badge variant="secondary">Requiere pieza</Badge> : null}
+                </div>
+              ) : null}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="treatmentName">Nombre del tratamiento</Label>
@@ -181,7 +235,7 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
                 id="treatmentName"
                 value={draft.planName}
                 onChange={(event) => setDraft((prev) => ({ ...prev, planName: event.target.value }))}
-                placeholder="Ej: Restauración resina"
+                placeholder="Ej: Restauracion resina"
               />
             </div>
             <div className="space-y-1.5">
@@ -190,7 +244,7 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
                 id="tooth"
                 value={draft.tooth}
                 onChange={(event) => setDraft((prev) => ({ ...prev, tooth: event.target.value }))}
-                placeholder="Ej: 16"
+                placeholder={planRequiresTooth(selectedPlan) ? "Ej: 16" : "Opcional"}
               />
             </div>
             <div className="space-y-1.5">
@@ -229,7 +283,7 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
                 id="notes"
                 value={draft.notes}
                 onChange={(event) => setDraft((prev) => ({ ...prev, notes: event.target.value }))}
-                placeholder="Aclaraciones del tratamiento, materiales, prioridad clínica, etc."
+                placeholder="Aclaraciones del tratamiento, materiales, prioridad clinica, etc."
                 rows={3}
               />
             </div>
@@ -250,11 +304,13 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
         <div className="space-y-3">
           {treatments.length === 0 ? (
             <div className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">
-              Todavía no hay tratamientos propuestos para este paciente.
+              Todavia no hay tratamientos propuestos para este paciente.
             </div>
           ) : (
             treatments.map((treatment) => {
               const statusMeta = getDentalTreatmentStatusMeta(treatment.status)
+              const linkedPayment = getTreatmentPayment(payments, treatment.id)
+              const linkedPlan = treatmentCatalog.find((plan) => plan.id === treatment.planId)
               return (
                 <div key={treatment.id} className="rounded-xl border p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -262,21 +318,34 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="text-sm font-semibold">{treatment.planName}</p>
                         {treatment.tooth ? <Badge variant="outline">Pieza {treatment.tooth}</Badge> : null}
+                        {linkedPlan?.dentalCategory ? <Badge variant="outline">{linkedPlan.dentalCategory}</Badge> : null}
                         <Badge variant="outline" className={statusMeta?.badgeClassName}>
                           {statusMeta?.label ?? treatment.status}
                         </Badge>
+                        {linkedPayment ? (
+                          <Badge variant={linkedPayment.status === "pagado" ? "secondary" : "outline"}>
+                            Cobro {linkedPayment.status}
+                          </Badge>
+                        ) : null}
                       </div>
                       <div className="mt-1 flex flex-wrap gap-3 text-xs text-muted-foreground">
                         <span>Alta: {treatment.createdAt}</span>
                         <span>Monto: ${treatment.amount.toLocaleString("es-AR")}</span>
+                        <span>Aplicacion: {getDentalScopeLabel(linkedPlan?.dentalScope)}</span>
                       </div>
                       {treatment.notes ? <p className="mt-2 text-sm text-muted-foreground whitespace-pre-line">{treatment.notes}</p> : null}
                     </div>
-                    <div className="flex gap-2">
-                      {treatment.status === "aceptado" || treatment.status === "en_proceso" ? (
-                        <CheckCircle2 className="mt-1 h-4 w-4 text-emerald-600" />
+                    <div className="flex flex-wrap justify-end gap-2">
+                      {linkedPayment ? (
+                        <Button type="button" variant="outline" size="sm" disabled>
+                          <CheckCircle2 className="mr-2 h-4 w-4" />
+                          Cobro generado
+                        </Button>
                       ) : (
-                        <ReceiptText className="mt-1 h-4 w-4 text-muted-foreground" />
+                        <Button type="button" variant="outline" size="sm" onClick={() => handleCreatePayment(treatment.id)}>
+                          <ReceiptText className="mr-2 h-4 w-4" />
+                          Generar cobro
+                        </Button>
                       )}
                       <Button type="button" variant="ghost" size="icon" className="text-destructive" onClick={() => handleDeleteTreatment(treatment.id)}>
                         <Trash2 className="h-4 w-4" />

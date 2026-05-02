@@ -12,6 +12,7 @@ type PaymentRow = {
   account_name: string | null
   package_sessions_total: number | null
   linked_session_ids: string[] | null
+  dental_treatment_ids?: string[] | null
   amount: number | string
   method: Payment["method"]
   card_type: Payment["cardType"] | null
@@ -52,6 +53,7 @@ async function mapPaymentRow(row: PaymentRow): Promise<Payment> {
     accountName: row.account_name ?? undefined,
     packageSessionsTotal: row.package_sessions_total ?? undefined,
     linkedSessionIds: row.linked_session_ids ?? [],
+    dentalTreatmentIds: row.dental_treatment_ids ?? [],
     amount: Number(row.amount),
     method: row.method,
     cardType: row.card_type ?? undefined,
@@ -93,6 +95,8 @@ function isMissingCardTypeColumnError(error: any): boolean {
     message.includes("package_sessions_total") ||
     details.includes("linked_session_ids") ||
     message.includes("linked_session_ids") ||
+    details.includes("dental_treatment_ids") ||
+    message.includes("dental_treatment_ids") ||
       details.includes("branch_id") ||
       message.includes("branch_id") ||
       details.includes("attachments") ||
@@ -117,6 +121,7 @@ function mapPaymentToInsert(clinicId: string, payment: Omit<Payment, "id" | "cli
     account_name: payment.paymentKind === "cuponera" ? (payment.accountName ?? null) : null,
     package_sessions_total: payment.paymentKind === "cuponera" ? (payment.packageSessionsTotal ?? null) : null,
     linked_session_ids: payment.paymentKind === "cuponera" ? (payment.linkedSessionIds ?? []) : [],
+    dental_treatment_ids: payment.dentalTreatmentIds ?? [],
     amount: payment.amount,
     method: payment.method,
     card_type: payment.method === "tarjeta" ? (payment.cardType ?? "otra") : null,
@@ -159,6 +164,7 @@ export async function createPaymentInSupabase(
     delete (fallbackPayload as any).account_name
     delete (fallbackPayload as any).package_sessions_total
     delete (fallbackPayload as any).linked_session_ids
+    delete (fallbackPayload as any).dental_treatment_ids
     delete (fallbackPayload as any).branch_id
     const retry = await supabase.from("payments").insert(fallbackPayload).select("*").single()
     data = retry.data
@@ -180,6 +186,7 @@ export async function updatePaymentInSupabase(id: string, data: Partial<Payment>
   if (data.accountName !== undefined) payload.account_name = data.accountName || null
   if (data.packageSessionsTotal !== undefined) payload.package_sessions_total = data.packageSessionsTotal || null
   if (data.linkedSessionIds !== undefined) payload.linked_session_ids = data.linkedSessionIds
+  if (data.dentalTreatmentIds !== undefined) payload.dental_treatment_ids = data.dentalTreatmentIds
   if (data.amount !== undefined) payload.amount = data.amount
   if (data.method !== undefined) payload.method = data.method
   if (data.cardType !== undefined) payload.card_type = data.cardType || null
@@ -206,6 +213,7 @@ export async function updatePaymentInSupabase(id: string, data: Partial<Payment>
       "account_name" in payload ||
       "package_sessions_total" in payload ||
       "linked_session_ids" in payload ||
+      "dental_treatment_ids" in payload ||
       "branch_id" in payload)
   ) {
     delete payload.card_type
@@ -214,6 +222,7 @@ export async function updatePaymentInSupabase(id: string, data: Partial<Payment>
     delete payload.account_name
     delete payload.package_sessions_total
     delete payload.linked_session_ids
+    delete payload.dental_treatment_ids
     delete payload.branch_id
     const retry = await supabase.from("payments").update(payload).eq("id", id)
     error = retry.error

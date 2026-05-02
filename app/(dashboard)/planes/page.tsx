@@ -19,7 +19,9 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Checkbox } from "@/components/ui/checkbox"
 import { getClinicModuleLabel } from "@/lib/clinic-specialties"
+import { DENTAL_TREATMENT_SCOPE_OPTIONS, getDentalScopeLabel } from "@/lib/dental-plan-catalog"
 
 const PAGE_SIZE = 10
 
@@ -37,6 +39,9 @@ const planSchema = z.object({
   price: z.coerce.number().positive("El precio debe ser mayor a 0"),
   sessionCount: z.union([z.coerce.number().int().positive(), z.nan()]).optional(),
   description: z.string().optional(),
+  dentalCategory: z.string().optional(),
+  dentalScope: z.enum(["pieza", "cuadrante", "arcada", "general"]).optional(),
+  dentalRequiresTooth: z.boolean(),
   isActive: z.boolean(),
 }).superRefine((value, ctx) => {
   if (value.planType === "cuponera") {
@@ -71,6 +76,9 @@ export default function PlanesPage() {
       price: 0,
       sessionCount: undefined,
       description: "",
+      dentalCategory: "",
+      dentalScope: "general",
+      dentalRequiresTooth: false,
       isActive: true,
     },
   })
@@ -120,6 +128,9 @@ export default function PlanesPage() {
       price: 0,
       sessionCount: undefined,
       description: "",
+      dentalCategory: "",
+      dentalScope: "general",
+      dentalRequiresTooth: false,
       isActive: true,
     })
     setFormOpen(true)
@@ -133,6 +144,9 @@ export default function PlanesPage() {
       price: plan.price,
       sessionCount: plan.sessionCount,
       description: plan.description || "",
+      dentalCategory: plan.dentalCategory || "",
+      dentalScope: plan.dentalScope || "general",
+      dentalRequiresTooth: Boolean(plan.dentalRequiresTooth),
       isActive: plan.isActive,
     })
     setFormOpen(true)
@@ -145,6 +159,9 @@ export default function PlanesPage() {
       price: data.price,
       sessionCount: data.planType === "cuponera" ? Number(data.sessionCount) : undefined,
       description: data.description || "",
+      dentalCategory: isDental ? (data.dentalCategory || "") : undefined,
+      dentalScope: isDental ? (data.dentalScope || "general") : undefined,
+      dentalRequiresTooth: isDental ? data.dentalRequiresTooth : undefined,
       isActive: data.isActive,
     }
 
@@ -219,6 +236,7 @@ export default function PlanesPage() {
             <TableRow>
               <TableHead>Plan</TableHead>
               <TableHead>Tipo</TableHead>
+              {isDental ? <TableHead>Aplicacion</TableHead> : null}
               <TableHead className="text-right">Precio</TableHead>
               <TableHead className="text-center">Sesiones</TableHead>
               <TableHead>Estado</TableHead>
@@ -228,7 +246,7 @@ export default function PlanesPage() {
           <TableBody>
             {filteredPlans.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="text-center text-muted-foreground">
+                <TableCell colSpan={isDental ? 7 : 6} className="text-center text-muted-foreground">
                   {isDental ? "No hay tratamientos para mostrar." : "No hay planes para mostrar."}
                 </TableCell>
               </TableRow>
@@ -237,12 +255,21 @@ export default function PlanesPage() {
                 <TableCell>
                   <p className="font-medium">{plan.name}</p>
                   {plan.description ? <p className="text-xs text-muted-foreground">{plan.description}</p> : null}
+                  {isDental && plan.dentalCategory ? <p className="text-xs text-muted-foreground">Categoria: {plan.dentalCategory}</p> : null}
                 </TableCell>
                 <TableCell>
                   <Badge variant="outline">
                     {typeOptions.find((option) => option.value === plan.planType)?.label || plan.planType}
                   </Badge>
                 </TableCell>
+                {isDental ? (
+                  <TableCell>
+                    <div className="flex flex-wrap gap-2">
+                      <Badge variant="outline">{getDentalScopeLabel(plan.dentalScope)}</Badge>
+                      {plan.dentalRequiresTooth ? <Badge variant="secondary">Con pieza</Badge> : null}
+                    </div>
+                  </TableCell>
+                ) : null}
                 <TableCell className="text-right font-semibold tabular-nums">
                   ${plan.price.toLocaleString("es-AR")}
                 </TableCell>
@@ -391,6 +418,68 @@ export default function PlanesPage() {
                   </FormItem>
                 )}
               />
+
+              {isDental ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FormField
+                    control={form.control}
+                    name="dentalCategory"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Categoria dental</FormLabel>
+                        <FormControl>
+                          <Input placeholder="Ej: Operatoria, Endodoncia, Implantes" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="dentalScope"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Aplicacion clinica</FormLabel>
+                        <Select value={field.value} onValueChange={field.onChange}>
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Alcance del tratamiento" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {DENTAL_TREATMENT_SCOPE_OPTIONS.map((option) => (
+                              <SelectItem key={option.value} value={option.value}>
+                                {option.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="dentalRequiresTooth"
+                    render={({ field }) => (
+                      <FormItem className="sm:col-span-2 rounded-lg border p-3">
+                        <div className="flex items-center gap-3">
+                          <Checkbox checked={field.value} onCheckedChange={(checked) => field.onChange(Boolean(checked))} />
+                          <div>
+                            <FormLabel>Requiere pieza dental</FormLabel>
+                            <p className="text-sm text-muted-foreground">
+                              Activalo cuando el tratamiento normalmente necesita indicar una pieza concreta.
+                            </p>
+                          </div>
+                        </div>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+              ) : null}
 
               <FormField
                 control={form.control}

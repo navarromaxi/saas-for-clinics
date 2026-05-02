@@ -2,6 +2,7 @@ export type SubscriptionPlan = "basic" | "premium"
 export type ClinicType = "physio" | "dental"
 export type DentalToothStatus = "sana" | "caries" | "restauracion" | "ausente" | "implante" | "endodoncia" | "corona"
 export type DentalTreatmentStatus = "propuesto" | "aceptado" | "en_proceso" | "realizado" | "cancelado"
+export type DentalTreatmentScope = "pieza" | "cuadrante" | "arcada" | "general"
 
 export interface DentalToothRecord {
   tooth: string
@@ -169,6 +170,7 @@ export interface Payment {
   description?: string
   packageSessionsTotal?: number
   linkedSessionIds?: string[]
+  dentalTreatmentIds?: string[]
   attachments?: Attachment[]
 }
 
@@ -191,6 +193,9 @@ export interface BillingPlan {
   price: number
   sessionCount?: number
   description?: string
+  dentalCategory?: string
+  dentalScope?: DentalTreatmentScope
+  dentalRequiresTooth?: boolean
   isActive: boolean
   createdAt: string
   updatedAt: string
