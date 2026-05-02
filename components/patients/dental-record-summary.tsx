@@ -3,6 +3,7 @@
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { getDentalToothStatusMeta, normalizeDentalOdontogram, summarizeDentalOdontogram } from "@/lib/dental-odontogram"
+import { getDentalTreatmentBudgetTotal, normalizeDentalTreatments } from "@/lib/dental-treatments"
 import type { Patient } from "@/lib/types"
 
 function renderText(value: string | undefined, fallback = "No registrado") {
@@ -15,6 +16,8 @@ export function DentalRecordSummary({ patient }: { patient: Patient }) {
     : "Sin evaluar"
   const odontogramRecords = normalizeDentalOdontogram(patient.dentalOdontogram)
   const structuredSummary = summarizeDentalOdontogram(odontogramRecords)
+  const treatments = normalizeDentalTreatments(patient.dentalTreatments)
+  const treatmentBudget = getDentalTreatmentBudgetTotal(treatments)
 
   return (
     <div className="grid gap-4 lg:grid-cols-[0.95fr_1.05fr]">
@@ -33,10 +36,15 @@ export function DentalRecordSummary({ patient }: { patient: Patient }) {
               Ultima visita: {patient.dentalLastVisitDate ? patient.dentalLastVisitDate : "No registrada"}
             </Badge>
             <Badge variant="outline">Piezas registradas: {odontogramRecords.length}</Badge>
+            <Badge variant="outline">Tratamientos: {treatments.length}</Badge>
           </div>
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Plan de tratamiento</p>
             <p className="text-sm whitespace-pre-line">{renderText(patient.dentalTreatmentPlan)}</p>
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Presupuesto activo</p>
+            <p className="text-sm">{treatments.length > 0 ? `$${treatmentBudget.toLocaleString("es-AR")}` : "Sin tratamientos presupuestados"}</p>
           </div>
         </CardContent>
       </Card>

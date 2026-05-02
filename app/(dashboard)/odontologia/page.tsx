@@ -30,6 +30,14 @@ export default function OdontologiaPage() {
       Boolean(patient.dentalOdontogramSummary) ||
       Boolean(patient.dentalTreatmentPlan),
   ).length
+  const totalTreatmentItems = patients.reduce((sum, patient) => sum + (patient.dentalTreatments?.length ?? 0), 0)
+  const totalTreatmentBudget = patients.reduce(
+    (sum, patient) =>
+      sum + (patient.dentalTreatments ?? [])
+        .filter((item) => item.status !== "cancelado")
+        .reduce((patientSum, item) => patientSum + item.amount, 0),
+    0,
+  )
 
   const pendingRequests = appointments.filter((appointment) => appointment.status === "pendiente_confirmacion").length
 
@@ -80,8 +88,8 @@ export default function OdontologiaPage() {
               <ReceiptText className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-sm text-muted-foreground">Tratamientos cargados</p>
-              <p className="text-2xl font-bold">{billingPlans.length}</p>
+              <p className="text-sm text-muted-foreground">Presupuesto dental</p>
+              <p className="text-2xl font-bold">${totalTreatmentBudget.toLocaleString("es-AR")}</p>
             </div>
           </CardContent>
         </Card>
@@ -102,6 +110,9 @@ export default function OdontologiaPage() {
                   <p className="text-sm font-medium">{patient.firstName} {patient.lastName}</p>
                   <p className="text-xs text-muted-foreground">
                     {patient.dentalChiefComplaint || (patient.dentalOdontogram?.length ? `${patient.dentalOdontogram.length} piezas registradas` : "Sin motivo de consulta cargado")}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {patient.dentalTreatments?.length ? `${patient.dentalTreatments.length} tratamientos presupuestados` : "Sin presupuesto cargado"}
                   </p>
                 </div>
                 <Button asChild variant="outline" size="sm">
@@ -125,11 +136,37 @@ export default function OdontologiaPage() {
           <CardContent className="space-y-4 text-sm text-muted-foreground">
             <p>Ya quedó disponible una ficha odontológica básica por paciente.</p>
             <p>Ahora cada paciente puede tener su odontograma por pieza directamente en la pestaña <strong className="text-foreground">Odontología</strong>.</p>
+            <p>También ya quedó disponible un plan de tratamientos por pieza con presupuesto individual por paciente.</p>
             <p>Los tratamientos se siguen gestionando desde la solapa <strong className="text-foreground">Tratamientos</strong>.</p>
             <p>La agenda, los pagos y las solicitudes online siguen siendo compartidos con el núcleo común.</p>
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Panorama económico dental</CardTitle>
+          <CardDescription>
+            Resumen rápido del trabajo clínico y el presupuesto registrado en pacientes.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 md:grid-cols-3">
+          <div className="rounded-xl border bg-muted/20 p-4">
+            <p className="text-sm text-muted-foreground">Ítems de tratamiento</p>
+            <p className="mt-1 text-2xl font-bold">{totalTreatmentItems}</p>
+          </div>
+          <div className="rounded-xl border bg-muted/20 p-4">
+            <p className="text-sm text-muted-foreground">Catálogo configurado</p>
+            <p className="mt-1 text-2xl font-bold">{billingPlans.length}</p>
+          </div>
+          <div className="rounded-xl border bg-muted/20 p-4">
+            <p className="text-sm text-muted-foreground">Pacientes con presupuesto</p>
+            <p className="mt-1 text-2xl font-bold">
+              {patients.filter((patient) => (patient.dentalTreatments?.length ?? 0) > 0).length}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   )
 }

@@ -1,5 +1,6 @@
 ﻿import type { Attachment, Patient } from "@/lib/types"
 import { getSupabaseClient } from "./client"
+import type { DentalTreatmentRecord } from "@/lib/types"
 import { deleteDocumentFromStorage, getSignedDocumentUrl, isStoragePath } from "./storage"
 import type { DentalToothRecord } from "@/lib/types"
 
@@ -29,6 +30,7 @@ type PatientRow = {
   dental_last_visit_date?: string | null
   dental_hygiene_level?: Patient["dentalHygieneLevel"] | null
   dental_odontogram?: DentalToothRecord[] | null
+  dental_treatments?: DentalTreatmentRecord[] | null
   dental_odontogram_summary?: string | null
   dental_treatment_plan?: string | null
   dental_observations?: string | null
@@ -103,6 +105,7 @@ function mapPatientRow(row: PatientRow, documents: Attachment[] = []): Patient {
     dentalLastVisitDate: row.dental_last_visit_date ?? "",
     dentalHygieneLevel: row.dental_hygiene_level ?? undefined,
     dentalOdontogram: Array.isArray(row.dental_odontogram) ? row.dental_odontogram : [],
+    dentalTreatments: Array.isArray(row.dental_treatments) ? row.dental_treatments : [],
     dentalOdontogramSummary: row.dental_odontogram_summary ?? "",
     dentalTreatmentPlan: row.dental_treatment_plan ?? "",
     dentalObservations: row.dental_observations ?? "",
@@ -142,6 +145,7 @@ function mapPatientToInsert(
     dental_last_visit_date: patient.dentalLastVisitDate?.trim() || null,
     dental_hygiene_level: patient.dentalHygieneLevel ?? null,
     dental_odontogram: patient.dentalOdontogram?.length ? patient.dentalOdontogram : null,
+    dental_treatments: patient.dentalTreatments?.length ? patient.dentalTreatments : null,
     dental_odontogram_summary: patient.dentalOdontogramSummary?.trim() || null,
     dental_treatment_plan: patient.dentalTreatmentPlan?.trim() || null,
     dental_observations: patient.dentalObservations?.trim() || null,
@@ -154,6 +158,7 @@ function stripUnsupportedDentalFields(payload: Record<string, unknown>) {
   delete payload.dental_last_visit_date
   delete payload.dental_hygiene_level
   delete payload.dental_odontogram
+  delete payload.dental_treatments
   delete payload.dental_odontogram_summary
   delete payload.dental_treatment_plan
   delete payload.dental_observations
@@ -343,6 +348,7 @@ export async function updatePatientInSupabase(id: string, data: Partial<Patient>
   if (data.dentalLastVisitDate !== undefined) payload.dental_last_visit_date = data.dentalLastVisitDate || null
   if (data.dentalHygieneLevel !== undefined) payload.dental_hygiene_level = data.dentalHygieneLevel ?? null
   if (data.dentalOdontogram !== undefined) payload.dental_odontogram = data.dentalOdontogram.length ? data.dentalOdontogram : null
+  if (data.dentalTreatments !== undefined) payload.dental_treatments = data.dentalTreatments.length ? data.dentalTreatments : null
   if (data.dentalOdontogramSummary !== undefined) payload.dental_odontogram_summary = data.dentalOdontogramSummary
   if (data.dentalTreatmentPlan !== undefined) payload.dental_treatment_plan = data.dentalTreatmentPlan
   if (data.dentalObservations !== undefined) payload.dental_observations = data.dentalObservations

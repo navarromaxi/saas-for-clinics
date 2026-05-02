@@ -1,11 +1,23 @@
 export type SubscriptionPlan = "basic" | "premium"
 export type ClinicType = "physio" | "dental"
 export type DentalToothStatus = "sana" | "caries" | "restauracion" | "ausente" | "implante" | "endodoncia" | "corona"
+export type DentalTreatmentStatus = "propuesto" | "aceptado" | "en_proceso" | "realizado" | "cancelado"
 
 export interface DentalToothRecord {
   tooth: string
   status: DentalToothStatus
   notes?: string
+}
+
+export interface DentalTreatmentRecord {
+  id: string
+  planId?: string
+  planName: string
+  tooth?: string
+  status: DentalTreatmentStatus
+  amount: number
+  notes?: string
+  createdAt: string
 }
 
 export interface Clinic {
@@ -65,6 +77,7 @@ export interface Patient {
   dentalLastVisitDate?: string
   dentalHygieneLevel?: "buena" | "regular" | "deficiente"
   dentalOdontogram?: DentalToothRecord[]
+  dentalTreatments?: DentalTreatmentRecord[]
   dentalOdontogramSummary?: string
   dentalTreatmentPlan?: string
   dentalObservations?: string
