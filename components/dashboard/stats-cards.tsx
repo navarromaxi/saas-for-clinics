@@ -6,12 +6,9 @@ import { Card, CardContent } from "@/components/ui/card"
 import { useClinic } from "@/lib/store"
 import { endOfWeek, format, parseISO, startOfWeek } from "date-fns"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { getClinicSpecialtyConfig } from "@/lib/clinic-specialties"
-
 export function StatsCards() {
   const { clinic, appointments, sessions, branches, patients } = useClinic()
   const [selectedBranchId, setSelectedBranchId] = useState<string>("all")
-  const specialty = getClinicSpecialtyConfig(clinic.clinicType)
 
   const today = format(new Date(), "yyyy-MM-dd")
   const currentMonth = format(new Date(), "yyyy-MM")
@@ -99,11 +96,6 @@ export function StatsCards() {
           </Select>
         </div>
       )}
-      {clinic.clinicType === "dental" ? (
-        <p className="text-sm text-muted-foreground">
-          Vista inicial para {specialty.label.toLowerCase()}: usamos pacientes, agenda, cobros y solicitudes online mientras armamos los módulos clínicos dentales.
-        </p>
-      ) : null}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {stats.map((stat) => (
         <Card key={stat.label}>

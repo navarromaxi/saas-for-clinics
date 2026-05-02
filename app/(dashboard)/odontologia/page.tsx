@@ -1,12 +1,12 @@
 "use client"
 
 import Link from "next/link"
-import { Smile, Users, CalendarDays, ReceiptText, ArrowRight } from "lucide-react"
-import { useClinic } from "@/lib/store"
+import { ArrowRight, CalendarDays, ReceiptText, Smile, Users } from "lucide-react"
 import { PageHeader } from "@/components/shared/page-header"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
 import { SpecialtyLockedState } from "@/components/shared/specialty-locked-state"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { useClinic } from "@/lib/store"
 
 export default function OdontologiaPage() {
   const { clinic, patients, appointments, billingPlans } = useClinic()
@@ -14,10 +14,10 @@ export default function OdontologiaPage() {
   if (clinic.clinicType !== "dental") {
     return (
       <div className="flex flex-col gap-6">
-        <PageHeader title="Odontología" description="Módulo específico para clínicas dentales." />
+        <PageHeader title="Odontología" />
         <SpecialtyLockedState
           title="Odontología solo está disponible para clínicas dentales"
-          description="Este espacio se activa cuando la clínica tiene asignada la especialidad dental."
+          description="Asigna la especialidad dental a la clínica para habilitar este módulo."
         />
       </div>
     )
@@ -30,6 +30,7 @@ export default function OdontologiaPage() {
       Boolean(patient.dentalOdontogramSummary) ||
       Boolean(patient.dentalTreatmentPlan),
   ).length
+
   const totalTreatmentItems = patients.reduce((sum, patient) => sum + (patient.dentalTreatments?.length ?? 0), 0)
   const totalTreatmentBudget = patients.reduce(
     (sum, patient) =>
@@ -40,13 +41,11 @@ export default function OdontologiaPage() {
   )
 
   const pendingRequests = appointments.filter((appointment) => appointment.status === "pendiente_confirmacion").length
+  const patientsWithBudget = patients.filter((patient) => (patient.dentalTreatments?.length ?? 0) > 0).length
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        title="Odontología"
-        description="Vista clínica dental inicial para organizar fichas odontológicas, tratamientos y agenda."
-      />
+      <PageHeader title="Odontología" />
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Card>
@@ -99,9 +98,6 @@ export default function OdontologiaPage() {
         <Card>
           <CardHeader>
             <CardTitle>Pacientes a completar</CardTitle>
-            <CardDescription>
-              Completa la nueva ficha odontológica desde la ficha del paciente para ir armando la base clínica dental.
-            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {patients.slice(0, 6).map((patient) => (
@@ -128,17 +124,33 @@ export default function OdontologiaPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Siguiente paso clínico</CardTitle>
-            <CardDescription>
-              Ya quedó lista la base para trabajar por pieza dental y seguir luego con presupuestos por tratamiento.
-            </CardDescription>
+            <CardTitle>Accesos rápidos</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4 text-sm text-muted-foreground">
-            <p>Ya quedó disponible una ficha odontológica básica por paciente.</p>
-            <p>Ahora cada paciente puede tener su odontograma por pieza directamente en la pestaña <strong className="text-foreground">Odontología</strong>.</p>
-            <p>También ya quedó disponible un plan de tratamientos por pieza con presupuesto individual por paciente.</p>
-            <p>Los tratamientos se siguen gestionando desde la solapa <strong className="text-foreground">Tratamientos</strong>.</p>
-            <p>La agenda, los pagos y las solicitudes online siguen siendo compartidos con el núcleo común.</p>
+          <CardContent className="grid gap-3 sm:grid-cols-2">
+            <Button asChild variant="outline" className="justify-between">
+              <Link href="/pacientes">
+                Pacientes
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+            <Button asChild variant="outline" className="justify-between">
+              <Link href="/planes">
+                Tratamientos
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+            <Button asChild variant="outline" className="justify-between">
+              <Link href="/agenda">
+                Agenda
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+            <Button asChild variant="outline" className="justify-between">
+              <Link href="/pagos">
+                Pagos
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
           </CardContent>
         </Card>
       </div>
@@ -146,9 +158,6 @@ export default function OdontologiaPage() {
       <Card>
         <CardHeader>
           <CardTitle>Panorama económico dental</CardTitle>
-          <CardDescription>
-            Resumen rápido del trabajo clínico y el presupuesto registrado en pacientes.
-          </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-3">
           <div className="rounded-xl border bg-muted/20 p-4">
@@ -161,9 +170,7 @@ export default function OdontologiaPage() {
           </div>
           <div className="rounded-xl border bg-muted/20 p-4">
             <p className="text-sm text-muted-foreground">Pacientes con presupuesto</p>
-            <p className="mt-1 text-2xl font-bold">
-              {patients.filter((patient) => (patient.dentalTreatments?.length ?? 0) > 0).length}
-            </p>
+            <p className="mt-1 text-2xl font-bold">{patientsWithBudget}</p>
           </div>
         </CardContent>
       </Card>

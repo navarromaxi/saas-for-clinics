@@ -59,7 +59,7 @@ export function DentalOdontogramEditor({ patient }: DentalOdontogramEditorProps)
       const normalized = {
         tooth: selectedTooth,
         status,
-        notes: notes?.trim() || undefined,
+        notes,
       }
 
       const withoutCurrent = prev.filter((record) => record.tooth !== selectedTooth)
