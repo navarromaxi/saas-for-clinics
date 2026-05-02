@@ -118,6 +118,7 @@ import { fetchCurrentUserProfileFromSupabase, updateCurrentUserProfileInSupabase
 import { createPatientReportInSupabase, fetchPatientReportsFromSupabase } from "./supabase/patient-reports"
 import { reassignSessionPackage } from "./payment-packages"
 import { getBranchLimitForPlan } from "./subscription"
+import { normalizeClinicType } from "./clinic-specialties"
 
 interface ClinicState {
   clinic: Clinic
@@ -238,6 +239,7 @@ function normalizeClinic(clinic: Clinic): Clinic {
   return {
     ...clinic,
     subscriptionPlan: clinic.subscriptionPlan === "basic" ? "basic" : "premium",
+    clinicType: normalizeClinicType(clinic.clinicType),
   }
 }
 
@@ -368,6 +370,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
           name: clinicContext.clinicName,
           logo: clinicContext.clinicLogo,
           subscriptionPlan: clinicContext.clinicSubscriptionPlan,
+          clinicType: clinicContext.clinicType,
         }))
 
         const [
@@ -1074,7 +1077,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
 
   // Clinic
   const updateClinic = useCallback((data: Partial<Clinic>) => {
-    setClinic(prev => ({ ...prev, ...data }))
+    setClinic(prev => normalizeClinic({ ...prev, ...data } as Clinic))
 
     if (supabaseEnabled && isUuid(clinic.id)) {
       void updateClinicInSupabase(clinic.id, data).catch((error) => {

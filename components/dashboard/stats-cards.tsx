@@ -6,10 +6,12 @@ import { Card, CardContent } from "@/components/ui/card"
 import { useClinic } from "@/lib/store"
 import { endOfWeek, format, parseISO, startOfWeek } from "date-fns"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { getClinicSpecialtyConfig } from "@/lib/clinic-specialties"
 
 export function StatsCards() {
-  const { appointments, sessions, branches } = useClinic()
+  const { clinic, appointments, sessions, branches, patients } = useClinic()
   const [selectedBranchId, setSelectedBranchId] = useState<string>("all")
+  const specialty = getClinicSpecialtyConfig(clinic.clinicType)
 
   const today = format(new Date(), "yyyy-MM-dd")
   const currentMonth = format(new Date(), "yyyy-MM")
@@ -40,6 +42,18 @@ export function StatsCards() {
 
   const todayAppointments = branchAppointments.length
   const monthSessions = branchSessions.length
+  const monthAppointments = appointments.filter(
+    (appointment) =>
+      (selectedBranchId === "all" || appointment.branchId === selectedBranchId) &&
+      appointment.date.startsWith(currentMonth) &&
+      appointment.status !== "cancelado",
+  ).length
+  const activePatients = patients.filter((patient) => patient.status === "activo").length
+  const pendingRequests = appointments.filter(
+    (appointment) =>
+      (selectedBranchId === "all" || appointment.branchId === selectedBranchId) &&
+      appointment.status === "pendiente_confirmacion",
+  ).length
   const weeklyPatients = new Set(
     sessions
       .filter((session) => {
@@ -53,11 +67,18 @@ export function StatsCards() {
       .map((session) => session.patientId),
   ).size
 
-  const stats = [
-    { label: "Pacientes atendidos esta semana", value: weeklyPatients, icon: Users, color: "bg-primary/10 text-primary" },
-    { label: "Turnos hoy", value: todayAppointments, icon: CalendarDays, color: "bg-sky-50 text-sky-600" },
-    { label: "Sesiones del mes", value: monthSessions, icon: ClipboardList, color: "bg-amber-50 text-amber-600" },
-  ]
+  const stats = clinic.clinicType === "dental"
+    ? [
+        { label: "Pacientes activos", value: activePatients, icon: Users, color: "bg-primary/10 text-primary" },
+        { label: "Turnos hoy", value: todayAppointments, icon: CalendarDays, color: "bg-sky-50 text-sky-600" },
+        { label: "Agenda del mes", value: monthAppointments, icon: ClipboardList, color: "bg-amber-50 text-amber-600" },
+        { label: "Solicitudes online pendientes", value: pendingRequests, icon: ClipboardList, color: "bg-rose-50 text-rose-600" },
+      ]
+    : [
+        { label: "Pacientes atendidos esta semana", value: weeklyPatients, icon: Users, color: "bg-primary/10 text-primary" },
+        { label: "Turnos hoy", value: todayAppointments, icon: CalendarDays, color: "bg-sky-50 text-sky-600" },
+        { label: "Sesiones del mes", value: monthSessions, icon: ClipboardList, color: "bg-amber-50 text-amber-600" },
+      ]
 
   return (
     <div className="space-y-4">
@@ -68,7 +89,7 @@ export function StatsCards() {
               <SelectValue placeholder="Seleccionar sucursal" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Toda la clinica</SelectItem>
+              <SelectItem value="all">{clinic.clinicType === "dental" ? "Toda la clinica dental" : "Toda la clinica"}</SelectItem>
               {activeBranches.map((branch) => (
                 <SelectItem key={branch.id} value={branch.id}>
                   {branch.name}
@@ -78,6 +99,11 @@ export function StatsCards() {
           </Select>
         </div>
       )}
+      {clinic.clinicType === "dental" ? (
+        <p className="text-sm text-muted-foreground">
+          Vista inicial para {specialty.label.toLowerCase()}: usamos pacientes, agenda, cobros y solicitudes online mientras armamos los módulos clínicos dentales.
+        </p>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {stats.map((stat) => (
         <Card key={stat.label}>

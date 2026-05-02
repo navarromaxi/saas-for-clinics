@@ -20,6 +20,8 @@ import { toast } from "sonner"
 import { isSupabaseConfigured } from "@/lib/supabase/client"
 import { uploadFilesToStorage } from "@/lib/supabase/storage"
 import { filesToAttachments } from "@/lib/attachments"
+import { Badge } from "@/components/ui/badge"
+import { getClinicSpecialtyConfig } from "@/lib/clinic-specialties"
 
 const clinicSchema = z.object({
   name: z.string().min(1, "Ingrese el nombre de la clinica"),
@@ -37,6 +39,7 @@ export function ClinicForm() {
   const supabaseEnabled = isSupabaseConfigured()
   const [logoPreview, setLogoPreview] = useState(clinic.logo || "")
   const [uploadingLogo, setUploadingLogo] = useState(false)
+  const specialty = getClinicSpecialtyConfig(clinic.clinicType)
 
   const form = useForm<ClinicFormData>({
     resolver: zodResolver(clinicSchema),
@@ -107,11 +110,20 @@ export function ClinicForm() {
     <Card>
       <CardHeader>
         <CardTitle>Datos de la clinica</CardTitle>
-        <CardDescription>Informacion general del centro de fisioterapia</CardDescription>
+        <CardDescription>Informacion general del centro y datos base de acceso.</CardDescription>
       </CardHeader>
       <CardContent>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+            <div className="flex items-center justify-between rounded-lg border bg-muted/20 px-3 py-2">
+              <div>
+                <p className="text-sm font-medium">Especialidad asignada</p>
+                <p className="text-xs text-muted-foreground">
+                  Este valor define qué módulos y textos ve la clínica al ingresar.
+                </p>
+              </div>
+              <Badge variant="secondary">{specialty.label}</Badge>
+            </div>
             <FormField
               control={form.control}
               name="name"

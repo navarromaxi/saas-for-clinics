@@ -6,7 +6,7 @@ import { useClinic } from "@/lib/store"
 import { format, addDays } from "date-fns"
 
 export function AlertsPanel() {
-  const { appointments, patients } = useClinic()
+  const { clinic, appointments, patients } = useClinic()
 
   const tomorrow = format(addDays(new Date(), 1), "yyyy-MM-dd")
   const tomorrowAppointments = appointments
@@ -17,7 +17,9 @@ export function AlertsPanel() {
     <Card>
       <CardHeader className="flex flex-row items-center gap-2 pb-3">
         <AlertTriangle className="h-4 w-4 text-warning" />
-        <CardTitle className="text-base font-semibold">Alertas - Turnos de manana</CardTitle>
+        <CardTitle className="text-base font-semibold">
+          {clinic.clinicType === "dental" ? "Alertas - Agenda de manana" : "Alertas - Turnos de manana"}
+        </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
         {tomorrowAppointments.length === 0 ? (

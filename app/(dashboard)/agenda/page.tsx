@@ -20,6 +20,7 @@ import { useClinic } from "@/lib/store"
 import { canUseOnlineBooking } from "@/lib/subscription"
 import { toast } from "sonner"
 import type { Appointment } from "@/lib/types"
+import { getClinicSpecialtyConfig } from "@/lib/clinic-specialties"
 import {
   isGoogleCalendarConfigured,
   requestGoogleCalendarAuthorizationCode,
@@ -76,6 +77,7 @@ function buildLocalDateTime(date: string, time: string) {
 
 export default function AgendaPage() {
   const { clinic, addAppointment, updateAppointment, deleteAppointment, branches, patients, appointments, updateBranch } = useClinic()
+  const specialty = getClinicSpecialtyConfig(clinic.clinicType)
   const activeBranches = useMemo(() => branches.filter((branch) => branch.isActive), [branches])
   const [formOpen, setFormOpen] = useState(false)
   const [editingAppointment, setEditingAppointment] = useState<Appointment | undefined>()
@@ -486,7 +488,14 @@ export default function AgendaPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Agenda" description="Calendario de turnos y citas">
+      <PageHeader
+        title="Agenda"
+        description={
+          clinic.clinicType === "dental"
+            ? `Calendario de turnos y citas de la clínica ${specialty.label.toLowerCase()}.`
+            : "Calendario de turnos y citas"
+        }
+      >
         {canManageOnlineRequests ? (
           <Button variant="outline" onClick={() => setPendingDialogOpen(true)} className="relative">
             <Clock3 className="mr-2 h-4 w-4" />

@@ -15,11 +15,13 @@ import { getCurrentClinicContext } from "@/lib/supabase/context"
 import { fetchPatientsPageFromSupabase } from "@/lib/supabase/patients"
 import type { Patient } from "@/lib/types"
 import { toast } from "sonner"
+import { getClinicSpecialtyConfig } from "@/lib/clinic-specialties"
 
 export default function PacientesPage() {
   const PAGE_SIZE = 10
   const supabaseEnabled = isSupabaseConfigured()
-  const { authReady, isAuthenticated, searchPatients, patients, deletePatient } = useClinic()
+  const { clinic, authReady, isAuthenticated, searchPatients, patients, deletePatient } = useClinic()
+  const specialty = getClinicSpecialtyConfig(clinic.clinicType)
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("todos")
   const [deleteId, setDeleteId] = useState<string | null>(null)
@@ -130,7 +132,14 @@ export default function PacientesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Pacientes" description="Gestion de pacientes de la clinica">
+      <PageHeader
+        title="Pacientes"
+        description={
+          clinic.clinicType === "dental"
+            ? `Gestion de pacientes y fichas base de la clínica ${specialty.label.toLowerCase()}.`
+            : "Gestion de pacientes de la clinica"
+        }
+      >
         <Button asChild>
           <Link href="/pacientes/nuevo">
             <Plus className="mr-2 h-4 w-4" />

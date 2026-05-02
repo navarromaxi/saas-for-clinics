@@ -6,10 +6,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { StatusBadge } from "@/components/shared/status-badge"
 import { useClinic } from "@/lib/store"
 import { format } from "date-fns"
-import { es } from "date-fns/locale"
 
 export function UpcomingAppointments() {
-  const { appointments, patients } = useClinic()
+  const { clinic, appointments, patients } = useClinic()
 
   const today = format(new Date(), "yyyy-MM-dd")
   const todayAppointments = appointments
@@ -19,7 +18,9 @@ export function UpcomingAppointments() {
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between pb-3">
-        <CardTitle className="text-base font-semibold">Turnos de hoy</CardTitle>
+        <CardTitle className="text-base font-semibold">
+          {clinic.clinicType === "dental" ? "Agenda dental de hoy" : "Turnos de hoy"}
+        </CardTitle>
         <Link href="/agenda" className="text-sm text-primary hover:underline">
           Ver agenda
         </Link>

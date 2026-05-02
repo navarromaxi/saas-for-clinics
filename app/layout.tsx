@@ -10,8 +10,8 @@ const inter = Inter({
 })
 
 export const metadata: Metadata = {
-  title: 'KinesioApp - Gestion de Clinicas de Fisioterapia',
-  description: 'Sistema integral de gestion para clinicas de fisioterapia y kinesiologia. Administra pacientes, turnos, sesiones y pagos.',
+  title: 'ForClinics - Gestion para Clinicas y Profesionales de Salud',
+  description: 'Sistema integral de gestion para clinicas. Administra pacientes, agenda, cobros, reportes y experiencias por especialidad.',
   generator: 'v0.app',
   icons: {
     icon: [

@@ -19,6 +19,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { getClinicModuleLabel } from "@/lib/clinic-specialties"
 
 const PAGE_SIZE = 10
 
@@ -53,7 +54,9 @@ const planSchema = z.object({
 type BillingPlanFormData = z.infer<typeof planSchema>
 
 export default function PlanesPage() {
-  const { billingPlans, addBillingPlan, updateBillingPlan, deleteBillingPlan } = useClinic()
+  const { clinic, billingPlans, addBillingPlan, updateBillingPlan, deleteBillingPlan } = useClinic()
+  const isDental = clinic.clinicType === "dental"
+  const moduleTitle = getClinicModuleLabel(clinic.clinicType, "plans")
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("todos")
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
@@ -73,6 +76,15 @@ export default function PlanesPage() {
   })
 
   const currentPlanType = form.watch("planType")
+  const typeOptions = isDental
+    ? [
+        { value: "sesion_individual", label: "Tratamiento individual" },
+        { value: "cuponera", label: "Paquete" },
+        { value: "evaluacion", label: "Evaluacion inicial" },
+        { value: "control", label: "Control" },
+        { value: "otro", label: "Otro" },
+      ]
+    : planTypeOptions
 
   const filteredPlans = useMemo(() => {
     let result = [...billingPlans]
@@ -138,10 +150,10 @@ export default function PlanesPage() {
 
     if (editingPlan) {
       updateBillingPlan(editingPlan.id, payload)
-      toast.success("Plan actualizado")
+      toast.success(isDental ? "Tratamiento actualizado" : "Plan actualizado")
     } else {
       addBillingPlan(payload)
-      toast.success("Plan creado")
+      toast.success(isDental ? "Tratamiento creado" : "Plan creado")
     }
     setFormOpen(false)
   }
@@ -149,31 +161,35 @@ export default function PlanesPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Planes"
-        description="Arancelario de la clinica para sesiones, evaluaciones y cuponeras."
+        title={moduleTitle}
+        description={
+          isDental
+            ? "Catalogo base de tratamientos, controles y aranceles de la clínica dental."
+            : "Arancelario de la clinica para sesiones, evaluaciones y cuponeras."
+        }
       >
         <Button onClick={openCreate}>
           <Plus className="mr-2 h-4 w-4" />
-          Nuevo plan
+          {isDental ? "Nuevo tratamiento" : "Nuevo plan"}
         </Button>
       </PageHeader>
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Card>
           <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground">Planes configurados</p>
+            <p className="text-sm text-muted-foreground">{isDental ? "Tratamientos configurados" : "Planes configurados"}</p>
             <p className="text-2xl font-bold">{stats.total}</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground">Planes activos</p>
+            <p className="text-sm text-muted-foreground">{isDental ? "Tratamientos activos" : "Planes activos"}</p>
             <p className="text-2xl font-bold text-emerald-600">{stats.active}</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground">Cuponeras activas</p>
+            <p className="text-sm text-muted-foreground">{isDental ? "Paquetes activos" : "Cuponeras activas"}</p>
             <p className="text-2xl font-bold text-primary">{stats.cuponeras}</p>
           </CardContent>
         </Card>
@@ -181,7 +197,7 @@ export default function PlanesPage() {
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <SearchInput
-          placeholder="Buscar plan por nombre o descripcion..."
+          placeholder={isDental ? "Buscar tratamiento por nombre o descripcion..." : "Buscar plan por nombre o descripcion..."}
           onSearch={setSearch}
           className="sm:max-w-xs"
         />
@@ -213,7 +229,7 @@ export default function PlanesPage() {
             {filteredPlans.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={6} className="text-center text-muted-foreground">
-                  No hay planes para mostrar.
+                  {isDental ? "No hay tratamientos para mostrar." : "No hay planes para mostrar."}
                 </TableCell>
               </TableRow>
             ) : visiblePlans.map((plan) => (
@@ -224,7 +240,7 @@ export default function PlanesPage() {
                 </TableCell>
                 <TableCell>
                   <Badge variant="outline">
-                    {planTypeOptions.find((option) => option.value === plan.planType)?.label || plan.planType}
+                    {typeOptions.find((option) => option.value === plan.planType)?.label || plan.planType}
                   </Badge>
                 </TableCell>
                 <TableCell className="text-right font-semibold tabular-nums">
@@ -240,7 +256,7 @@ export default function PlanesPage() {
                   <div className="flex justify-end gap-1">
                     <Button size="icon" variant="ghost" onClick={() => openEdit(plan)}>
                       <Pencil className="h-4 w-4" />
-                      <span className="sr-only">Editar plan</span>
+                      <span className="sr-only">{isDental ? "Editar tratamiento" : "Editar plan"}</span>
                     </Button>
                     <Button
                       size="icon"
@@ -248,11 +264,11 @@ export default function PlanesPage() {
                       className="text-destructive"
                       onClick={() => {
                         deleteBillingPlan(plan.id)
-                        toast.success("Plan eliminado")
+                        toast.success(isDental ? "Tratamiento eliminado" : "Plan eliminado")
                       }}
                     >
                       <Trash2 className="h-4 w-4" />
-                      <span className="sr-only">Eliminar plan</span>
+                      <span className="sr-only">{isDental ? "Eliminar tratamiento" : "Eliminar plan"}</span>
                     </Button>
                   </div>
                 </TableCell>
@@ -271,13 +287,17 @@ export default function PlanesPage() {
       )}
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="sm:max-w-[520px]">
-          <DialogHeader>
-            <DialogTitle>{editingPlan ? "Editar plan" : "Nuevo plan"}</DialogTitle>
-            <DialogDescription>
-              Define el arancel base de la clinica. Mas adelante podremos reutilizarlo en cobros y cuponeras.
-            </DialogDescription>
-          </DialogHeader>
+          <DialogContent className="sm:max-w-[520px]">
+            <DialogHeader>
+              <DialogTitle>
+                {editingPlan ? (isDental ? "Editar tratamiento" : "Editar plan") : (isDental ? "Nuevo tratamiento" : "Nuevo plan")}
+              </DialogTitle>
+              <DialogDescription>
+                {isDental
+                  ? "Define tratamientos, controles y aranceles base para reutilizarlos en cobros y futuras funciones odontológicas."
+                  : "Define el arancel base de la clinica. Mas adelante podremos reutilizarlo en cobros y cuponeras."}
+              </DialogDescription>
+            </DialogHeader>
 
           <Form {...form}>
             <form className="space-y-4" onSubmit={form.handleSubmit(handleSubmit)}>
@@ -305,11 +325,11 @@ export default function PlanesPage() {
                       <Select value={field.value} onValueChange={field.onChange}>
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder="Tipo de plan" />
+                        <SelectValue placeholder={isDental ? "Tipo de tratamiento" : "Tipo de plan"} />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          {planTypeOptions.map((option) => (
+                          {typeOptions.map((option) => (
                             <SelectItem key={option.value} value={option.value}>
                               {option.label}
                             </SelectItem>

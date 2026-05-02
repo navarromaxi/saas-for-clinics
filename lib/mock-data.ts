@@ -31,6 +31,7 @@ export const mockClinic: Clinic = {
   phone: "+54 11 4555-1234",
   email: "contacto@fisiointegral.com",
   subscriptionPlan: "premium",
+  clinicType: "physio",
   schedule: {
     lunes: { start: "08:00", end: "18:00", enabled: true },
     martes: { start: "08:00", end: "18:00", enabled: true },

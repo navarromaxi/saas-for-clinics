@@ -23,24 +23,11 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { useClinic } from "@/lib/store"
 import { format } from "date-fns"
-
-const routeLabels: Record<string, string> = {
-  dashboard: "Dashboard",
-  pacientes: "Pacientes",
-  agenda: "Agenda",
-  sesiones: "Sesiones",
-  pagos: "Pagos",
-  gastos: "Gastos",
-  "lista-espera": "Lista de espera",
-  ejercicios: "Ejercicios",
-  reportes: "Reportes",
-  configuracion: "Configuracion",
-  nuevo: "Nuevo paciente",
-}
+import { getClinicModuleLabel } from "@/lib/clinic-specialties"
 
 export function Header() {
   const pathname = usePathname()
-  const { appointments, patients, branches } = useClinic()
+  const { clinic, appointments, patients, branches } = useClinic()
 
   const segments = pathname.split("/").filter(Boolean)
 
@@ -68,6 +55,25 @@ export function Header() {
     return branch?.name ?? "Sin sucursal"
   }
 
+  const getRouteLabel = (segment: string) => {
+    const routeLabels: Record<string, string> = {
+      dashboard: getClinicModuleLabel(clinic.clinicType, "dashboard"),
+      pacientes: getClinicModuleLabel(clinic.clinicType, "patients"),
+      agenda: getClinicModuleLabel(clinic.clinicType, "agenda"),
+      sesiones: getClinicModuleLabel(clinic.clinicType, "sessions"),
+      pagos: getClinicModuleLabel(clinic.clinicType, "payments"),
+      planes: getClinicModuleLabel(clinic.clinicType, "plans"),
+      gastos: getClinicModuleLabel(clinic.clinicType, "expenses"),
+      "lista-espera": getClinicModuleLabel(clinic.clinicType, "waiting-list"),
+      ejercicios: getClinicModuleLabel(clinic.clinicType, "exercises"),
+      reportes: getClinicModuleLabel(clinic.clinicType, "reports"),
+      configuracion: getClinicModuleLabel(clinic.clinicType, "settings"),
+      nuevo: "Nuevo paciente",
+    }
+
+    return routeLabels[segment] || segment
+  }
+
   return (
     <header className="flex h-14 items-center gap-3 border-b bg-card px-4">
       <SidebarTrigger className="-ml-1" />
@@ -76,7 +82,7 @@ export function Header() {
         <BreadcrumbList>
           {segments.map((segment, index) => {
             const isLast = index === segments.length - 1
-            const label = routeLabels[segment] || segment
+            const label = getRouteLabel(segment)
             const href = "/" + segments.slice(0, index + 1).join("/")
 
             return (

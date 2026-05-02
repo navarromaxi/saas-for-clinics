@@ -9,13 +9,15 @@ import { SessionList } from "@/components/sessions/session-list"
 import { SessionForm } from "@/components/sessions/session-form"
 import { SessionEditDialog } from "@/components/sessions/session-edit-dialog"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { SpecialtyLockedState } from "@/components/shared/specialty-locked-state"
 import { useClinic } from "@/lib/store"
 import type { Attachment, Session, SessionMeasurement } from "@/lib/types"
+import { getClinicSpecialtyConfig } from "@/lib/clinic-specialties"
 import { toast } from "sonner"
 
 export default function SesionesPage() {
   const PAGE_SIZE = 10
-  const { sessions, patients, addSession, updateSession, deleteSession, assignSessionToPackage } = useClinic()
+  const { clinic, sessions, patients, addSession, updateSession, deleteSession, assignSessionToPackage } = useClinic()
   const [formOpen, setFormOpen] = useState(false)
   const [search, setSearch] = useState("")
   const [deleteId, setDeleteId] = useState<string | null>(null)
@@ -44,6 +46,19 @@ export default function SesionesPage() {
   useEffect(() => {
     setVisibleCount(PAGE_SIZE)
   }, [search])
+
+  if (clinic.clinicType !== "physio") {
+    const specialty = getClinicSpecialtyConfig(clinic.clinicType)
+    return (
+      <div className="flex flex-col gap-6">
+        <PageHeader title="Sesiones" description={`Modulo clínico exclusivo de fisioterapia por ahora.`} />
+        <SpecialtyLockedState
+          title={`Sesiones todavía no está disponible para ${specialty.label.toLowerCase()}`}
+          description="El enchufe multiespecialidad ya está activo, pero este módulo sigue reservado para la experiencia de fisioterapia mientras armamos los flujos clínicos específicos."
+        />
+      </div>
+    )
+  }
 
   const handleSubmit = async (data: {
     branchId: string

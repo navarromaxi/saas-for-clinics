@@ -1,13 +1,14 @@
 import { getSupabaseClient } from "./client"
 import { getSignedDocumentUrl, isStoragePath } from "./storage"
-import type { SubscriptionPlan } from "@/lib/types"
+import type { ClinicType, SubscriptionPlan } from "@/lib/types"
+import { normalizeClinicType } from "@/lib/clinic-specialties"
 
 type MembershipRow = {
   clinic_id: string
   role: string
   clinics:
-    | { name: string; logo_url?: string | null; subscription_plan?: string | null }
-    | { name: string; logo_url?: string | null; subscription_plan?: string | null }[]
+    | { name: string; logo_url?: string | null; subscription_plan?: string | null; clinic_type?: ClinicType | null }
+    | { name: string; logo_url?: string | null; subscription_plan?: string | null; clinic_type?: ClinicType | null }[]
     | null
 }
 
@@ -21,7 +22,7 @@ export async function getCurrentClinicContext() {
 
   let { data, error } = await supabase
     .from("clinic_memberships")
-    .select("clinic_id, role, clinics(name, logo_url, subscription_plan)")
+    .select("clinic_id, role, clinics(name, logo_url, subscription_plan, clinic_type)")
     .eq("user_id", userId)
     .single()
 
@@ -29,7 +30,8 @@ export async function getCurrentClinicContext() {
     error &&
     (String(error.code) === "42703" ||
       String(error.message ?? "").toLowerCase().includes("logo_url") ||
-      String(error.message ?? "").toLowerCase().includes("subscription_plan"))
+      String(error.message ?? "").toLowerCase().includes("subscription_plan") ||
+      String(error.message ?? "").toLowerCase().includes("clinic_type"))
   ) {
     let fallback = await supabase
       .from("clinic_memberships")
@@ -62,6 +64,7 @@ export async function getCurrentClinicContext() {
     ? (isStoragePath(logoPath) ? await getSignedDocumentUrl(logoPath).catch(() => undefined) : logoPath)
     : undefined
   const clinicSubscriptionPlan: SubscriptionPlan = clinicInfo?.subscription_plan === "basic" ? "basic" : "premium"
+  const clinicType = normalizeClinicType(clinicInfo?.clinic_type)
 
   return {
     clinicId: membership.clinic_id,
@@ -69,5 +72,6 @@ export async function getCurrentClinicContext() {
     clinicName: clinicInfo?.name ?? "ForClinicsApp",
     clinicLogo: logoUrl,
     clinicSubscriptionPlan,
+    clinicType,
   }
 }

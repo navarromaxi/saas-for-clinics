@@ -26,15 +26,18 @@ import { ExerciseForm } from "@/components/exercises/exercise-form"
 import { RoutineCard } from "@/components/exercises/routine-card"
 import { RoutineForm } from "@/components/exercises/routine-form"
 import { EmptyState } from "@/components/shared/empty-state"
+import { SpecialtyLockedState } from "@/components/shared/specialty-locked-state"
 import { useClinic } from "@/lib/store"
 import { toast } from "sonner"
 import type { Exercise, Routine } from "@/lib/types"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { downloadExcelWorkbook } from "@/lib/excel"
+import { getClinicSpecialtyConfig } from "@/lib/clinic-specialties"
 
 export default function EjerciciosPage() {
   const PAGE_SIZE = 10
   const {
+    clinic,
     exercises,
     exerciseCategories,
     routines,
@@ -129,6 +132,22 @@ export default function EjerciciosPage() {
   useEffect(() => {
     setVisibleRoutineCount(PAGE_SIZE)
   }, [search, difficultyFilter])
+
+  if (clinic.clinicType !== "physio") {
+    const specialty = getClinicSpecialtyConfig(clinic.clinicType)
+    return (
+      <div className="flex flex-col gap-6">
+        <PageHeader
+          title="Biblioteca de ejercicios"
+          description="Este módulo se mantiene exclusivo para el circuito clínico de fisioterapia."
+        />
+        <SpecialtyLockedState
+          title={`Biblioteca de ejercicios no disponible para ${specialty.label.toLowerCase()}`}
+          description="La clínica ya usa la experiencia multiespecialidad, pero este módulo seguirá visible solo en fisioterapia hasta que agreguemos los equivalentes clínicos de cada rubro."
+        />
+      </div>
+    )
+  }
 
   const getRoutineExerciseRows = useCallback((routine: Routine) => {
     return routine.exerciseItems.map((item) => {
