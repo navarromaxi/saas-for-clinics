@@ -1,5 +1,12 @@
 export type SubscriptionPlan = "basic" | "premium"
 export type ClinicType = "physio" | "dental"
+export type DentalToothStatus = "sana" | "caries" | "restauracion" | "ausente" | "implante" | "endodoncia" | "corona"
+
+export interface DentalToothRecord {
+  tooth: string
+  status: DentalToothStatus
+  notes?: string
+}
 
 export interface Clinic {
   id: string
@@ -57,6 +64,7 @@ export interface Patient {
   dentalChiefComplaint?: string
   dentalLastVisitDate?: string
   dentalHygieneLevel?: "buena" | "regular" | "deficiente"
+  dentalOdontogram?: DentalToothRecord[]
   dentalOdontogramSummary?: string
   dentalTreatmentPlan?: string
   dentalObservations?: string

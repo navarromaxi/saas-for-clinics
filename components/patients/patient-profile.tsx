@@ -24,6 +24,7 @@ import { getPackageUsage, isPackagePayment } from "@/lib/payment-packages"
 import { Badge } from "@/components/ui/badge"
 import { getSessionCategory, getSessionSubcategory } from "@/lib/session-taxonomy"
 import { DentalRecordSummary } from "./dental-record-summary"
+import { DentalOdontogramEditor } from "./dental-odontogram-editor"
 import { getClinicSpecialtyConfig } from "@/lib/clinic-specialties"
 
 interface PatientProfileProps {
@@ -502,7 +503,10 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
 
         {isDentalClinic ? (
           <TabsContent value="odontologia" className="mt-4">
-            <DentalRecordSummary patient={patient} />
+            <div className="space-y-4">
+              <DentalOdontogramEditor patient={patient} />
+              <DentalRecordSummary patient={patient} />
+            </div>
           </TabsContent>
         ) : null}
 

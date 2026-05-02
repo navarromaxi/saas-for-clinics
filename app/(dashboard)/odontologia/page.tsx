@@ -26,6 +26,7 @@ export default function OdontologiaPage() {
   const patientsWithDentalRecord = patients.filter(
     (patient) =>
       Boolean(patient.dentalChiefComplaint) ||
+      Boolean(patient.dentalOdontogram?.length) ||
       Boolean(patient.dentalOdontogramSummary) ||
       Boolean(patient.dentalTreatmentPlan),
   ).length
@@ -100,7 +101,7 @@ export default function OdontologiaPage() {
                 <div>
                   <p className="text-sm font-medium">{patient.firstName} {patient.lastName}</p>
                   <p className="text-xs text-muted-foreground">
-                    {patient.dentalChiefComplaint || "Sin motivo de consulta cargado"}
+                    {patient.dentalChiefComplaint || (patient.dentalOdontogram?.length ? `${patient.dentalOdontogram.length} piezas registradas` : "Sin motivo de consulta cargado")}
                   </p>
                 </div>
                 <Button asChild variant="outline" size="sm">
@@ -118,11 +119,12 @@ export default function OdontologiaPage() {
           <CardHeader>
             <CardTitle>Siguiente paso clínico</CardTitle>
             <CardDescription>
-              Esta primera fase ya prepara el terreno para odontograma visual y presupuestos por pieza en la próxima iteración.
+              Ya quedó lista la base para trabajar por pieza dental y seguir luego con presupuestos por tratamiento.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 text-sm text-muted-foreground">
             <p>Ya quedó disponible una ficha odontológica básica por paciente.</p>
+            <p>Ahora cada paciente puede tener su odontograma por pieza directamente en la pestaña <strong className="text-foreground">Odontología</strong>.</p>
             <p>Los tratamientos se siguen gestionando desde la solapa <strong className="text-foreground">Tratamientos</strong>.</p>
             <p>La agenda, los pagos y las solicitudes online siguen siendo compartidos con el núcleo común.</p>
           </CardContent>
