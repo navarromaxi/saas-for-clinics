@@ -5,6 +5,7 @@ export type ClinicModuleId =
   | "patients"
   | "odontology"
   | "agenda"
+  | "professionals"
   | "sessions"
   | "payments"
   | "plans"
@@ -38,6 +39,7 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
       "patients",
       "odontology",
       "agenda",
+      "professionals",
       "sessions",
       "payments",
       "plans",
@@ -52,7 +54,8 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
       patients: "Pacientes",
       odontology: "Odontología",
       agenda: "Agenda",
-      sessions: "Sesiones",
+      professionals: "Profesionales",
+      sessions: "Consultas",
       payments: "Pagos",
       plans: "Planes",
       expenses: "Gastos",
@@ -72,8 +75,9 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
     enabledModules: [
       "dashboard",
       "patients",
-      "odontology",
       "agenda",
+      "professionals",
+      "sessions",
       "payments",
       "plans",
       "expenses",
@@ -86,6 +90,7 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
       patients: "Pacientes",
       odontology: "Odontología",
       agenda: "Agenda",
+      professionals: "Profesionales",
       sessions: "Sesiones",
       payments: "Pagos",
       plans: "Tratamientos",

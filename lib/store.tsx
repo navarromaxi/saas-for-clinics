@@ -17,10 +17,13 @@ import type {
   Routine,
   Clinic,
   SessionType,
+  DentalConsultation,
+  Professional,
 } from "./types"
 import {
   mockClinic,
   mockBranches,
+  mockProfessionals,
   mockPatients,
   mockPatientReports,
   mockSessions,
@@ -119,13 +122,27 @@ import { createPatientReportInSupabase, fetchPatientReportsFromSupabase } from "
 import { reassignSessionPackage } from "./payment-packages"
 import { getBranchLimitForPlan } from "./subscription"
 import { normalizeClinicType } from "./clinic-specialties"
+import {
+  createDentalConsultationInSupabase,
+  deleteDentalConsultationInSupabase,
+  fetchDentalConsultationsFromSupabase,
+  updateDentalConsultationInSupabase,
+} from "./supabase/dental-consultations"
+import {
+  createProfessionalInSupabase,
+  deleteProfessionalInSupabase,
+  fetchProfessionalsFromSupabase,
+  updateProfessionalInSupabase,
+} from "./supabase/professionals"
 
 interface ClinicState {
   clinic: Clinic
   branches: Branch[]
+  professionals: Professional[]
   patients: Patient[]
   patientReports: PatientReport[]
   sessions: Session[]
+  dentalConsultations: DentalConsultation[]
   appointments: Appointment[]
   payments: Payment[]
   expenses: Expense[]
@@ -162,9 +179,17 @@ interface ClinicActions {
   addSessionType: (data: Omit<SessionType, "id" | "clinicId">) => SessionType
   updateSessionType: (id: string, data: Partial<SessionType>) => void
   deleteSessionType: (id: string) => void
+  addDentalConsultation: (consultation: Omit<DentalConsultation, "id" | "clinicId" | "createdAt">) => Promise<DentalConsultation>
+  updateDentalConsultation: (id: string, data: Partial<DentalConsultation>) => void
+  deleteDentalConsultation: (id: string) => void
+  getPatientDentalConsultations: (patientId: string) => DentalConsultation[]
   // Branches
   addBranch: (branch: Omit<Branch, "id" | "clinicId">) => Branch
   updateBranch: (id: string, data: Partial<Branch>) => void
+  // Professionals
+  addProfessional: (professional: Omit<Professional, "id" | "clinicId" | "createdAt" | "updatedAt">) => Professional
+  updateProfessional: (id: string, data: Partial<Professional>) => void
+  deleteProfessional: (id: string) => void
   // Appointments
   addAppointment: (appointment: Omit<Appointment, "id" | "clinicId">) => Promise<Appointment>
   updateAppointment: (id: string, data: Partial<Appointment>) => void
@@ -249,9 +274,13 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     normalizeClinic(supabaseEnabled ? mockClinic : loadFromStorage("clinic", mockClinic)),
   )
   const [branches, setBranches] = useState<Branch[]>(() => (supabaseEnabled ? [] : loadFromStorage("branches", mockBranches)))
+  const [professionals, setProfessionals] = useState<Professional[]>(() => (supabaseEnabled ? [] : loadFromStorage("professionals", mockProfessionals)))
   const [patients, setPatients] = useState<Patient[]>(() => (supabaseEnabled ? [] : loadFromStorage("patients", mockPatients)))
   const [patientReports, setPatientReports] = useState<PatientReport[]>(() => (supabaseEnabled ? [] : loadFromStorage("patientReports", mockPatientReports)))
   const [sessions, setSessions] = useState<Session[]>(() => (supabaseEnabled ? [] : loadFromStorage("sessions", mockSessions)))
+  const [dentalConsultations, setDentalConsultations] = useState<DentalConsultation[]>(() =>
+    supabaseEnabled ? [] : loadFromStorage("dentalConsultations", []),
+  )
   const [appointments, setAppointments] = useState<Appointment[]>(() => (supabaseEnabled ? [] : loadFromStorage("appointments", mockAppointments)))
   const [payments, setPayments] = useState<Payment[]>(() => (supabaseEnabled ? [] : loadFromStorage("payments", mockPayments)))
   const [expenses, setExpenses] = useState<Expense[]>(() => (supabaseEnabled ? [] : loadFromStorage("expenses", mockExpenses)))
@@ -272,9 +301,11 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   // Persist to localStorage
   useEffect(() => { saveToStorage("clinic", clinic) }, [clinic])
   useEffect(() => { saveToStorage("branches", branches) }, [branches])
+  useEffect(() => { saveToStorage("professionals", professionals) }, [professionals])
   useEffect(() => { saveToStorage("patients", patients) }, [patients])
   useEffect(() => { saveToStorage("patientReports", patientReports) }, [patientReports])
   useEffect(() => { saveToStorage("sessions", sessions) }, [sessions])
+  useEffect(() => { saveToStorage("dentalConsultations", dentalConsultations) }, [dentalConsultations])
   useEffect(() => { saveToStorage("appointments", appointments) }, [appointments])
   useEffect(() => { saveToStorage("payments", payments) }, [payments])
   useEffect(() => { saveToStorage("expenses", expenses) }, [expenses])
@@ -375,9 +406,11 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
 
         const [
           remoteBranches,
+          remoteProfessionals,
           remotePatients,
           remotePatientReports,
           remoteSessions,
+          remoteDentalConsultations,
           remoteAppointments,
           remotePayments,
           remoteExpenses,
@@ -391,9 +424,11 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
           profile,
         ] = await Promise.all([
           fetchBranchesFromSupabase(clinicContext.clinicId),
+          fetchProfessionalsFromSupabase(clinicContext.clinicId),
           fetchPatientsFromSupabase(clinicContext.clinicId),
           fetchPatientReportsFromSupabase(clinicContext.clinicId),
           fetchSessionsFromSupabase(clinicContext.clinicId),
+          fetchDentalConsultationsFromSupabase(clinicContext.clinicId),
           fetchAppointmentsFromSupabase(clinicContext.clinicId),
           fetchPaymentsFromSupabase(clinicContext.clinicId),
           fetchExpensesFromSupabase(clinicContext.clinicId),
@@ -408,9 +443,11 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         ])
         if (cancelled) return
         setBranches(remoteBranches)
+        setProfessionals(remoteProfessionals)
         setPatients(remotePatients)
         setPatientReports(remotePatientReports)
         setSessions(remoteSessions)
+        setDentalConsultations(remoteDentalConsultations)
         setAppointments(remoteAppointments)
         setPayments(remotePayments)
         setExpenses(remoteExpenses)
@@ -568,8 +605,17 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
       throw new Error(`El plan basico permite hasta ${branchLimit} sucursales. Actualiza a Premium para agregar mas.`)
     }
 
-    const branch: Branch = {
+    const normalizedData: Omit<Branch, "id" | "clinicId"> = {
       ...data,
+      googleCalendarConnected: data.googleCalendarConnected ?? false,
+      onlineBookingEnabled: data.onlineBookingEnabled ?? false,
+      onlineBookingDepositAmount: data.onlineBookingDepositAmount ?? 500,
+      onlineBookingSlotIntervalMinutes: data.onlineBookingSlotIntervalMinutes ?? 30,
+      onlineBookingCapacity: data.onlineBookingCapacity ?? 1,
+    }
+
+    const branch: Branch = {
+      ...normalizedData,
       id: generateId("branch"),
       clinicId: clinic.id,
     }
@@ -577,7 +623,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     setBranches((prev) => [...prev, branch].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.name.localeCompare(b.name)))
 
     if (supabaseEnabled) {
-      void createBranchInSupabase(clinic.id, data)
+      void createBranchInSupabase(clinic.id, normalizedData)
         .then((remoteBranch) => {
           setBranches((prev) =>
             prev
@@ -603,6 +649,86 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     if (supabaseEnabled && isUuid(id)) {
       void updateBranchInSupabase(id, data).catch((error) => {
         console.error("No se pudo actualizar sucursal en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
+
+  const addProfessional = useCallback((data: Omit<Professional, "id" | "clinicId" | "createdAt" | "updatedAt">) => {
+    const now = new Date().toISOString().split("T")[0]
+    const professional: Professional = {
+      ...data,
+      id: generateId("prof"),
+      clinicId: clinic.id,
+      firstName: data.firstName.trim(),
+      lastName: data.lastName.trim(),
+      role: data.role.trim(),
+      specialty: data.specialty?.trim() || undefined,
+      phone: data.phone?.trim() || undefined,
+      email: data.email?.trim() || undefined,
+      notes: data.notes?.trim() || undefined,
+      isActive: data.isActive,
+      createdAt: now,
+      updatedAt: now,
+    }
+
+    setProfessionals((prev) =>
+      [...prev, professional].sort((a, b) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`)),
+    )
+
+    if (supabaseEnabled) {
+      void createProfessionalInSupabase(clinic.id, data)
+        .then((remoteProfessional) => {
+          setProfessionals((prev) =>
+            prev
+              .map((item) => (item.id === professional.id ? remoteProfessional : item))
+              .sort((a, b) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`)),
+          )
+        })
+        .catch((error) => {
+          console.error("No se pudo crear profesional en Supabase", error)
+        })
+    }
+
+    return professional
+  }, [clinic.id, supabaseEnabled])
+
+  const updateProfessional = useCallback((id: string, data: Partial<Professional>) => {
+    const now = new Date().toISOString().split("T")[0]
+
+    setProfessionals((prev) =>
+      prev
+        .map((professional) =>
+          professional.id === id
+            ? {
+                ...professional,
+                ...data,
+                firstName: data.firstName !== undefined ? data.firstName.trim() : professional.firstName,
+                lastName: data.lastName !== undefined ? data.lastName.trim() : professional.lastName,
+                role: data.role !== undefined ? data.role.trim() : professional.role,
+                specialty: data.specialty !== undefined ? (data.specialty?.trim() || undefined) : professional.specialty,
+                phone: data.phone !== undefined ? (data.phone?.trim() || undefined) : professional.phone,
+                email: data.email !== undefined ? (data.email?.trim() || undefined) : professional.email,
+                notes: data.notes !== undefined ? (data.notes?.trim() || undefined) : professional.notes,
+                updatedAt: now,
+              }
+            : professional,
+        )
+        .sort((a, b) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`)),
+    )
+
+    if (supabaseEnabled && isUuid(id)) {
+      void updateProfessionalInSupabase(id, data).catch((error) => {
+        console.error("No se pudo actualizar profesional en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
+
+  const deleteProfessional = useCallback((id: string) => {
+    setProfessionals((prev) => prev.filter((professional) => professional.id !== id))
+
+    if (supabaseEnabled && isUuid(id)) {
+      void deleteProfessionalInSupabase(id).catch((error) => {
+        console.error("No se pudo eliminar profesional en Supabase", error)
       })
     }
   }, [supabaseEnabled])
@@ -699,6 +825,53 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
       })
     }
   }, [supabaseEnabled])
+
+  const addDentalConsultation = useCallback(async (data: Omit<DentalConsultation, "id" | "clinicId" | "createdAt">) => {
+    if (supabaseEnabled) {
+      const remoteConsultation = await createDentalConsultationInSupabase(clinic.id, data)
+      setDentalConsultations((prev) => [remoteConsultation, ...prev])
+      return remoteConsultation
+    }
+
+    const consultation: DentalConsultation = {
+      ...data,
+      id: generateId("dcon"),
+      clinicId: clinic.id,
+      createdAt: new Date().toISOString().split("T")[0],
+    }
+    setDentalConsultations((prev) => [consultation, ...prev])
+    return consultation
+  }, [clinic.id, supabaseEnabled])
+
+  const updateDentalConsultation = useCallback((id: string, data: Partial<DentalConsultation>) => {
+    setDentalConsultations((prev) =>
+      prev
+        .map((consultation) => (consultation.id === id ? { ...consultation, ...data } : consultation))
+        .sort((a, b) => b.date.localeCompare(a.date)),
+    )
+
+    if (supabaseEnabled && isUuid(id)) {
+      void updateDentalConsultationInSupabase(id, data).catch((error) => {
+        console.error("No se pudo actualizar consulta odontológica en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
+
+  const deleteDentalConsultation = useCallback((id: string) => {
+    setDentalConsultations((prev) => prev.filter((consultation) => consultation.id !== id))
+
+    if (supabaseEnabled && isUuid(id)) {
+      void deleteDentalConsultationInSupabase(id).catch((error) => {
+        console.error("No se pudo eliminar consulta odontológica en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
+
+  const getPatientDentalConsultations = useCallback((patientId: string) => {
+    return dentalConsultations
+      .filter((consultation) => consultation.patientId === patientId)
+      .sort((a, b) => b.date.localeCompare(a.date))
+  }, [dentalConsultations])
 
   // Appointments
   const addAppointment = useCallback(async (data: Omit<Appointment, "id" | "clinicId">) => {
@@ -1100,13 +1273,14 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   }, [supabaseEnabled])
 
   const value: ClinicContextType = {
-    clinic, branches, patients, patientReports, sessions, appointments, payments, expenses, billingPlans, waitingList, exercises, exerciseCategories, exerciseSubcategories, routines, templates, sessionTypes,
+    clinic, branches, professionals, patients, patientReports, sessions, dentalConsultations, appointments, payments, expenses, billingPlans, waitingList, exercises, exerciseCategories, exerciseSubcategories, routines, templates, sessionTypes,
     authReady,
     isAuthenticated, currentUser,
     login, logout,
     addPatient, updatePatient, deletePatient, getPatient, searchPatients, addPatientReport, getPatientReports,
     addSession, updateSession, deleteSession, getPatientSessions, addSessionType, updateSessionType, deleteSessionType,
-    addBranch, updateBranch,
+    addDentalConsultation, updateDentalConsultation, deleteDentalConsultation, getPatientDentalConsultations,
+    addBranch, updateBranch, addProfessional, updateProfessional, deleteProfessional,
     addAppointment, updateAppointment, deleteAppointment, getAppointmentsByDate,
     addPayment, updatePayment, deletePayment, assignSessionToPackage, getPatientPayments,
     addExpense, updateExpense, deleteExpense, addBillingPlan, updateBillingPlan, deleteBillingPlan,

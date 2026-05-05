@@ -187,6 +187,7 @@ export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: Pay
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [uploading, setUploading] = useState(false)
   const [selectedDentalTreatmentIds, setSelectedDentalTreatmentIds] = useState<string[]>([])
+  const [dentalPaymentMode, setDentalPaymentMode] = useState<"loose" | "linked">("loose")
 
   const form = useForm<PaymentFormData>({
     resolver: zodResolver(paymentSchema),
@@ -216,6 +217,7 @@ export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: Pay
     form.reset(getDefaultValues(activeBranches[0]?.id, paymentToEdit))
     setAttachments(paymentToEdit?.attachments ?? [])
     setSelectedDentalTreatmentIds(paymentToEdit?.dentalTreatmentIds ?? [])
+    setDentalPaymentMode((paymentToEdit?.dentalTreatmentIds?.length ?? 0) > 0 ? "linked" : "loose")
     setPatientSearch("")
   }, [activeBranches, form, open, paymentToEdit])
 
@@ -249,19 +251,40 @@ export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: Pay
   )
 
   useEffect(() => {
-    setSelectedDentalTreatmentIds((prev) => prev.filter((id) => dentalTreatments.some((treatment) => treatment.id === id)))
-  }, [selectedPatientId, dentalTreatments])
+    setSelectedDentalTreatmentIds((prev) => {
+      const next = prev.filter((id) => dentalTreatments.some((treatment) => treatment.id === id))
+
+      if (next.length === prev.length && next.every((id, index) => id === prev[index])) {
+        return prev
+      }
+
+      return next
+    })
+  }, [dentalTreatments])
 
   useEffect(() => {
-    if (!isDentalClinic || paymentKind !== "individual" || selectedDentalTreatments.length === 0) return
+    if (!isDentalClinic || paymentKind !== "individual" || dentalPaymentMode !== "linked" || selectedDentalTreatments.length === 0) return
 
     const nextAmount = selectedDentalTreatments.reduce((sum, treatment) => sum + treatment.amount, 0)
     const patientName = selectedPatient ? `${selectedPatient.firstName} ${selectedPatient.lastName}`.trim() : "Paciente"
     const nextDescription = buildDentalPaymentDescription(selectedDentalTreatments, patientName)
+    const currentAmount = form.getValues("amount")
+    const currentDescription = form.getValues("description") ?? ""
 
-    form.setValue("amount", nextAmount, { shouldDirty: true, shouldValidate: true })
-    form.setValue("description", nextDescription, { shouldDirty: true, shouldValidate: false })
-  }, [form, isDentalClinic, paymentKind, selectedDentalTreatments, selectedPatient])
+    if (currentAmount !== nextAmount) {
+      form.setValue("amount", nextAmount, { shouldDirty: true, shouldValidate: true })
+    }
+
+    if (currentDescription !== nextDescription) {
+      form.setValue("description", nextDescription, { shouldDirty: true, shouldValidate: false })
+    }
+  }, [dentalPaymentMode, form, isDentalClinic, paymentKind, selectedDentalTreatments, selectedPatient])
+
+  useEffect(() => {
+    if (!isDentalClinic || dentalPaymentMode !== "loose") return
+    if (selectedDentalTreatmentIds.length === 0) return
+    setSelectedDentalTreatmentIds([])
+  }, [dentalPaymentMode, isDentalClinic, selectedDentalTreatmentIds.length])
 
   const handleFilesSelected = async (event: ChangeEvent<HTMLInputElement>) => {
     try {
@@ -320,7 +343,10 @@ export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: Pay
             ? (paymentToEdit.linkedSessionIds ?? [])
             : []
           : undefined,
-      dentalTreatmentIds: data.paymentKind === "individual" ? selectedDentalTreatmentIds : [],
+      dentalTreatmentIds:
+        data.paymentKind === "individual" && dentalPaymentMode === "linked"
+          ? selectedDentalTreatmentIds
+          : [],
       attachments,
     }
     onSubmit(submitData)
@@ -348,7 +374,11 @@ export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: Pay
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Tipo de cobro</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value}>
+                  <Select
+                    onValueChange={(value) => field.onChange(value)}
+                    value={isDentalClinic ? "individual" : field.value}
+                    disabled={isDentalClinic}
+                  >
                     <FormControl>
                       <SelectTrigger>
                         <SelectValue />
@@ -356,9 +386,14 @@ export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: Pay
                     </FormControl>
                     <SelectContent>
                       <SelectItem value="individual">Pago individual</SelectItem>
-                      <SelectItem value="cuponera">Cuponera</SelectItem>
+                      {!isDentalClinic ? <SelectItem value="cuponera">Cuponera</SelectItem> : null}
                     </SelectContent>
                   </Select>
+                  {isDentalClinic ? (
+                    <p className="text-xs text-muted-foreground">
+                      En odontología usamos solo pagos individuales. La cuponera queda reservada para fisioterapia.
+                    </p>
+                  ) : null}
                   <FormMessage />
                 </FormItem>
               )}
@@ -486,41 +521,70 @@ export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: Pay
                 <div className="mb-3">
                   <p className="text-sm font-medium">Tratamientos dentales a cobrar</p>
                   <p className="text-xs text-muted-foreground">
-                    Puedes vincular uno o varios tratamientos del paciente a este pago.
+                    Elige si este cobro es suelto o si corresponde a un tratamiento ya cargado.
                   </p>
                 </div>
-                {selectableDentalTreatments.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No hay tratamientos dentales disponibles para este paciente.</p>
+                <div className="mb-3 grid gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    className={`rounded-md border px-3 py-2 text-left text-sm transition ${
+                      dentalPaymentMode === "loose" ? "border-primary bg-primary/5" : "bg-background"
+                    }`}
+                    onClick={() => setDentalPaymentMode("loose")}
+                  >
+                    <span className="block font-medium">Pago suelto</span>
+                    <span className="text-xs text-muted-foreground">Cobro libre, sin vincular a un tratamiento cargado.</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`rounded-md border px-3 py-2 text-left text-sm transition ${
+                      dentalPaymentMode === "linked" ? "border-primary bg-primary/5" : "bg-background"
+                    }`}
+                    onClick={() => setDentalPaymentMode("linked")}
+                  >
+                    <span className="block font-medium">Vinculado a tratamiento</span>
+                    <span className="text-xs text-muted-foreground">Asocia uno o varios tratamientos y completa monto/descripción.</span>
+                  </button>
+                </div>
+
+                {dentalPaymentMode === "linked" ? (
+                  selectableDentalTreatments.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">No hay tratamientos dentales disponibles para este paciente.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {selectableDentalTreatments.map((treatment) => {
+                        const checked = selectedDentalTreatmentIds.includes(treatment.id)
+                        return (
+                          <label key={treatment.id} className="flex items-start gap-3 rounded-md border bg-muted/20 px-3 py-2">
+                            <Checkbox
+                              checked={checked}
+                              onCheckedChange={(nextChecked) => {
+                                setSelectedDentalTreatmentIds((prev) =>
+                                  nextChecked
+                                    ? [...prev, treatment.id]
+                                    : prev.filter((id) => id !== treatment.id),
+                                )
+                              }}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-medium">
+                                {treatment.planName}
+                                {treatment.tooth ? ` - pieza ${treatment.tooth}` : ""}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                ${treatment.amount.toLocaleString("es-AR")}
+                                {treatment.notes ? ` | ${treatment.notes}` : ""}
+                              </p>
+                            </div>
+                          </label>
+                        )
+                      })}
+                    </div>
+                  )
                 ) : (
-                  <div className="space-y-2">
-                    {selectableDentalTreatments.map((treatment) => {
-                      const checked = selectedDentalTreatmentIds.includes(treatment.id)
-                      return (
-                        <label key={treatment.id} className="flex items-start gap-3 rounded-md border bg-muted/20 px-3 py-2">
-                          <Checkbox
-                            checked={checked}
-                            onCheckedChange={(nextChecked) => {
-                              setSelectedDentalTreatmentIds((prev) =>
-                                nextChecked
-                                  ? [...prev, treatment.id]
-                                  : prev.filter((id) => id !== treatment.id),
-                              )
-                            }}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-medium">
-                              {treatment.planName}
-                              {treatment.tooth ? ` - pieza ${treatment.tooth}` : ""}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              ${treatment.amount.toLocaleString("es-AR")}
-                              {treatment.notes ? ` | ${treatment.notes}` : ""}
-                            </p>
-                          </div>
-                        </label>
-                      )
-                    })}
-                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    Este pago se registrará como cobro administrativo libre. Puedes completar monto, fecha y descripción manualmente.
+                  </p>
                 )}
               </div>
             ) : null}

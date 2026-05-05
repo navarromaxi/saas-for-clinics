@@ -84,7 +84,7 @@ function mapAppointmentToInsert(
   return {
     clinic_id: clinicId,
     branch_id: appointment.branchId ?? null,
-    patient_id: appointment.patientId ?? null,
+    patient_id: appointment.patientId || null,
     professional_name: appointment.professionalName ?? null,
     google_calendar_id: appointment.googleCalendarId ?? null,
     google_event_id: appointment.googleEventId ?? null,
@@ -93,7 +93,7 @@ function mapAppointmentToInsert(
     requester_last_name: appointment.requesterLastName ?? null,
     requester_phone: appointment.requesterPhone ?? null,
     reservation_deposit_amount: appointment.reservationDepositAmount ?? null,
-    reservation_accepted_terms: appointment.reservationAcceptedTerms ?? null,
+    reservation_accepted_terms: appointment.reservationAcceptedTerms ?? false,
     reservation_receipt: appointment.reservationReceipt ?? null,
     approved_at: appointment.approvedAt ?? null,
     date: appointment.date,

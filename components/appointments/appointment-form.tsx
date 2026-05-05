@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { ProfessionalNameField } from "@/components/professionals/professional-name-field"
 import { useClinic } from "@/lib/store"
 import type { Appointment } from "@/lib/types"
 import { toast } from "sonner"
@@ -73,28 +74,23 @@ const appointmentSchema = z.object({
   }
 
   if (data.bookingSource === "manual" && !data.patientId) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["patientId"],
-      message: "Selecciona un paciente",
-    })
-  }
-
-  if (data.bookingSource === "online" && !data.patientId) {
     if (!data.requesterFirstName.trim()) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["requesterFirstName"],
-        message: "Ingresa el nombre del solicitante",
+        message: "Ingresa el nombre",
       })
     }
     if (!data.requesterLastName.trim()) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["requesterLastName"],
-        message: "Ingresa el apellido del solicitante",
+        message: "Ingresa el apellido",
       })
     }
+  }
+
+  if (data.bookingSource === "online" && !data.patientId) {
     if (!data.requesterPhone.trim()) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -134,6 +130,7 @@ export function AppointmentForm({
   const [scheduleWarningMessage, setScheduleWarningMessage] = useState("")
   const activeBranches = useMemo(() => branches.filter((branch) => branch.isActive), [branches])
   const activePatients = useMemo(() => patients.filter((p) => p.status === "activo"), [patients])
+  const [patientSearch, setPatientSearch] = useState("")
   const selectableBranches = useMemo(
     () => (appointment
       ? Array.from(new Map([...activeBranches, ...branches.filter((branch) => branch.id === appointment.branchId)].map((branch) => [branch.id, branch])).values())
@@ -161,6 +158,19 @@ export function AppointmentForm({
     ? selectableSessionTypes
     : [{ id: "stype-fallback", clinicId: "", name: "Sesion de tratamiento", isActive: true, sortOrder: 1 }]
   const defaultSessionType = sessionTypeOptions[0]?.name ?? "Sesion de tratamiento"
+  const filteredPatients = useMemo(() => {
+    const query = patientSearch.trim().toLowerCase()
+    if (!query) return selectablePatients
+
+    return selectablePatients.filter((patient) => {
+      const fullName = `${patient.firstName} ${patient.lastName}`.toLowerCase()
+      return (
+        fullName.includes(query) ||
+        patient.cedula.toLowerCase().includes(query) ||
+        patient.phone.toLowerCase().includes(query)
+      )
+    })
+  }, [patientSearch, selectablePatients])
 
   const {
     register,
@@ -247,6 +257,7 @@ export function AppointmentForm({
   const status = watch("status")
   const startTime = watch("startTime")
   const isOnlineRequest = bookingSource === "online"
+  const isGuestAppointment = !patientId
 
   useEffect(() => {
     if (!open) return
@@ -266,6 +277,7 @@ export function AppointmentForm({
       status: appointment?.status ?? "programado",
       notes: appointment?.notes ?? "",
     })
+    setPatientSearch("")
   }, [appointment, currentBranchId, defaultBranchId, defaultDate, defaultSessionType, defaultTime, open, reset])
 
   useEffect(() => {
@@ -316,17 +328,23 @@ export function AppointmentForm({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label>Paciente *</Label>
+            <Label>Paciente</Label>
+            <Input
+              value={patientSearch}
+              onChange={(event) => setPatientSearch(event.target.value)}
+              placeholder="Buscar por nombre, cédula o celular"
+              className="mb-2"
+            />
             <Select
-              value={patientId || (isOnlineRequest ? "__none__" : "")}
-              onValueChange={(v) => setValue("patientId", v === "__none__" ? "" : v, { shouldDirty: true, shouldValidate: true })}
+              value={patientId || "__guest__"}
+              onValueChange={(v) => setValue("patientId", v === "__guest__" ? "" : v, { shouldDirty: true, shouldValidate: true })}
             >
               <SelectTrigger>
-                <SelectValue placeholder={isOnlineRequest ? "Sin asignar por ahora" : "Seleccionar paciente"} />
+                <SelectValue placeholder="Seleccionar paciente" />
               </SelectTrigger>
               <SelectContent>
-                {isOnlineRequest ? <SelectItem value="__none__">Sin asignar por ahora</SelectItem> : null}
-                {selectablePatients.map((p) => (
+                <SelectItem value="__guest__">No es paciente</SelectItem>
+                {filteredPatients.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
                     {p.firstName} {p.lastName} - {p.cedula}
                   </SelectItem>
@@ -334,36 +352,41 @@ export function AppointmentForm({
               </SelectContent>
             </Select>
             {errors.patientId && <p className="text-xs text-destructive">{errors.patientId.message}</p>}
+            <p className="text-xs text-muted-foreground">
+              Si todavía no está registrado, podés agendarlo igual con nombre y apellido.
+            </p>
+            {filteredPatients.length === 0 ? (
+              <p className="text-xs text-muted-foreground">No hay pacientes que coincidan con la búsqueda.</p>
+            ) : null}
           </div>
 
-          {isOnlineRequest ? (
+          {isGuestAppointment ? (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
-                <Label>Nombre del solicitante</Label>
+                <Label>Nombre</Label>
                 <Input {...register("requesterFirstName")} />
                 {errors.requesterFirstName && <p className="text-xs text-destructive">{errors.requesterFirstName.message}</p>}
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label>Apellido del solicitante</Label>
+                <Label>Apellido</Label>
                 <Input {...register("requesterLastName")} />
                 {errors.requesterLastName && <p className="text-xs text-destructive">{errors.requesterLastName.message}</p>}
               </div>
               <div className="flex flex-col gap-1.5 sm:col-span-2">
-                <Label>Celular de contacto</Label>
+                <Label>{isOnlineRequest ? "Celular de contacto" : "Celular de contacto (opcional)"}</Label>
                 <Input {...register("requesterPhone")} />
                 {errors.requesterPhone && <p className="text-xs text-destructive">{errors.requesterPhone.message}</p>}
               </div>
             </div>
           ) : null}
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="professionalName">Profesional que atiende</Label>
-            <Input
-              id="professionalName"
-              {...register("professionalName")}
-              placeholder="Ej: Lic. Juan Perez"
-            />
-          </div>
+          <ProfessionalNameField
+            value={watch("professionalName")}
+            onChange={(value) => setValue("professionalName", value, { shouldDirty: true, shouldValidate: true })}
+            inputId="professionalName"
+            label="Profesional que atiende"
+            placeholder="Ej: Lic. Juan Perez"
+          />
 
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-1.5">

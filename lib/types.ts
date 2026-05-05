@@ -4,6 +4,21 @@ export type DentalToothStatus = "sana" | "caries" | "restauracion" | "ausente" |
 export type DentalTreatmentStatus = "propuesto" | "aceptado" | "en_proceso" | "realizado" | "cancelado"
 export type DentalTreatmentScope = "pieza" | "cuadrante" | "arcada" | "general"
 
+export interface Professional {
+  id: string
+  clinicId: string
+  firstName: string
+  lastName: string
+  role: string
+  specialty?: string
+  phone?: string
+  email?: string
+  notes?: string
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
+}
+
 export interface DentalToothRecord {
   tooth: string
   status: DentalToothStatus
@@ -18,6 +33,23 @@ export interface DentalTreatmentRecord {
   status: DentalTreatmentStatus
   amount: number
   notes?: string
+  createdAt: string
+}
+
+export interface DentalConsultation {
+  id: string
+  clinicId: string
+  branchId?: string
+  patientId: string
+  professionalName?: string
+  date: string
+  type: string
+  chiefComplaint: string
+  findings: string
+  procedures: string
+  recommendations: string
+  notes: string
+  odontogram: DentalToothRecord[]
   createdAt: string
 }
 

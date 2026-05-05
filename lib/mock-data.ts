@@ -16,6 +16,7 @@ import type {
   Routine,
   SessionTemplate,
   SessionType,
+  Professional,
 } from "./types"
 
 const today = new Date()
@@ -58,6 +59,23 @@ export const mockBranches: Branch[] = [
     schedule: mockClinic.schedule,
     isActive: true,
     isPrimary: true,
+  },
+]
+
+export const mockProfessionals: Professional[] = [
+  {
+    id: "pro-001",
+    clinicId: CLINIC_ID,
+    firstName: "Laura",
+    lastName: "Mendez",
+    role: "Fisioterapeuta",
+    specialty: "Rehabilitacion musculoesqueletica",
+    phone: "+54 11 4555-8899",
+    email: "laura@fisiointegral.com",
+    notes: "",
+    isActive: true,
+    createdAt: format(subDays(today, 120), "yyyy-MM-dd"),
+    updatedAt: format(subDays(today, 5), "yyyy-MM-dd"),
   },
 ]
 

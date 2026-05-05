@@ -1,6 +1,10 @@
 import type { Branch, WeekSchedule } from "@/lib/types"
 import { getSupabaseClient } from "./client"
 
+const DEFAULT_ONLINE_BOOKING_DEPOSIT_AMOUNT = 500
+const DEFAULT_ONLINE_BOOKING_SLOT_INTERVAL_MINUTES = 30
+const DEFAULT_ONLINE_BOOKING_CAPACITY = 1
+
 type BranchRow = {
   id: string
   clinic_id: string
@@ -25,11 +29,11 @@ function mapBranchRow(row: BranchRow): Branch {
     name: row.name,
     googleCalendarId: row.google_calendar_id ?? undefined,
     googleCalendarSummary: row.google_calendar_summary ?? undefined,
-    googleCalendarConnected: row.google_calendar_connected ?? undefined,
-    onlineBookingEnabled: row.online_booking_enabled ?? undefined,
-    onlineBookingDepositAmount: row.online_booking_deposit_amount != null ? Number(row.online_booking_deposit_amount) : undefined,
-    onlineBookingSlotIntervalMinutes: row.online_booking_slot_interval_minutes != null ? Number(row.online_booking_slot_interval_minutes) : undefined,
-    onlineBookingCapacity: row.online_booking_capacity != null ? Number(row.online_booking_capacity) : undefined,
+    googleCalendarConnected: row.google_calendar_connected ?? false,
+    onlineBookingEnabled: row.online_booking_enabled ?? false,
+    onlineBookingDepositAmount: row.online_booking_deposit_amount != null ? Number(row.online_booking_deposit_amount) : DEFAULT_ONLINE_BOOKING_DEPOSIT_AMOUNT,
+    onlineBookingSlotIntervalMinutes: row.online_booking_slot_interval_minutes != null ? Number(row.online_booking_slot_interval_minutes) : DEFAULT_ONLINE_BOOKING_SLOT_INTERVAL_MINUTES,
+    onlineBookingCapacity: row.online_booking_capacity != null ? Number(row.online_booking_capacity) : DEFAULT_ONLINE_BOOKING_CAPACITY,
     onlineBookingTerms: row.online_booking_terms ?? undefined,
     schedule: row.schedule,
     isActive: row.is_active,
@@ -43,11 +47,11 @@ function mapBranchToInsert(clinicId: string, branch: Omit<Branch, "id" | "clinic
     name: branch.name,
     google_calendar_id: branch.googleCalendarId ?? null,
     google_calendar_summary: branch.googleCalendarSummary ?? null,
-    google_calendar_connected: branch.googleCalendarConnected ?? null,
-    online_booking_enabled: branch.onlineBookingEnabled ?? null,
-    online_booking_deposit_amount: branch.onlineBookingDepositAmount ?? null,
-    online_booking_slot_interval_minutes: branch.onlineBookingSlotIntervalMinutes ?? null,
-    online_booking_capacity: branch.onlineBookingCapacity ?? null,
+    google_calendar_connected: branch.googleCalendarConnected ?? false,
+    online_booking_enabled: branch.onlineBookingEnabled ?? false,
+    online_booking_deposit_amount: branch.onlineBookingDepositAmount ?? DEFAULT_ONLINE_BOOKING_DEPOSIT_AMOUNT,
+    online_booking_slot_interval_minutes: branch.onlineBookingSlotIntervalMinutes ?? DEFAULT_ONLINE_BOOKING_SLOT_INTERVAL_MINUTES,
+    online_booking_capacity: branch.onlineBookingCapacity ?? DEFAULT_ONLINE_BOOKING_CAPACITY,
     online_booking_terms: branch.onlineBookingTerms ?? null,
     schedule: branch.schedule,
     is_active: branch.isActive,

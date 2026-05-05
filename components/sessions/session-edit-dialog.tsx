@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Button } from "@/components/ui/button"
+import { ProfessionalNameField } from "@/components/professionals/professional-name-field"
 import { filesToAttachments } from "@/lib/attachments"
 import type { Attachment, Session } from "@/lib/types"
 import { toast } from "sonner"
@@ -288,15 +289,13 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
             </div>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="sessionEditProfessionalName">Profesional que atiende</Label>
-            <Input
-              id="sessionEditProfessionalName"
-              value={form.professionalName}
-              onChange={(e) => setForm((prev) => ({ ...prev, professionalName: e.target.value }))}
-              placeholder="Ej: Lic. Juan Perez"
-            />
-          </div>
+          <ProfessionalNameField
+            value={form.professionalName}
+            onChange={(value) => setForm((prev) => ({ ...prev, professionalName: value }))}
+            inputId="sessionEditProfessionalName"
+            label="Profesional que atiende"
+            placeholder="Ej: Lic. Juan Perez"
+          />
 
           <div className="flex flex-col gap-1.5">
             <Label>Objetivos</Label>

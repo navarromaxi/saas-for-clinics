@@ -25,6 +25,7 @@ import { filesToAttachments } from "@/lib/attachments"
 import { isSupabaseConfigured } from "@/lib/supabase/client"
 import { deleteDocumentFromStorage, uploadFilesToStorage } from "@/lib/supabase/storage"
 import { SessionMeasurementsField } from "@/components/sessions/session-measurements-field"
+import { ProfessionalNameField } from "@/components/professionals/professional-name-field"
 import type { SessionMeasurement } from "@/lib/types"
 import { getPackageUsage, isPackagePayment } from "@/lib/payment-packages"
 
@@ -354,14 +355,13 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
             {errors.patientId && <p className="text-xs text-destructive">{errors.patientId.message}</p>}
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="sessionProfessionalName">Profesional que atiende</Label>
-            <Input
-              id="sessionProfessionalName"
-              {...register("professionalName")}
-              placeholder="Ej: Lic. Juan Perez"
-            />
-          </div>
+          <ProfessionalNameField
+            value={watch("professionalName")}
+            onChange={(value) => setValue("professionalName", value, { shouldDirty: true, shouldValidate: true })}
+            inputId="sessionProfessionalName"
+            label="Profesional que atiende"
+            placeholder="Ej: Lic. Juan Perez"
+          />
 
           {patientId && (
             <div className="rounded-lg border border-dashed bg-muted/20 p-4">

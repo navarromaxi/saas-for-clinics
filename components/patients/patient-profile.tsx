@@ -26,25 +26,24 @@ import { getSessionCategory, getSessionSubcategory } from "@/lib/session-taxonom
 import { DentalRecordSummary } from "./dental-record-summary"
 import { DentalOdontogramEditor } from "./dental-odontogram-editor"
 import { DentalTreatmentPlanner } from "./dental-treatment-planner"
-import { getClinicSpecialtyConfig } from "@/lib/clinic-specialties"
 
 interface PatientProfileProps {
   patient: Patient
-  initialTab?: "historia" | "sesiones" | "pagos" | "informes" | "datos" | "odontologia"
+  initialTab?: "historia" | "sesiones" | "consultas" | "pagos" | "informes" | "datos" | "odontologia"
 }
 
-type PatientTab = "historia" | "sesiones" | "pagos" | "informes" | "datos" | "odontologia"
+type PatientTab = "historia" | "sesiones" | "consultas" | "pagos" | "informes" | "datos" | "odontologia"
 
 export function PatientProfile({ patient, initialTab = "historia" }: PatientProfileProps) {
   const router = useRouter()
-  const { clinic, updatePatient, getPatientSessions, getPatientPayments, addPatientReport, getPatientReports, exerciseCategories, exerciseSubcategories } = useClinic()
+  const { clinic, updatePatient, getPatientSessions, getPatientPayments, addPatientReport, getPatientReports, getPatientDentalConsultations, exerciseCategories, exerciseSubcategories } = useClinic()
   const isDentalClinic = clinic.clinicType === "dental"
-  const specialty = getClinicSpecialtyConfig(clinic.clinicType)
   const [activeTab, setActiveTab] = useState<PatientTab>(initialTab)
   const [selectedSession, setSelectedSession] = useState<Session | null>(null)
   const [reportDialogOpen, setReportDialogOpen] = useState(false)
 
   const sessions = getPatientSessions(patient.id)
+  const dentalConsultations = getPatientDentalConsultations(patient.id)
   const payments = getPatientPayments(patient.id)
   const reports = getPatientReports(patient.id)
   const measurementComparisons = getMeasurementComparisonsBySession(sessions)
@@ -188,6 +187,184 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
 
   const handleExportClinicalHistory = () => {
     const patientName = `${patient.firstName} ${patient.lastName}`
+
+    if (isDentalClinic) {
+      const odontogram = Array.isArray(patient.dentalOdontogram) ? patient.dentalOdontogram : []
+      const treatments = Array.isArray(patient.dentalTreatments) ? patient.dentalTreatments : []
+      const dentalPayments = payments.filter((payment) => (payment.dentalTreatmentIds?.length ?? 0) > 0)
+
+      const renderedOdontogram = odontogram.length === 0
+        ? "<p>No hay piezas registradas en el odontograma actual.</p>"
+        : `
+            <table>
+              <thead>
+                <tr>
+                  <th>Pieza</th>
+                  <th>Estado</th>
+                  <th>Notas clinicas</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${odontogram
+                  .map(
+                    (record) => `
+                      <tr>
+                        <td>${escapeHtml(record.tooth)}</td>
+                        <td>${escapeHtml(record.status)}</td>
+                        <td>${record.notes ? escapeHtml(record.notes) : "-"}</td>
+                      </tr>`,
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          `
+
+      const renderedTreatments = treatments.length === 0
+        ? "<p>No hay tratamientos dentales registrados.</p>"
+        : `
+            <table>
+              <thead>
+                <tr>
+                  <th>Tratamiento</th>
+                  <th>Pieza</th>
+                  <th>Estado</th>
+                  <th>Monto</th>
+                  <th>Notas</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${treatments
+                  .map(
+                    (treatment) => `
+                      <tr>
+                        <td>${escapeHtml(treatment.planName)}</td>
+                        <td>${treatment.tooth ? escapeHtml(treatment.tooth) : "-"}</td>
+                        <td>${escapeHtml(treatment.status)}</td>
+                        <td>$${escapeHtml(treatment.amount.toLocaleString("es-UY"))}</td>
+                        <td>${treatment.notes ? escapeHtml(treatment.notes) : "-"}</td>
+                      </tr>`,
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          `
+
+      const renderedPayments = dentalPayments.length === 0
+        ? "<p>No hay pagos dentales vinculados.</p>"
+        : `
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Descripcion</th>
+                  <th>Metodo</th>
+                  <th>Estado</th>
+                  <th>Monto</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${dentalPayments
+                  .map(
+                    (payment) => `
+                      <tr>
+                        <td>${escapeHtml(formatSafeDate(payment.date))}</td>
+                        <td>${escapeHtml(payment.description || "Pago dental")}</td>
+                        <td>${escapeHtml(formatPaymentMethod(payment.method, payment.cardType, payment.cardBrand))}</td>
+                        <td>${escapeHtml(payment.status)}</td>
+                        <td>$${escapeHtml(payment.amount.toLocaleString("es-UY"))}</td>
+                      </tr>`,
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          `
+
+      const renderedConsultations = dentalConsultations.length === 0
+        ? "<p>No hay consultas odontologicas registradas.</p>"
+        : dentalConsultations
+            .map(
+              (consultation, index) => `
+                <section class="session">
+                  <h3>Consulta ${index + 1}: ${escapeHtml(formatSafeDate(consultation.date))} - ${escapeHtml(consultation.type)}</h3>
+                  <p><strong>Profesional:</strong> ${renderText(consultation.professionalName, "Sin profesional cargado")}</p>
+                  <p><strong>Motivo de consulta:</strong><br/>${renderText(consultation.chiefComplaint, "Sin motivo registrado")}</p>
+                  <p><strong>Hallazgos:</strong><br/>${renderText(consultation.findings, "Sin hallazgos registrados")}</p>
+                  <p><strong>Procedimientos:</strong><br/>${renderText(consultation.procedures, "Sin procedimientos registrados")}</p>
+                  <p><strong>Plan / recomendaciones:</strong><br/>${renderText(consultation.recommendations, "Sin recomendaciones registradas")}</p>
+                  <p><strong>Notas:</strong><br/>${renderText(consultation.notes, "Sin notas")}</p>
+                  <p><strong>Piezas registradas en esta consulta:</strong> ${escapeHtml(String(consultation.odontogram.length))}</p>
+                </section>
+              `,
+            )
+            .join("")
+
+      const html = `
+        <!doctype html>
+        <html lang="es">
+          <head>
+            <meta charset="utf-8" />
+            <title>Ficha clinica odontologica - ${escapeHtml(patientName)}</title>
+            <style>
+              body { font-family: Arial, sans-serif; padding: 24px; color: #111827; }
+              h1 { margin: 0 0 8px; font-size: 22px; }
+              h2 { margin: 24px 0 8px; font-size: 18px; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; }
+              h3 { margin: 0 0 10px; font-size: 16px; }
+              p { margin: 6px 0; line-height: 1.4; font-size: 13px; }
+              .meta { color: #4b5563; font-size: 12px; margin-bottom: 14px; }
+              .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; }
+              .session { border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; margin-bottom: 12px; page-break-inside: avoid; }
+              table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+              th, td { border: 1px solid #e5e7eb; padding: 6px 8px; text-align: left; font-size: 12px; vertical-align: top; }
+              th { background: #f9fafb; }
+              @media print { body { padding: 8mm; } }
+            </style>
+          </head>
+          <body>
+            <h1>Ficha Clinica Odontologica</h1>
+            <div class="meta">Generado el ${escapeHtml(format(new Date(), "dd/MM/yyyy HH:mm"))}</div>
+
+            <h2>Datos Generales</h2>
+            <div class="grid">
+              <p><strong>Nombre:</strong> ${escapeHtml(patientName)}</p>
+              <p><strong>Cédula:</strong> ${escapeHtml(patient.cedula)}</p>
+              <p><strong>Edad:</strong> ${escapeHtml(String(age))} años</p>
+              <p><strong>Genero:</strong> ${renderText(patient.gender)}</p>
+              <p><strong>Telefono:</strong> ${renderText(patient.phone)}</p>
+              <p><strong>Email:</strong> ${renderText(patient.email, "No registrado")}</p>
+              <p><strong>Direccion:</strong> ${renderText(patient.address, "No registrada")}</p>
+              <p><strong>Paciente desde:</strong> ${escapeHtml(formatSafeDate(patient.createdAt))}</p>
+              <p><strong>Motivo principal:</strong> ${renderText(patient.dentalChiefComplaint || patient.diagnosis, "Sin motivo registrado")}</p>
+              <p><strong>Ultima visita odontologica:</strong> ${patient.dentalLastVisitDate ? escapeHtml(formatSafeDate(patient.dentalLastVisitDate)) : "No registrada"}</p>
+              <p><strong>Higiene oral:</strong> ${renderText(patient.dentalHygieneLevel, "No registrada")}</p>
+              <p><strong>Alergias:</strong> ${renderText(patient.allergies, "Ninguna conocida")}</p>
+              <p><strong>Contraindicaciones:</strong> ${renderText(patient.contraindications, "No tiene.")}</p>
+              <p><strong>Medicacion actual:</strong> ${renderText(patient.currentMedications, "Ninguna")}</p>
+            </div>
+
+            <h2>Resumen Clinico Actual</h2>
+            <p><strong>Plan de tratamiento general:</strong><br/>${renderText(patient.dentalTreatmentPlan, "Sin plan general registrado")}</p>
+            <p><strong>Resumen de odontograma:</strong><br/>${renderText(patient.dentalOdontogramSummary, "Sin resumen de odontograma")}</p>
+            <p><strong>Observaciones odontologicas:</strong><br/>${renderText(patient.dentalObservations, "Sin observaciones registradas")}</p>
+
+            <h2>Historial de Consultas Odontologicas</h2>
+            ${renderedConsultations}
+
+            <h2>Odontograma Actual</h2>
+            ${renderedOdontogram}
+
+            <h2>Tratamientos y Presupuesto</h2>
+            ${renderedTreatments}
+
+            <h2>Pagos Vinculados</h2>
+            ${renderedPayments}
+          </body>
+        </html>
+      `
+
+      openPrintHtml(html)
+      return
+    }
+
     const measurementRows = sessions.flatMap((session, index) =>
       getSessionMeasurements(session).map((measurement) => ({
         sessionLabel: `Sesion ${index + 1}`,
@@ -353,6 +530,11 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
           </div>
         </div>
         <div className="flex gap-2">
+          {isDentalClinic ? (
+            <Button asChild>
+              <Link href={`/sesiones?patientId=${patient.id}`}>Nueva consulta</Link>
+            </Button>
+          ) : null}
           <Button variant="outline" onClick={() => setActiveTab("datos")}>
             Editar datos
           </Button>
@@ -471,14 +653,15 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
       <Tabs
         value={activeTab}
         onValueChange={(value) => {
-          if (value === "historia" || value === "sesiones" || value === "pagos" || value === "informes" || value === "datos" || value === "odontologia") {
+          if (value === "historia" || value === "sesiones" || value === "consultas" || value === "pagos" || value === "informes" || value === "datos" || value === "odontologia") {
             setActiveTab(value)
           }
         }}
       >
         <TabsList>
           <TabsTrigger value="historia">{isDentalClinic ? "Resumen clinico" : "Historia clinica"}</TabsTrigger>
-          {isDentalClinic ? <TabsTrigger value="odontologia">Odontologia</TabsTrigger> : null}
+          {isDentalClinic ? <TabsTrigger value="consultas">Consultas ({dentalConsultations.length})</TabsTrigger> : null}
+          {isDentalClinic ? <TabsTrigger value="odontologia">Odontograma y tratamiento</TabsTrigger> : null}
           {!isDentalClinic ? <TabsTrigger value="sesiones">Sesiones ({sessions.length})</TabsTrigger> : null}
           <TabsTrigger value="pagos">Pagos ({payments.length})</TabsTrigger>
           <TabsTrigger value="informes">Informes ({reports.length})</TabsTrigger>
@@ -487,26 +670,80 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
 
         <TabsContent value="historia" className="mt-4">
           {isDentalClinic ? (
-            <div className="space-y-4">
-              <Card>
-                <CardContent className="p-4">
-                  <p className="text-sm text-muted-foreground">
-                    Estás viendo la experiencia de {specialty.label.toLowerCase()}. El historial de sesiones de fisioterapia queda reemplazado por una ficha clínica dental básica y un resumen de odontograma.
-                  </p>
-                </CardContent>
-              </Card>
-              <DentalRecordSummary patient={patient} />
-            </div>
+            <DentalRecordSummary patient={patient} />
           ) : (
             <ClinicalHistory patientId={patient.id} />
           )}
         </TabsContent>
 
         {isDentalClinic ? (
+          <TabsContent value="consultas" className="mt-4">
+            <div className="space-y-3">
+              {dentalConsultations.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">No hay consultas odontológicas registradas</p>
+              ) : (
+                dentalConsultations.map((consultation) => (
+                  <Card key={consultation.id}>
+                    <CardContent className="space-y-3 p-4">
+                      <div className="flex items-start justify-between gap-4">
+                        <div>
+                          <p className="text-sm font-semibold">
+                            {formatSafeDate(consultation.date)} - {consultation.type}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {consultation.professionalName || "Sin profesional cargado"}
+                          </p>
+                        </div>
+                        <Badge variant="secondary">{consultation.odontogram.length} piezas registradas</Badge>
+                      </div>
+
+                      {consultation.chiefComplaint ? (
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Motivo</p>
+                          <p className="text-sm">{consultation.chiefComplaint}</p>
+                        </div>
+                      ) : null}
+
+                      {consultation.findings ? (
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Hallazgos</p>
+                          <p className="text-sm">{consultation.findings}</p>
+                        </div>
+                      ) : null}
+
+                      {consultation.procedures ? (
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Procedimientos</p>
+                          <p className="text-sm">{consultation.procedures}</p>
+                        </div>
+                      ) : null}
+
+                      {consultation.recommendations ? (
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Plan siguiente</p>
+                          <p className="text-sm">{consultation.recommendations}</p>
+                        </div>
+                      ) : null}
+
+                      {consultation.notes ? (
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Notas</p>
+                          <p className="text-sm text-muted-foreground">{consultation.notes}</p>
+                        </div>
+                      ) : null}
+                    </CardContent>
+                  </Card>
+                ))
+              )}
+            </div>
+          </TabsContent>
+        ) : null}
+
+        {isDentalClinic ? (
           <TabsContent value="odontologia" className="mt-4">
             <div className="space-y-4">
-              <DentalTreatmentPlanner patient={patient} />
               <DentalOdontogramEditor patient={patient} />
+              <DentalTreatmentPlanner patient={patient} />
               <DentalRecordSummary patient={patient} />
             </div>
           </TabsContent>
