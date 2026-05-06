@@ -267,6 +267,29 @@ function loadFromStorage<T>(key: string, fallback: T): T {
   }
 }
 
+function loadOptionalFromStorage<T>(key: string): T | undefined {
+  if (typeof window === "undefined") return undefined
+  try {
+    const stored = localStorage.getItem(`kinesioapp_${key}`)
+    return stored ? (JSON.parse(stored) as T) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function hasStoredSnapshot(): boolean {
+  if (typeof window === "undefined") return false
+  return [
+    "branches",
+    "professionals",
+    "patients",
+    "appointments",
+    "payments",
+    "dentalConsultations",
+    "billingPlans",
+  ].some((key) => localStorage.getItem(`kinesioapp_${key}`) !== null)
+}
+
 function saveToStorage<T>(key: string, value: T): void {
   if (typeof window === "undefined") return
   try {
@@ -290,32 +313,53 @@ function normalizeClinic(clinic: Clinic): Clinic {
 
 export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const supabaseEnabled = isSupabaseConfigured()
+  const cachedClinic = loadOptionalFromStorage<Clinic>("clinic")
+  const cachedBranches = loadOptionalFromStorage<Branch[]>("branches")
+  const cachedProfessionals = loadOptionalFromStorage<Professional[]>("professionals")
+  const cachedSupplies = loadOptionalFromStorage<Supply[]>("supplies")
+  const cachedSupplyMovements = loadOptionalFromStorage<SupplyMovement[]>("supplyMovements")
+  const cachedPatients = loadOptionalFromStorage<Patient[]>("patients")
+  const cachedPatientReports = loadOptionalFromStorage<PatientReport[]>("patientReports")
+  const cachedSessions = loadOptionalFromStorage<Session[]>("sessions")
+  const cachedDentalConsultations = loadOptionalFromStorage<DentalConsultation[]>("dentalConsultations")
+  const cachedAppointments = loadOptionalFromStorage<Appointment[]>("appointments")
+  const cachedPayments = loadOptionalFromStorage<Payment[]>("payments")
+  const cachedExpenses = loadOptionalFromStorage<Expense[]>("expenses")
+  const cachedBillingPlans = loadOptionalFromStorage<BillingPlan[]>("billingPlans")
+  const cachedWaitingList = loadOptionalFromStorage<WaitingListEntry[]>("waitingList")
+  const cachedExercises = loadOptionalFromStorage<Exercise[]>("exercises")
+  const cachedExerciseCategories = loadOptionalFromStorage<ExerciseCategory[]>("exerciseCategories")
+  const cachedExerciseSubcategories = loadOptionalFromStorage<ExerciseSubcategory[]>("exerciseSubcategories")
+  const cachedRoutines = loadOptionalFromStorage<Routine[]>("routines")
+  const cachedSessionTypes = loadOptionalFromStorage<SessionType[]>("sessionTypes")
+  const cachedTemplates = loadOptionalFromStorage<SessionTemplate[]>("templates")
+  const cachedSnapshotAvailable = supabaseEnabled && hasStoredSnapshot()
   const [clinic, setClinic] = useState<Clinic>(() =>
-    normalizeClinic(supabaseEnabled ? mockClinic : loadFromStorage("clinic", mockClinic)),
+    normalizeClinic(cachedClinic ?? (supabaseEnabled ? mockClinic : loadFromStorage("clinic", mockClinic))),
   )
-  const [branches, setBranches] = useState<Branch[]>(() => (supabaseEnabled ? [] : loadFromStorage("branches", mockBranches)))
-  const [professionals, setProfessionals] = useState<Professional[]>(() => (supabaseEnabled ? [] : loadFromStorage("professionals", mockProfessionals)))
-  const [supplies, setSupplies] = useState<Supply[]>(() => (supabaseEnabled ? [] : loadFromStorage("supplies", mockSupplies)))
-  const [supplyMovements, setSupplyMovements] = useState<SupplyMovement[]>(() => (supabaseEnabled ? [] : loadFromStorage("supplyMovements", mockSupplyMovements)))
-  const [patients, setPatients] = useState<Patient[]>(() => (supabaseEnabled ? [] : loadFromStorage("patients", mockPatients)))
-  const [patientReports, setPatientReports] = useState<PatientReport[]>(() => (supabaseEnabled ? [] : loadFromStorage("patientReports", mockPatientReports)))
-  const [sessions, setSessions] = useState<Session[]>(() => (supabaseEnabled ? [] : loadFromStorage("sessions", mockSessions)))
+  const [branches, setBranches] = useState<Branch[]>(() => cachedBranches ?? (supabaseEnabled ? [] : loadFromStorage("branches", mockBranches)))
+  const [professionals, setProfessionals] = useState<Professional[]>(() => cachedProfessionals ?? (supabaseEnabled ? [] : loadFromStorage("professionals", mockProfessionals)))
+  const [supplies, setSupplies] = useState<Supply[]>(() => cachedSupplies ?? (supabaseEnabled ? [] : loadFromStorage("supplies", mockSupplies)))
+  const [supplyMovements, setSupplyMovements] = useState<SupplyMovement[]>(() => cachedSupplyMovements ?? (supabaseEnabled ? [] : loadFromStorage("supplyMovements", mockSupplyMovements)))
+  const [patients, setPatients] = useState<Patient[]>(() => cachedPatients ?? (supabaseEnabled ? [] : loadFromStorage("patients", mockPatients)))
+  const [patientReports, setPatientReports] = useState<PatientReport[]>(() => cachedPatientReports ?? (supabaseEnabled ? [] : loadFromStorage("patientReports", mockPatientReports)))
+  const [sessions, setSessions] = useState<Session[]>(() => cachedSessions ?? (supabaseEnabled ? [] : loadFromStorage("sessions", mockSessions)))
   const [dentalConsultations, setDentalConsultations] = useState<DentalConsultation[]>(() =>
-    supabaseEnabled ? [] : loadFromStorage("dentalConsultations", []),
+    cachedDentalConsultations ?? (supabaseEnabled ? [] : loadFromStorage("dentalConsultations", [])),
   )
-  const [appointments, setAppointments] = useState<Appointment[]>(() => (supabaseEnabled ? [] : loadFromStorage("appointments", mockAppointments)))
-  const [payments, setPayments] = useState<Payment[]>(() => (supabaseEnabled ? [] : loadFromStorage("payments", mockPayments)))
-  const [expenses, setExpenses] = useState<Expense[]>(() => (supabaseEnabled ? [] : loadFromStorage("expenses", mockExpenses)))
-  const [billingPlans, setBillingPlans] = useState<BillingPlan[]>(() => (supabaseEnabled ? [] : loadFromStorage("billingPlans", mockBillingPlans)))
-  const [waitingList, setWaitingList] = useState<WaitingListEntry[]>(() => (supabaseEnabled ? [] : loadFromStorage("waitingList", mockWaitingList)))
-  const [exercises, setExercises] = useState<Exercise[]>(() => (supabaseEnabled ? [] : loadFromStorage("exercises", mockExercises)))
-  const [exerciseCategories, setExerciseCategories] = useState<ExerciseCategory[]>(() => (supabaseEnabled ? [] : loadFromStorage("exerciseCategories", defaultExerciseCategories)))
-  const [exerciseSubcategories, setExerciseSubcategories] = useState<ExerciseSubcategory[]>(() => (supabaseEnabled ? [] : loadFromStorage("exerciseSubcategories", defaultExerciseSubcategories)))
-  const [routines, setRoutines] = useState<Routine[]>(() => (supabaseEnabled ? [] : loadFromStorage("routines", mockRoutines)))
-  const [templates, setTemplates] = useState<SessionTemplate[]>(() => (supabaseEnabled ? [] : defaultTemplates))
-  const [sessionTypes, setSessionTypes] = useState<SessionType[]>(() => (supabaseEnabled ? [] : loadFromStorage("sessionTypes", defaultSessionTypes)))
+  const [appointments, setAppointments] = useState<Appointment[]>(() => cachedAppointments ?? (supabaseEnabled ? [] : loadFromStorage("appointments", mockAppointments)))
+  const [payments, setPayments] = useState<Payment[]>(() => cachedPayments ?? (supabaseEnabled ? [] : loadFromStorage("payments", mockPayments)))
+  const [expenses, setExpenses] = useState<Expense[]>(() => cachedExpenses ?? (supabaseEnabled ? [] : loadFromStorage("expenses", mockExpenses)))
+  const [billingPlans, setBillingPlans] = useState<BillingPlan[]>(() => cachedBillingPlans ?? (supabaseEnabled ? [] : loadFromStorage("billingPlans", mockBillingPlans)))
+  const [waitingList, setWaitingList] = useState<WaitingListEntry[]>(() => cachedWaitingList ?? (supabaseEnabled ? [] : loadFromStorage("waitingList", mockWaitingList)))
+  const [exercises, setExercises] = useState<Exercise[]>(() => cachedExercises ?? (supabaseEnabled ? [] : loadFromStorage("exercises", mockExercises)))
+  const [exerciseCategories, setExerciseCategories] = useState<ExerciseCategory[]>(() => cachedExerciseCategories ?? (supabaseEnabled ? [] : loadFromStorage("exerciseCategories", defaultExerciseCategories)))
+  const [exerciseSubcategories, setExerciseSubcategories] = useState<ExerciseSubcategory[]>(() => cachedExerciseSubcategories ?? (supabaseEnabled ? [] : loadFromStorage("exerciseSubcategories", defaultExerciseSubcategories)))
+  const [routines, setRoutines] = useState<Routine[]>(() => cachedRoutines ?? (supabaseEnabled ? [] : loadFromStorage("routines", mockRoutines)))
+  const [templates, setTemplates] = useState<SessionTemplate[]>(() => cachedTemplates ?? (supabaseEnabled ? [] : defaultTemplates))
+  const [sessionTypes, setSessionTypes] = useState<SessionType[]>(() => cachedSessionTypes ?? (supabaseEnabled ? [] : loadFromStorage("sessionTypes", defaultSessionTypes)))
   const [authReady, setAuthReady] = useState(() => !supabaseEnabled)
-  const [dataReady, setDataReady] = useState(() => !supabaseEnabled)
+  const [dataReady, setDataReady] = useState(() => !supabaseEnabled || cachedSnapshotAvailable)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [currentUser, setCurrentUser] = useState(() =>
     loadFromStorage("currentUser", { name: "Dra. Laura Mendez", email: "laura@fisiointegral.com", role: "Fisioterapeuta" }),
@@ -375,8 +419,9 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         ? session.user.user_metadata.role
         : "Fisioterapeuta"
 
+      const canReuseCachedSnapshot = cachedSnapshotAvailable && currentUser.email === email
       setIsAuthenticated(true)
-      setDataReady(false)
+      setDataReady(canReuseCachedSnapshot)
       setCurrentUser({ name: fullName, email, role })
 
       void isUserActive((session as any).user.id)
@@ -768,7 +813,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         console.error("No se pudo eliminar profesional en Supabase", error)
       })
     }
-  }, [supabaseEnabled])
+  }, [cachedSnapshotAvailable, currentUser.email, supabaseEnabled])
 
   const addSupply = useCallback((data: Omit<Supply, "id" | "clinicId" | "createdAt" | "updatedAt">) => {
     const now = new Date().toISOString().split("T")[0]

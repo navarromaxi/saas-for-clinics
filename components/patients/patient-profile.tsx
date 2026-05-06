@@ -29,14 +29,26 @@ import { DentalTreatmentPlanner } from "./dental-treatment-planner"
 
 interface PatientProfileProps {
   patient: Patient
-  initialTab?: "historia" | "sesiones" | "consultas" | "pagos" | "informes" | "datos" | "odontologia"
+  initialTab?: "historia" | "sesiones" | "consultas" | "agenda-futura" | "pagos" | "informes" | "datos" | "odontologia"
 }
 
-type PatientTab = "historia" | "sesiones" | "consultas" | "pagos" | "informes" | "datos" | "odontologia"
+type PatientTab = "historia" | "sesiones" | "consultas" | "agenda-futura" | "pagos" | "informes" | "datos" | "odontologia"
 
 export function PatientProfile({ patient, initialTab = "historia" }: PatientProfileProps) {
   const router = useRouter()
-  const { clinic, updatePatient, getPatientSessions, getPatientPayments, addPatientReport, getPatientReports, getPatientDentalConsultations, exerciseCategories, exerciseSubcategories } = useClinic()
+  const {
+    clinic,
+    branches,
+    appointments,
+    updatePatient,
+    getPatientSessions,
+    getPatientPayments,
+    addPatientReport,
+    getPatientReports,
+    getPatientDentalConsultations,
+    exerciseCategories,
+    exerciseSubcategories,
+  } = useClinic()
   const isDentalClinic = clinic.clinicType === "dental"
   const [activeTab, setActiveTab] = useState<PatientTab>(initialTab)
   const [selectedSession, setSelectedSession] = useState<Session | null>(null)
@@ -49,6 +61,15 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
   const measurementComparisons = getMeasurementComparisonsBySession(sessions)
   const age = differenceInYears(new Date(), parseISO(patient.dateOfBirth))
   const patientAttachments = Array.isArray(patient.attachments) ? patient.attachments : []
+  const todayKey = format(new Date(), "yyyy-MM-dd")
+  const futureAppointments = appointments
+    .filter((appointment) =>
+      appointment.patientId === patient.id &&
+      appointment.date >= todayKey &&
+      appointment.status !== "cancelado" &&
+      appointment.status !== "no_asistio",
+    )
+    .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime))
 
   useEffect(() => {
     setActiveTab(initialTab)
@@ -653,7 +674,7 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
       <Tabs
         value={activeTab}
         onValueChange={(value) => {
-          if (value === "historia" || value === "sesiones" || value === "consultas" || value === "pagos" || value === "informes" || value === "datos" || value === "odontologia") {
+          if (value === "historia" || value === "sesiones" || value === "consultas" || value === "agenda-futura" || value === "pagos" || value === "informes" || value === "datos" || value === "odontologia") {
             setActiveTab(value)
           }
         }}
@@ -661,6 +682,7 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
         <TabsList>
           <TabsTrigger value="historia">{isDentalClinic ? "Resumen clinico" : "Historia clinica"}</TabsTrigger>
           {isDentalClinic ? <TabsTrigger value="consultas">Consultas ({dentalConsultations.length})</TabsTrigger> : null}
+          {isDentalClinic ? <TabsTrigger value="agenda-futura">Agenda futura ({futureAppointments.length})</TabsTrigger> : null}
           {isDentalClinic ? <TabsTrigger value="odontologia">Odontograma y tratamiento</TabsTrigger> : null}
           {!isDentalClinic ? <TabsTrigger value="sesiones">Sesiones ({sessions.length})</TabsTrigger> : null}
           <TabsTrigger value="pagos">Pagos ({payments.length})</TabsTrigger>
@@ -731,6 +753,35 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
                           <p className="text-sm text-muted-foreground">{consultation.notes}</p>
                         </div>
                       ) : null}
+                    </CardContent>
+                  </Card>
+                ))
+              )}
+            </div>
+          </TabsContent>
+        ) : null}
+
+        {isDentalClinic ? (
+          <TabsContent value="agenda-futura" className="mt-4">
+            <div className="space-y-3">
+              {futureAppointments.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">No hay turnos futuros agendados para este paciente</p>
+              ) : (
+                futureAppointments.map((appointment) => (
+                  <Card key={appointment.id}>
+                    <CardContent className="flex items-start justify-between gap-4 p-4">
+                      <div className="space-y-1">
+                        <p className="text-sm font-semibold">
+                          {formatSafeDate(appointment.date)} · {appointment.startTime} - {appointment.endTime}
+                        </p>
+                        <p className="text-sm text-foreground">{appointment.type}</p>
+                        <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+                          <span>{branches.find((branch) => branch.id === appointment.branchId)?.name ?? "Sin sucursal"}</span>
+                          <span>{appointment.professionalName || "Sin profesional cargado"}</span>
+                        </div>
+                        {appointment.notes ? <p className="text-sm text-muted-foreground">{appointment.notes}</p> : null}
+                      </div>
+                      <StatusBadge status={appointment.status} />
                     </CardContent>
                   </Card>
                 ))
