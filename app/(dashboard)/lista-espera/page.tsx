@@ -12,15 +12,18 @@ import { useClinic } from "@/lib/store"
 import { toast } from "sonner"
 
 export default function ListaEsperaPage() {
+  const PAGE_SIZE = 10
   const router = useRouter()
   const { waitingList, addToWaitingList, updateWaitingListEntry, removeFromWaitingList } = useClinic()
   const [formOpen, setFormOpen] = useState(false)
   const [deleteId, setDeleteId] = useState<string | null>(null)
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
 
   const sortedEntries = [...waitingList].sort((a, b) => {
     const priorityOrder = { alta: 0, media: 1, baja: 2 }
     return priorityOrder[a.priority] - priorityOrder[b.priority]
   })
+  const visibleEntries = sortedEntries.slice(0, visibleCount)
 
   const handleContact = useCallback(
     (id: string) => {
@@ -52,11 +55,19 @@ export default function ListaEsperaPage() {
       </PageHeader>
 
       <WaitingListTable
-        entries={sortedEntries}
+        entries={visibleEntries}
         onDelete={(id) => setDeleteId(id)}
         onContact={handleContact}
         onAssign={handleAssign}
       />
+
+      {sortedEntries.length > visibleEntries.length ? (
+        <div className="flex justify-center">
+          <Button variant="outline" onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}>
+            Cargar 10 más
+          </Button>
+        </div>
+      ) : null}
 
       <WaitingListForm
         open={formOpen}

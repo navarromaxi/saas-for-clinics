@@ -155,6 +155,7 @@ interface ClinicState {
   templates: SessionTemplate[]
   sessionTypes: SessionType[]
   authReady: boolean
+  dataReady: boolean
   isAuthenticated: boolean
   currentUser: { name: string; email: string; role: string }
 }
@@ -293,6 +294,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const [templates, setTemplates] = useState<SessionTemplate[]>(() => (supabaseEnabled ? [] : defaultTemplates))
   const [sessionTypes, setSessionTypes] = useState<SessionType[]>(() => (supabaseEnabled ? [] : loadFromStorage("sessionTypes", defaultSessionTypes)))
   const [authReady, setAuthReady] = useState(() => !supabaseEnabled)
+  const [dataReady, setDataReady] = useState(() => !supabaseEnabled)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [currentUser, setCurrentUser] = useState(() =>
     loadFromStorage("currentUser", { name: "Dra. Laura Mendez", email: "laura@fisiointegral.com", role: "Fisioterapeuta" }),
@@ -337,6 +339,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     const applySession = (session: { user?: { email?: string | null; user_metadata?: Record<string, unknown> } } | null) => {
       if (!session?.user) {
         setIsAuthenticated(false)
+        setDataReady(true)
         setCurrentUser({ name: "Invitado", email: "", role: "Fisioterapeuta" })
         return
       }
@@ -350,6 +353,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         : "Fisioterapeuta"
 
       setIsAuthenticated(true)
+      setDataReady(false)
       setCurrentUser({ name: fullName, email, role })
 
       void isUserActive((session as any).user.id)
@@ -459,6 +463,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         setRoutines(remoteRoutines)
         setTemplates(remoteTemplates)
         setSessionTypes(remoteSessionTypes)
+        setDataReady(true)
         if (profile) {
           setCurrentUser((prev) => ({
             ...prev,
@@ -468,6 +473,9 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         }
       } catch (error) {
         console.error("No se pudo sincronizar desde Supabase", error)
+        if (!cancelled) {
+          setDataReady(true)
+        }
       }
     }
 
@@ -1275,6 +1283,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const value: ClinicContextType = {
     clinic, branches, professionals, patients, patientReports, sessions, dentalConsultations, appointments, payments, expenses, billingPlans, waitingList, exercises, exerciseCategories, exerciseSubcategories, routines, templates, sessionTypes,
     authReady,
+    dataReady,
     isAuthenticated, currentUser,
     login, logout,
     addPatient, updatePatient, deletePatient, getPatient, searchPatients, addPatientReport, getPatientReports,

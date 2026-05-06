@@ -13,7 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { getPackageDisplayName, getSessionPaymentCoverage, isPackagePayment } from "@/lib/payment-packages"
+import { getPackageDisplayName, isPackagePayment } from "@/lib/payment-packages"
 import { cn } from "@/lib/utils"
 
 const paymentMethodLabel: Record<string, string> = {
@@ -219,20 +219,20 @@ export default function ReportesPage() {
       .sort((a, b) => b.income - a.income || a.name.localeCompare(b.name))
   }, [appointments, branches, customRange, expenses, payments, selectedRange, selectedMonth, sessions])
 
-  const unpaidSessions = useMemo(() => {
-    return sessions
-      .filter((session) => matchesDateFilter(session.date))
-      .filter((session) => !getSessionPaymentCoverage(payments, session.id))
+  const pendingPayments = useMemo(() => {
+    return payments
+      .filter((payment) => matchesDateFilter(payment.date))
+      .filter((payment) => payment.status === "pendiente")
       .sort((a, b) => b.date.localeCompare(a.date))
-      .map((session) => ({
-        ...session,
+      .map((payment) => ({
+        ...payment,
         patientName:
-          patients.find((patient) => patient.id === session.patientId)
-            ? `${patients.find((patient) => patient.id === session.patientId)?.firstName} ${patients.find((patient) => patient.id === session.patientId)?.lastName}`
+          patients.find((patient) => patient.id === payment.patientId)
+            ? `${patients.find((patient) => patient.id === payment.patientId)?.firstName} ${patients.find((patient) => patient.id === payment.patientId)?.lastName}`
             : "Paciente no encontrado",
-        branchName: branches.find((branch) => branch.id === session.branchId)?.name ?? "Sin sucursal",
+        branchName: branches.find((branch) => branch.id === payment.branchId)?.name ?? "Sin sucursal",
       }))
-  }, [branches, matchesDateFilter, patients, payments, sessions])
+  }, [branches, matchesDateFilter, patients, payments])
 
   const unassignedPayments = useMemo(() => {
     return payments
@@ -527,7 +527,7 @@ export default function ReportesPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Sesiones impagas</CardTitle>
+            <CardTitle className="text-base">Pagos pendientes</CardTitle>
           </CardHeader>
           <CardContent>
             <Table>
@@ -535,23 +535,27 @@ export default function ReportesPage() {
                 <TableRow>
                   <TableHead>Fecha</TableHead>
                   <TableHead>Paciente</TableHead>
-                  <TableHead>Tipo</TableHead>
+                  <TableHead>Concepto</TableHead>
                   <TableHead>Sucursal</TableHead>
+                  <TableHead className="text-right">Monto</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {unpaidSessions.length === 0 ? (
+                {pendingPayments.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={4} className="text-center text-muted-foreground">
-                      No hay sesiones impagas para el periodo seleccionado.
+                    <TableCell colSpan={5} className="text-center text-muted-foreground">
+                      No hay pagos pendientes para el periodo seleccionado.
                     </TableCell>
                   </TableRow>
-                ) : unpaidSessions.map((session) => (
-                  <TableRow key={session.id}>
-                    <TableCell>{format(parseISO(session.date), "dd/MM/yyyy")}</TableCell>
-                    <TableCell>{session.patientName}</TableCell>
-                    <TableCell>{session.type}</TableCell>
-                    <TableCell>{session.branchName}</TableCell>
+                ) : pendingPayments.map((payment) => (
+                  <TableRow key={payment.id}>
+                    <TableCell>{format(parseISO(payment.date), "dd/MM/yyyy")}</TableCell>
+                    <TableCell>{payment.patientName}</TableCell>
+                    <TableCell>{payment.description || "Pago pendiente"}</TableCell>
+                    <TableCell>{payment.branchName}</TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums">
+                      ${payment.amount.toLocaleString("es-AR")}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

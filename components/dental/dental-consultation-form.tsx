@@ -44,7 +44,7 @@ const dentalConsultationSchema = z.object({
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["date"],
-      message: "La fecha ingresada no es v�lida",
+      message: "La fecha ingresada no es válida",
     })
   }
 })
@@ -231,7 +231,7 @@ export function DentalConsultationForm({
       }
 
       if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-        toast.error("Ingresa un monto v�lido para el tratamiento")
+        toast.error("Ingresa un monto válido para el tratamiento")
         return
       }
 
@@ -284,7 +284,7 @@ export function DentalConsultationForm({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
         <DialogHeader>
-          <DialogTitle>{consultationToEdit ? "Editar consulta odontol�gica" : "Nueva consulta odontol�gica"}</DialogTitle>
+          <DialogTitle>{consultationToEdit ? "Editar consulta odontológica" : "Nueva consulta odontológica"}</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="space-y-4">
@@ -311,7 +311,7 @@ export function DentalConsultationForm({
               <Input
                 value={patientSearch}
                 onChange={(event) => setPatientSearch(event.target.value)}
-                placeholder="Buscar por nombre, tel�fono o c�dula"
+                placeholder="Buscar por nombre, teléfono o cédula"
               />
               <Select value={patientId} onValueChange={(value) => setValue("patientId", value, { shouldDirty: true, shouldValidate: true })}>
                 <SelectTrigger>
@@ -353,22 +353,22 @@ export function DentalConsultationForm({
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="space-y-1.5">
               <Label>Motivo de consulta</Label>
-              <Textarea {...register("chiefComplaint")} rows={3} placeholder="Qu� trae hoy al paciente" />
+              <Textarea {...register("chiefComplaint")} rows={3} placeholder="Qué trae hoy al paciente" />
             </div>
             <div className="space-y-1.5">
-              <Label>Hallazgos cl�nicos</Label>
-              <Textarea {...register("findings")} rows={3} placeholder="Qu� encontraste en la consulta" />
+              <Label>Hallazgos clínicos</Label>
+              <Textarea {...register("findings")} rows={3} placeholder="Qué encontraste en la consulta" />
             </div>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="space-y-1.5">
               <Label>Procedimientos realizados</Label>
-              <Textarea {...register("procedures")} rows={3} placeholder="Qu� hiciste en esta consulta" />
+              <Textarea {...register("procedures")} rows={3} placeholder="Qué hiciste en esta consulta" />
             </div>
             <div className="space-y-1.5">
               <Label>Indicaciones / plan siguiente</Label>
-              <Textarea {...register("recommendations")} rows={3} placeholder="Qu� sigue o qué qued� indicado" />
+              <Textarea {...register("recommendations")} rows={3} placeholder="Qué sigue o qué quedó indicado" />
             </div>
           </div>
 
@@ -390,7 +390,7 @@ export function DentalConsultationForm({
               <div>
                 <p className="text-sm font-semibold">Incluye tratamiento</p>
                 <p className="text-xs text-muted-foreground">
-                  Si en esta consulta se indic� o realiz� un tratamiento, pod�s registrarlo ac� mismo.
+                  Si en esta consulta se indicó o realizó un tratamiento, podés registrarlo acá mismo.
                 </p>
               </div>
             </label>
@@ -402,10 +402,10 @@ export function DentalConsultationForm({
                     <Label>Tratamiento base</Label>
                     <Select value={treatmentPlanId || "__manual__"} onValueChange={handleSelectTreatmentPlan}>
                       <SelectTrigger>
-                        <SelectValue placeholder="Seleccionar del cat�logo" />
+                        <SelectValue placeholder="Seleccionar del catálogo" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="__manual__">No est� en el cat�logo</SelectItem>
+                        <SelectItem value="__manual__">No está en el catálogo</SelectItem>
                         {activeTreatmentPlans.map((plan) => (
                           <SelectItem key={plan.id} value={plan.id}>
                             {plan.name}
@@ -420,7 +420,7 @@ export function DentalConsultationForm({
                     <Input
                       value={treatmentName}
                       onChange={(event) => setTreatmentName(event.target.value)}
-                      placeholder={treatmentPlanId ? "Nombre tomado del cat�logo o editable" : "Ej: Restauraci�n resina"}
+                      placeholder={treatmentPlanId ? "Nombre tomado del catálogo o editable" : "Ej: Restauración resina"}
                     />
                   </div>
 
@@ -461,7 +461,7 @@ export function DentalConsultationForm({
                   <div>
                     <p className="text-sm font-semibold">Cobrado en esta consulta</p>
                     <p className="text-xs text-muted-foreground">
-                      Si lo marc�s, el pago se crea como pagado. Si no, igualmente se genera en Pagos pero queda pendiente.
+                      Si lo marcás, el pago se crea como pagado. Si no, igualmente se genera en Pagos pero queda pendiente.
                     </p>
                   </div>
                 </label>
@@ -482,4 +482,3 @@ export function DentalConsultationForm({
     </Dialog>
   )
 }
-

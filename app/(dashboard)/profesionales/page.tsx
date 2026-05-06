@@ -38,10 +38,12 @@ const emptyDraft: DraftProfessional = {
 }
 
 export default function ProfesionalesPage() {
+  const PAGE_SIZE = 10
   const { professionals, addProfessional, updateProfessional, deleteProfessional, clinic } = useClinic()
   const [open, setOpen] = useState(false)
   const [editingProfessional, setEditingProfessional] = useState<Professional | null>(null)
   const [draft, setDraft] = useState<DraftProfessional>(emptyDraft)
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
 
   const sortedProfessionals = useMemo(
     () =>
@@ -50,6 +52,7 @@ export default function ProfesionalesPage() {
       ),
     [professionals],
   )
+  const visibleProfessionals = sortedProfessionals.slice(0, visibleCount)
 
   const openCreate = () => {
     setEditingProfessional(null)
@@ -116,7 +119,7 @@ export default function ProfesionalesPage() {
               Todavía no hay profesionales cargados.
             </div>
           ) : (
-            sortedProfessionals.map((professional) => (
+            visibleProfessionals.map((professional) => (
               <div key={professional.id} className="flex items-start justify-between rounded-lg border p-4">
                 <div className="flex items-start gap-3">
                   <div className="rounded-full bg-primary/10 p-2 text-primary">
@@ -167,6 +170,13 @@ export default function ProfesionalesPage() {
               </div>
             ))
           )}
+          {sortedProfessionals.length > visibleProfessionals.length ? (
+            <div className="flex justify-center pt-2">
+              <Button variant="outline" onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}>
+                Cargar 10 más
+              </Button>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 

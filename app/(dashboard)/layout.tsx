@@ -8,7 +8,7 @@ import { Header } from "@/components/header"
 import { ClinicProvider, useClinic } from "@/lib/store"
 
 function DashboardShell({ children }: { children: React.ReactNode }) {
-  const { authReady, isAuthenticated } = useClinic()
+  const { authReady, dataReady, isAuthenticated } = useClinic()
   const router = useRouter()
 
   useEffect(() => {
@@ -17,7 +17,21 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
     }
   }, [authReady, isAuthenticated, router])
 
-  if (!authReady || !isAuthenticated) return null
+  if (!authReady) return null
+
+  if (authReady && !isAuthenticated) return null
+
+  if (!dataReady) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[radial-gradient(circle_at_top,_rgba(13,148,136,0.12),_transparent_35%),linear-gradient(180deg,_#f8fafc_0%,_#eef2f7_100%)]">
+        <div className="rounded-2xl border border-white/70 bg-white/80 px-8 py-10 text-center shadow-lg backdrop-blur">
+          <div className="mx-auto mb-4 h-10 w-10 animate-pulse rounded-full bg-primary/15" />
+          <p className="text-lg font-semibold text-foreground">Cargando información</p>
+          <p className="mt-1 text-sm text-muted-foreground">Preparando la clínica y sus módulos.</p>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <SidebarProvider>
