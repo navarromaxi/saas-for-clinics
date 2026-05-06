@@ -19,11 +19,15 @@ import type {
   SessionType,
   DentalConsultation,
   Professional,
+  Supply,
+  SupplyMovement,
 } from "./types"
 import {
   mockClinic,
   mockBranches,
   mockProfessionals,
+  mockSupplies,
+  mockSupplyMovements,
   mockPatients,
   mockPatientReports,
   mockSessions,
@@ -134,11 +138,21 @@ import {
   fetchProfessionalsFromSupabase,
   updateProfessionalInSupabase,
 } from "./supabase/professionals"
+import {
+  createSupplyInSupabase,
+  createSupplyMovementInSupabase,
+  deleteSupplyInSupabase,
+  fetchSuppliesFromSupabase,
+  fetchSupplyMovementsFromSupabase,
+  updateSupplyInSupabase,
+} from "./supabase/supplies"
 
 interface ClinicState {
   clinic: Clinic
   branches: Branch[]
   professionals: Professional[]
+  supplies: Supply[]
+  supplyMovements: SupplyMovement[]
   patients: Patient[]
   patientReports: PatientReport[]
   sessions: Session[]
@@ -191,6 +205,11 @@ interface ClinicActions {
   addProfessional: (professional: Omit<Professional, "id" | "clinicId" | "createdAt" | "updatedAt">) => Professional
   updateProfessional: (id: string, data: Partial<Professional>) => void
   deleteProfessional: (id: string) => void
+  // Supplies
+  addSupply: (supply: Omit<Supply, "id" | "clinicId" | "createdAt" | "updatedAt">) => Supply
+  updateSupply: (id: string, data: Partial<Supply>) => void
+  deleteSupply: (id: string) => void
+  addSupplyMovement: (movement: Omit<SupplyMovement, "id" | "clinicId" | "createdAt">) => Promise<SupplyMovement>
   // Appointments
   addAppointment: (appointment: Omit<Appointment, "id" | "clinicId">) => Promise<Appointment>
   updateAppointment: (id: string, data: Partial<Appointment>) => void
@@ -276,6 +295,8 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   )
   const [branches, setBranches] = useState<Branch[]>(() => (supabaseEnabled ? [] : loadFromStorage("branches", mockBranches)))
   const [professionals, setProfessionals] = useState<Professional[]>(() => (supabaseEnabled ? [] : loadFromStorage("professionals", mockProfessionals)))
+  const [supplies, setSupplies] = useState<Supply[]>(() => (supabaseEnabled ? [] : loadFromStorage("supplies", mockSupplies)))
+  const [supplyMovements, setSupplyMovements] = useState<SupplyMovement[]>(() => (supabaseEnabled ? [] : loadFromStorage("supplyMovements", mockSupplyMovements)))
   const [patients, setPatients] = useState<Patient[]>(() => (supabaseEnabled ? [] : loadFromStorage("patients", mockPatients)))
   const [patientReports, setPatientReports] = useState<PatientReport[]>(() => (supabaseEnabled ? [] : loadFromStorage("patientReports", mockPatientReports)))
   const [sessions, setSessions] = useState<Session[]>(() => (supabaseEnabled ? [] : loadFromStorage("sessions", mockSessions)))
@@ -304,6 +325,8 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { saveToStorage("clinic", clinic) }, [clinic])
   useEffect(() => { saveToStorage("branches", branches) }, [branches])
   useEffect(() => { saveToStorage("professionals", professionals) }, [professionals])
+  useEffect(() => { saveToStorage("supplies", supplies) }, [supplies])
+  useEffect(() => { saveToStorage("supplyMovements", supplyMovements) }, [supplyMovements])
   useEffect(() => { saveToStorage("patients", patients) }, [patients])
   useEffect(() => { saveToStorage("patientReports", patientReports) }, [patientReports])
   useEffect(() => { saveToStorage("sessions", sessions) }, [sessions])
@@ -411,6 +434,8 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         const [
           remoteBranches,
           remoteProfessionals,
+          remoteSupplies,
+          remoteSupplyMovements,
           remotePatients,
           remotePatientReports,
           remoteSessions,
@@ -429,6 +454,8 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         ] = await Promise.all([
           fetchBranchesFromSupabase(clinicContext.clinicId),
           fetchProfessionalsFromSupabase(clinicContext.clinicId),
+          fetchSuppliesFromSupabase(clinicContext.clinicId),
+          fetchSupplyMovementsFromSupabase(clinicContext.clinicId),
           fetchPatientsFromSupabase(clinicContext.clinicId),
           fetchPatientReportsFromSupabase(clinicContext.clinicId),
           fetchSessionsFromSupabase(clinicContext.clinicId),
@@ -448,6 +475,8 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         if (cancelled) return
         setBranches(remoteBranches)
         setProfessionals(remoteProfessionals)
+        setSupplies(remoteSupplies)
+        setSupplyMovements(remoteSupplyMovements)
         setPatients(remotePatients)
         setPatientReports(remotePatientReports)
         setSessions(remoteSessions)
@@ -740,6 +769,114 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
       })
     }
   }, [supabaseEnabled])
+
+  const addSupply = useCallback((data: Omit<Supply, "id" | "clinicId" | "createdAt" | "updatedAt">) => {
+    const now = new Date().toISOString().split("T")[0]
+    const supply: Supply = {
+      ...data,
+      id: generateId("sup"),
+      clinicId: clinic.id,
+      name: data.name.trim(),
+      supplier: data.supplier?.trim() || undefined,
+      description: data.description?.trim() || undefined,
+      createdAt: now,
+      updatedAt: now,
+    }
+
+    setSupplies((prev) => [...prev, supply].sort((a, b) => a.name.localeCompare(b.name)))
+
+    if (supabaseEnabled) {
+      void createSupplyInSupabase(clinic.id, data)
+        .then((remoteSupply) => {
+          setSupplies((prev) =>
+            prev.map((item) => (item.id === supply.id ? remoteSupply : item)).sort((a, b) => a.name.localeCompare(b.name)),
+          )
+        })
+        .catch((error) => {
+          console.error("No se pudo crear insumo en Supabase", error)
+        })
+    }
+
+    return supply
+  }, [clinic.id, supabaseEnabled])
+
+  const updateSupply = useCallback((id: string, data: Partial<Supply>) => {
+    const now = new Date().toISOString().split("T")[0]
+
+    setSupplies((prev) =>
+      prev
+        .map((supply) =>
+          supply.id === id
+            ? {
+                ...supply,
+                ...data,
+                name: data.name !== undefined ? data.name.trim() : supply.name,
+                supplier: data.supplier !== undefined ? (data.supplier?.trim() || undefined) : supply.supplier,
+                description: data.description !== undefined ? (data.description?.trim() || undefined) : supply.description,
+                updatedAt: now,
+              }
+            : supply,
+        )
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    )
+
+    if (supabaseEnabled && isUuid(id)) {
+      void updateSupplyInSupabase(id, data).catch((error) => {
+        console.error("No se pudo actualizar insumo en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
+
+  const deleteSupply = useCallback((id: string) => {
+    setSupplies((prev) => prev.filter((supply) => supply.id !== id))
+    setSupplyMovements((prev) => prev.filter((movement) => movement.supplyId !== id))
+
+    if (supabaseEnabled && isUuid(id)) {
+      void deleteSupplyInSupabase(id).catch((error) => {
+        console.error("No se pudo eliminar insumo en Supabase", error)
+      })
+    }
+  }, [supabaseEnabled])
+
+  const addSupplyMovement = useCallback(async (data: Omit<SupplyMovement, "id" | "clinicId" | "createdAt">) => {
+    const createdAt = new Date().toISOString().split("T")[0]
+    const movement: SupplyMovement = {
+      ...data,
+      id: generateId("supmov"),
+      clinicId: clinic.id,
+      notes: data.notes?.trim() || undefined,
+      createdAt,
+    }
+
+    setSupplyMovements((prev) =>
+      [movement, ...prev].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)),
+    )
+    setSupplies((prev) =>
+      prev
+        .map((supply) =>
+          supply.id === data.supplyId
+            ? { ...supply, currentStock: data.newStock, updatedAt: createdAt }
+            : supply,
+        )
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    )
+
+    if (supabaseEnabled) {
+      try {
+        const remoteMovement = await createSupplyMovementInSupabase(clinic.id, data)
+        setSupplyMovements((prev) =>
+          prev
+            .map((item) => (item.id === movement.id ? remoteMovement : item))
+            .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)),
+        )
+        return remoteMovement
+      } catch (error) {
+        console.error("No se pudo crear movimiento de insumo en Supabase", error)
+      }
+    }
+
+    return movement
+  }, [clinic.id, supabaseEnabled])
 
   // Sessions
   const addSession = useCallback(async (data: Omit<Session, "id" | "clinicId" | "createdAt">) => {
@@ -1281,7 +1418,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   }, [supabaseEnabled])
 
   const value: ClinicContextType = {
-    clinic, branches, professionals, patients, patientReports, sessions, dentalConsultations, appointments, payments, expenses, billingPlans, waitingList, exercises, exerciseCategories, exerciseSubcategories, routines, templates, sessionTypes,
+    clinic, branches, professionals, supplies, supplyMovements, patients, patientReports, sessions, dentalConsultations, appointments, payments, expenses, billingPlans, waitingList, exercises, exerciseCategories, exerciseSubcategories, routines, templates, sessionTypes,
     authReady,
     dataReady,
     isAuthenticated, currentUser,
@@ -1289,7 +1426,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     addPatient, updatePatient, deletePatient, getPatient, searchPatients, addPatientReport, getPatientReports,
     addSession, updateSession, deleteSession, getPatientSessions, addSessionType, updateSessionType, deleteSessionType,
     addDentalConsultation, updateDentalConsultation, deleteDentalConsultation, getPatientDentalConsultations,
-    addBranch, updateBranch, addProfessional, updateProfessional, deleteProfessional,
+    addBranch, updateBranch, addProfessional, updateProfessional, deleteProfessional, addSupply, updateSupply, deleteSupply, addSupplyMovement,
     addAppointment, updateAppointment, deleteAppointment, getAppointmentsByDate,
     addPayment, updatePayment, deletePayment, assignSessionToPackage, getPatientPayments,
     addExpense, updateExpense, deleteExpense, addBillingPlan, updateBillingPlan, deleteBillingPlan,

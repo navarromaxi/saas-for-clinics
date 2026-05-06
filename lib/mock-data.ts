@@ -17,6 +17,8 @@ import type {
   SessionTemplate,
   SessionType,
   Professional,
+  Supply,
+  SupplyMovement,
 } from "./types"
 
 const today = new Date()
@@ -76,6 +78,72 @@ export const mockProfessionals: Professional[] = [
     isActive: true,
     createdAt: format(subDays(today, 120), "yyyy-MM-dd"),
     updatedAt: format(subDays(today, 5), "yyyy-MM-dd"),
+  },
+]
+
+export const mockSupplies: Supply[] = [
+  {
+    id: "sup-001",
+    clinicId: CLINIC_ID,
+    branchId: MAIN_BRANCH_ID,
+    name: "Guantes de nitrilo",
+    category: "proteccion",
+    unit: "caja",
+    currentStock: 12,
+    minimumStock: 4,
+    unitCost: 3200,
+    supplier: "DentalMed",
+    description: "Caja de guantes descartables.",
+    isActive: true,
+    createdAt: format(subDays(today, 20), "yyyy-MM-dd"),
+    updatedAt: format(subDays(today, 2), "yyyy-MM-dd"),
+  },
+  {
+    id: "sup-002",
+    clinicId: CLINIC_ID,
+    branchId: MAIN_BRANCH_ID,
+    name: "Baberos descartables",
+    category: "consumible",
+    unit: "caja",
+    currentStock: 3,
+    minimumStock: 5,
+    unitCost: 1800,
+    supplier: "OdontoPro",
+    description: "Baberos para atención general.",
+    isActive: true,
+    createdAt: format(subDays(today, 18), "yyyy-MM-dd"),
+    updatedAt: format(subDays(today, 1), "yyyy-MM-dd"),
+  },
+]
+
+export const mockSupplyMovements: SupplyMovement[] = [
+  {
+    id: "supmov-001",
+    clinicId: CLINIC_ID,
+    supplyId: "sup-001",
+    branchId: MAIN_BRANCH_ID,
+    type: "ingreso",
+    quantity: 12,
+    previousStock: 0,
+    newStock: 12,
+    unitCost: 3200,
+    notes: "Compra inicial",
+    date: format(subDays(today, 20), "yyyy-MM-dd"),
+    createdAt: format(subDays(today, 20), "yyyy-MM-dd"),
+  },
+  {
+    id: "supmov-002",
+    clinicId: CLINIC_ID,
+    supplyId: "sup-002",
+    branchId: MAIN_BRANCH_ID,
+    type: "ajuste",
+    quantity: 3,
+    previousStock: 0,
+    newStock: 3,
+    unitCost: 1800,
+    notes: "Stock corregido manualmente",
+    date: format(subDays(today, 18), "yyyy-MM-dd"),
+    createdAt: format(subDays(today, 18), "yyyy-MM-dd"),
   },
 ]
 

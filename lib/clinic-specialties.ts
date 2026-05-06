@@ -4,6 +4,7 @@ export type ClinicModuleId =
   | "dashboard"
   | "patients"
   | "odontology"
+  | "supplies"
   | "agenda"
   | "professionals"
   | "sessions"
@@ -53,6 +54,7 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
       dashboard: "Dashboard",
       patients: "Pacientes",
       odontology: "Odontología",
+      supplies: "Insumos",
       agenda: "Agenda",
       professionals: "Profesionales",
       sessions: "Consultas",
@@ -62,7 +64,7 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
       "waiting-list": "Lista de espera",
       exercises: "Ejercicios",
       reports: "Reportes",
-      settings: "Configuracion",
+      settings: "Configuración",
     },
   },
   dental: {
@@ -75,6 +77,7 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
     enabledModules: [
       "dashboard",
       "patients",
+      "supplies",
       "agenda",
       "professionals",
       "sessions",
@@ -89,6 +92,7 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
       dashboard: "Dashboard",
       patients: "Pacientes",
       odontology: "Odontología",
+      supplies: "Insumos",
       agenda: "Agenda",
       professionals: "Profesionales",
       sessions: "Sesiones",
@@ -98,7 +102,7 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
       "waiting-list": "Lista de espera",
       exercises: "Ejercicios",
       reports: "Reportes",
-      settings: "Configuracion",
+      settings: "Configuración",
     },
   },
 }

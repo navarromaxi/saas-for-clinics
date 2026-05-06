@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   Users,
   Smile,
+  Package,
   CalendarDays,
   Stethoscope,
   ClipboardList,
@@ -40,6 +41,7 @@ const navItems: Array<{ moduleId: ClinicModuleId; title: string; url: string; ic
   { moduleId: "dashboard", title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
   { moduleId: "patients", title: "Pacientes", url: "/pacientes", icon: Users },
   { moduleId: "odontology", title: "Odontología", url: "/odontologia", icon: Smile },
+  { moduleId: "supplies", title: "Insumos", url: "/insumos", icon: Package },
   { moduleId: "agenda", title: "Agenda", url: "/agenda", icon: CalendarDays },
   { moduleId: "professionals", title: "Profesionales", url: "/profesionales", icon: Stethoscope },
   { moduleId: "sessions", title: "Sesiones", url: "/sesiones", icon: ClipboardList },
@@ -52,7 +54,7 @@ const navItems: Array<{ moduleId: ClinicModuleId; title: string; url: string; ic
 ]
 
 const settingsItems: Array<{ moduleId: ClinicModuleId; title: string; url: string; icon: React.ComponentType }> = [
-  { moduleId: "settings", title: "Configuracion", url: "/configuracion", icon: Settings },
+  { moduleId: "settings", title: "Configuración", url: "/configuracion", icon: Settings },
 ]
 
 export function AppSidebar() {
@@ -142,7 +144,7 @@ export function AppSidebar() {
             <SidebarMenuButton size="lg">
               <Avatar className="h-8 w-8">
                 <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
-                  {currentUser.name.split(" ").map(n => n[0]).join("").slice(0, 2)}
+                  {currentUser.name.split(" ").map((n) => n[0]).join("").slice(0, 2)}
                 </AvatarFallback>
               </Avatar>
               <div className="flex flex-col gap-0.5 leading-none">
@@ -152,9 +154,9 @@ export function AppSidebar() {
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton onClick={logout} tooltip="Cerrar sesion">
+            <SidebarMenuButton onClick={logout} tooltip="Cerrar sesión">
               <LogOut />
-              <span>Cerrar sesion</span>
+              <span>Cerrar sesión</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

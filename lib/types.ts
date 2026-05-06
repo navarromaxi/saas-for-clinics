@@ -3,6 +3,9 @@ export type ClinicType = "physio" | "dental"
 export type DentalToothStatus = "sana" | "caries" | "restauracion" | "ausente" | "implante" | "endodoncia" | "corona"
 export type DentalTreatmentStatus = "propuesto" | "aceptado" | "en_proceso" | "realizado" | "cancelado"
 export type DentalTreatmentScope = "pieza" | "cuadrante" | "arcada" | "general"
+export type SupplyCategory = "consumible" | "instrumental" | "esterilizacion" | "proteccion" | "ortodoncia" | "otros"
+export type SupplyUnit = "unidad" | "caja" | "ml" | "g" | "par" | "kit"
+export type SupplyMovementType = "ingreso" | "egreso" | "ajuste"
 
 export interface Professional {
   id: string
@@ -17,6 +20,38 @@ export interface Professional {
   isActive: boolean
   createdAt: string
   updatedAt: string
+}
+
+export interface Supply {
+  id: string
+  clinicId: string
+  branchId?: string
+  name: string
+  category: SupplyCategory
+  unit: SupplyUnit
+  currentStock: number
+  minimumStock: number
+  unitCost?: number
+  supplier?: string
+  description?: string
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface SupplyMovement {
+  id: string
+  clinicId: string
+  supplyId: string
+  branchId?: string
+  type: SupplyMovementType
+  quantity: number
+  previousStock: number
+  newStock: number
+  unitCost?: number
+  notes?: string
+  date: string
+  createdAt: string
 }
 
 export interface DentalToothRecord {
@@ -334,3 +369,4 @@ export type PatientStatus = Patient["status"]
 export type WaitingListStatus = WaitingListEntry["status"]
 export type Priority = WaitingListEntry["priority"]
 export type Difficulty = Exercise["difficulty"]
+export type SupplyStatus = "sin_stock" | "bajo_stock" | "ok"
