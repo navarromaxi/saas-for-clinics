@@ -909,6 +909,9 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     if (supabaseEnabled) {
       try {
         const remoteMovement = await createSupplyMovementInSupabase(clinic.id, data)
+        if (isUuid(data.supplyId)) {
+          await updateSupplyInSupabase(data.supplyId, { currentStock: data.newStock })
+        }
         setSupplyMovements((prev) =>
           prev
             .map((item) => (item.id === movement.id ? remoteMovement : item))
