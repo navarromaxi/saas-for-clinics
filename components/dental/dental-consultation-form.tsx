@@ -24,7 +24,7 @@ import { normalizeDentalOdontogram } from "@/lib/dental-odontogram"
 import { planRequiresTooth } from "@/lib/dental-plan-catalog"
 import { createDentalTreatmentFromPlan } from "@/lib/dental-treatments"
 import { useClinic } from "@/lib/store"
-import type { BillingPlan, DentalConsultation, DentalToothRecord } from "@/lib/types"
+import type { BillingPlan, DentalConsultation, DentalConsultationSupplyUsage, DentalToothRecord } from "@/lib/types"
 import { toast } from "sonner"
 
 const dentalConsultationSchema = z.object({
@@ -61,6 +61,7 @@ export type DentalConsultationFormData = DentalConsultationFormValues & {
     notes?: string
     status: "aceptado" | "realizado"
   }
+  suppliesUsed?: DentalConsultationSupplyUsage[]
   chargeNow: boolean
 }
 
@@ -113,18 +114,21 @@ export function DentalConsultationForm({
   consultationToEdit,
   initialPatientId,
 }: DentalConsultationFormProps) {
-  const { patients, branches, billingPlans } = useClinic()
+  const { patients, branches, billingPlans, supplies } = useClinic()
   const activeBranches = useMemo(() => branches.filter((branch) => branch.isActive), [branches])
+  const activeSupplies = useMemo(() => supplies.filter((supply) => supply.isActive).sort((a, b) => a.name.localeCompare(b.name)), [supplies])
   const activePatients = useMemo(() => patients.filter((patient) => patient.status === "activo"), [patients])
   const [patientSearch, setPatientSearch] = useState("")
   const [odontogram, setOdontogram] = useState<DentalToothRecord[]>([])
   const [includeTreatment, setIncludeTreatment] = useState(false)
+  const [includeSupplyConsumption, setIncludeSupplyConsumption] = useState(false)
   const [chargeNow, setChargeNow] = useState(false)
   const [treatmentPlanId, setTreatmentPlanId] = useState("")
   const [treatmentName, setTreatmentName] = useState("")
   const [treatmentTooth, setTreatmentTooth] = useState("")
   const [treatmentAmount, setTreatmentAmount] = useState("")
   const [treatmentNotes, setTreatmentNotes] = useState("")
+  const [suppliesUsedDraft, setSuppliesUsedDraft] = useState<DentalConsultationSupplyUsage[]>([])
 
   const {
     register,
@@ -184,12 +188,14 @@ export function DentalConsultationForm({
         : normalizeDentalOdontogram(initialPatient?.dentalOdontogram),
     )
     setIncludeTreatment(false)
+    setIncludeSupplyConsumption(Boolean(consultationToEdit?.suppliesUsed?.length))
     setChargeNow(false)
     setTreatmentPlanId("")
     setTreatmentName("")
     setTreatmentTooth("")
     setTreatmentAmount("")
     setTreatmentNotes("")
+    setSuppliesUsedDraft(consultationToEdit?.suppliesUsed ?? [])
   }, [activeBranches, consultationToEdit, initialPatientId, open, patients, reset])
 
   useEffect(() => {
@@ -220,6 +226,7 @@ export function DentalConsultationForm({
 
   const handleFormSubmit = async (data: DentalConsultationFormValues) => {
     let treatment: DentalConsultationFormData["treatment"] | undefined
+    let suppliesUsed: DentalConsultationSupplyUsage[] | undefined
 
     if (includeTreatment) {
       const trimmedTreatmentName = treatmentName.trim()
@@ -250,6 +257,23 @@ export function DentalConsultationForm({
       }
     }
 
+    if (includeSupplyConsumption) {
+      const validSupplies = suppliesUsedDraft
+        .map((item) => ({
+          ...item,
+          supplyName: item.supplyName.trim(),
+          notes: item.notes?.trim() || undefined,
+        }))
+        .filter((item) => item.supplyId && item.supplyName && Number.isFinite(item.quantity) && item.quantity > 0)
+
+      if (validSupplies.length === 0) {
+        toast.error("Agrega al menos un insumo consumido en esta consulta")
+        return
+      }
+
+      suppliesUsed = validSupplies
+    }
+
     await onSubmit({
       ...data,
       professionalName: data.professionalName?.trim() || "",
@@ -260,6 +284,7 @@ export function DentalConsultationForm({
       notes: data.notes?.trim() || "",
       odontogram: normalizeDentalOdontogram(odontogram),
       treatment,
+      suppliesUsed,
       chargeNow,
     })
 
@@ -267,13 +292,48 @@ export function DentalConsultationForm({
     setPatientSearch("")
     setOdontogram([])
     setIncludeTreatment(false)
+    setIncludeSupplyConsumption(false)
     setChargeNow(false)
     setTreatmentPlanId("")
     setTreatmentName("")
     setTreatmentTooth("")
     setTreatmentAmount("")
     setTreatmentNotes("")
+    setSuppliesUsedDraft([])
     onOpenChange(false)
+  }
+
+  const addSupplyRow = () => {
+    const firstSupply = activeSupplies[0]
+    setSuppliesUsedDraft((prev) => [
+      ...prev,
+      {
+        supplyId: firstSupply?.id ?? "",
+        supplyName: firstSupply?.name ?? "",
+        quantity: 1,
+        unit: firstSupply?.unit ?? "unidad",
+      },
+    ])
+  }
+
+  const updateSupplyRow = (index: number, data: Partial<DentalConsultationSupplyUsage>) => {
+    setSuppliesUsedDraft((prev) =>
+      prev.map((item, itemIndex) => (itemIndex === index ? { ...item, ...data } : item)),
+    )
+  }
+
+  const selectSupplyRow = (index: number, supplyId: string) => {
+    const selectedSupply = activeSupplies.find((supply) => supply.id === supplyId)
+    if (!selectedSupply) return
+    updateSupplyRow(index, {
+      supplyId: selectedSupply.id,
+      supplyName: selectedSupply.name,
+      unit: selectedSupply.unit,
+    })
+  }
+
+  const removeSupplyRow = (index: number) => {
+    setSuppliesUsedDraft((prev) => prev.filter((_, itemIndex) => itemIndex !== index))
   }
 
   const handleFormError = () => {
@@ -465,6 +525,97 @@ export function DentalConsultationForm({
                     </p>
                   </div>
                 </label>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="space-y-4 rounded-xl border p-4">
+            <label className="flex items-center gap-3">
+              <Checkbox
+                checked={includeSupplyConsumption}
+                onCheckedChange={(checked) => setIncludeSupplyConsumption(checked === true)}
+              />
+              <div>
+                <p className="text-sm font-semibold">Incluye consumo de insumos</p>
+                <p className="text-xs text-muted-foreground">
+                  Si en esta consulta se usaron materiales, puedes registrarlos y descontar stock automáticamente.
+                </p>
+              </div>
+            </label>
+
+            {includeSupplyConsumption ? (
+              <div className="space-y-3">
+                {consultationToEdit ? (
+                  <p className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
+                    En edición solo se muestra el consumo registrado. Para evitar duplicar descuentos, los nuevos egresos de stock se cargan desde una consulta nueva.
+                  </p>
+                ) : null}
+
+                {suppliesUsedDraft.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Todavía no agregaste insumos consumidos.</p>
+                ) : (
+                  suppliesUsedDraft.map((item, index) => (
+                    <div key={`${item.supplyId}-${index}`} className="grid gap-3 rounded-lg border p-3 lg:grid-cols-[1.8fr_0.7fr_1fr_auto]">
+                      <div className="space-y-1.5">
+                        <Label>Insumo</Label>
+                        <Select
+                          value={item.supplyId}
+                          onValueChange={(value) => selectSupplyRow(index, value)}
+                          disabled={Boolean(consultationToEdit)}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Seleccionar insumo" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {activeSupplies.map((supply) => (
+                              <SelectItem key={supply.id} value={supply.id}>
+                                {supply.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label>Cantidad</Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={item.quantity}
+                          onChange={(event) => updateSupplyRow(index, { quantity: Number(event.target.value) })}
+                          disabled={Boolean(consultationToEdit)}
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label>Nota</Label>
+                        <Input
+                          value={item.notes ?? ""}
+                          onChange={(event) => updateSupplyRow(index, { notes: event.target.value })}
+                          placeholder={item.unit ? `Unidad: ${item.unit}` : "Opcional"}
+                          disabled={Boolean(consultationToEdit)}
+                        />
+                      </div>
+
+                      {!consultationToEdit ? (
+                        <div className="flex items-end">
+                          <Button type="button" variant="outline" onClick={() => removeSupplyRow(index)}>
+                            Quitar
+                          </Button>
+                        </div>
+                      ) : null}
+                    </div>
+                  ))
+                )}
+
+                {!consultationToEdit ? (
+                  <div className="flex justify-start">
+                    <Button type="button" variant="outline" onClick={addSupplyRow}>
+                      Agregar insumo
+                    </Button>
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </div>

@@ -12,9 +12,13 @@ create table if not exists public.dental_consultations (
   recommendations text,
   notes text,
   odontogram jsonb not null default '[]'::jsonb,
+  supplies_used jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.dental_consultations
+add column if not exists supplies_used jsonb not null default '[]'::jsonb;
 
 create index if not exists idx_dental_consultations_clinic_date
 on public.dental_consultations (clinic_id, date desc);

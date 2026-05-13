@@ -1,4 +1,4 @@
-import type { DentalConsultation } from "@/lib/types"
+import type { DentalConsultation, DentalConsultationSupplyUsage } from "@/lib/types"
 import { normalizeDentalOdontogram } from "@/lib/dental-odontogram"
 import { getSupabaseClient } from "./client"
 
@@ -16,7 +16,35 @@ type DentalConsultationRow = {
   recommendations: string | null
   notes: string | null
   odontogram: unknown
+  supplies_used: unknown
   created_at: string
+}
+
+function normalizeSuppliesUsed(value: unknown): DentalConsultationSupplyUsage[] {
+  if (!Array.isArray(value)) return []
+  const normalized: DentalConsultationSupplyUsage[] = []
+
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue
+    const record = item as Record<string, unknown>
+    const supplyId = typeof record.supplyId === "string" ? record.supplyId : ""
+    const supplyName = typeof record.supplyName === "string" ? record.supplyName : ""
+    const quantity = typeof record.quantity === "number" ? record.quantity : Number(record.quantity ?? 0)
+    const unit = typeof record.unit === "string" ? record.unit : "unidad"
+    const notes = typeof record.notes === "string" ? record.notes : undefined
+
+    if (!supplyId || !supplyName || !Number.isFinite(quantity) || quantity <= 0) continue
+
+    normalized.push({
+      supplyId,
+      supplyName,
+      quantity,
+      unit: unit as DentalConsultationSupplyUsage["unit"],
+      notes,
+    })
+  }
+
+  return normalized
 }
 
 function mapDentalConsultationRow(row: DentalConsultationRow): DentalConsultation {
@@ -34,6 +62,7 @@ function mapDentalConsultationRow(row: DentalConsultationRow): DentalConsultatio
     recommendations: row.recommendations ?? "",
     notes: row.notes ?? "",
     odontogram: normalizeDentalOdontogram(Array.isArray(row.odontogram) ? row.odontogram : []),
+    suppliesUsed: normalizeSuppliesUsed(row.supplies_used),
     createdAt: row.created_at.slice(0, 10),
   }
 }
@@ -55,6 +84,7 @@ function mapDentalConsultationToInsert(
     recommendations: consultation.recommendations || null,
     notes: consultation.notes || null,
     odontogram: normalizeDentalOdontogram(consultation.odontogram),
+    supplies_used: consultation.suppliesUsed ?? [],
   }
 }
 
@@ -101,6 +131,7 @@ export async function updateDentalConsultationInSupabase(id: string, data: Parti
   if (data.recommendations !== undefined) payload.recommendations = data.recommendations || null
   if (data.notes !== undefined) payload.notes = data.notes || null
   if (data.odontogram !== undefined) payload.odontogram = normalizeDentalOdontogram(data.odontogram)
+  if (data.suppliesUsed !== undefined) payload.supplies_used = data.suppliesUsed
 
   if (Object.keys(payload).length === 0) return
 

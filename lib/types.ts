@@ -71,6 +71,14 @@ export interface DentalTreatmentRecord {
   createdAt: string
 }
 
+export interface DentalConsultationSupplyUsage {
+  supplyId: string
+  supplyName: string
+  quantity: number
+  unit: SupplyUnit
+  notes?: string
+}
+
 export interface DentalConsultation {
   id: string
   clinicId: string
@@ -85,6 +93,7 @@ export interface DentalConsultation {
   recommendations: string
   notes: string
   odontogram: DentalToothRecord[]
+  suppliesUsed?: DentalConsultationSupplyUsage[]
   createdAt: string
 }
 

@@ -29,6 +29,7 @@ export default function SesionesPage() {
     clinic,
     sessions,
     patients,
+    supplies,
     addSession,
     updateSession,
     deleteSession,
@@ -39,6 +40,7 @@ export default function SesionesPage() {
     deleteDentalConsultation,
     updatePatient,
     addPayment,
+    addSupplyMovement,
   } = useClinic()
   const [formOpen, setFormOpen] = useState(false)
   const [search, setSearch] = useState("")
@@ -151,9 +153,71 @@ export default function SesionesPage() {
       }
     }
 
+    const registerSupplyConsumption = async (
+      patientId: string,
+      branchId: string | undefined,
+      consultationDate: string,
+      suppliesUsed: DentalConsultationFormData["suppliesUsed"],
+    ) => {
+      if (!suppliesUsed?.length) return
+
+      const patient = patients.find((item) => item.id === patientId)
+      const patientName = patient ? `${patient.firstName} ${patient.lastName}`.trim() : "Paciente"
+      const nextStockBySupply = new Map(supplies.map((supply) => [supply.id, supply.currentStock]))
+
+      for (const item of suppliesUsed) {
+        const selectedSupply = supplies.find((supply) => supply.id === item.supplyId)
+        if (!selectedSupply) {
+          throw new Error(`No se encontro el insumo ${item.supplyName}`)
+        }
+
+        const previousStock = nextStockBySupply.get(selectedSupply.id) ?? selectedSupply.currentStock
+        if (item.quantity > previousStock) {
+          throw new Error(`No hay stock suficiente para ${selectedSupply.name}`)
+        }
+
+        const newStock = previousStock - item.quantity
+        nextStockBySupply.set(selectedSupply.id, newStock)
+
+        await addSupplyMovement({
+          supplyId: selectedSupply.id,
+          branchId: branchId ?? selectedSupply.branchId,
+          type: "egreso",
+          quantity: item.quantity,
+          previousStock,
+          newStock,
+          unitCost: selectedSupply.unitCost,
+          notes: item.notes || `Consumo en consulta ${consultationDate} - ${patientName}`,
+          date: consultationDate,
+        })
+      }
+    }
+
+    const validateSupplyConsumption = (suppliesUsed: DentalConsultationFormData["suppliesUsed"]) => {
+      if (!suppliesUsed?.length) return
+
+      const nextStockBySupply = new Map(supplies.map((supply) => [supply.id, supply.currentStock]))
+
+      for (const item of suppliesUsed) {
+        const selectedSupply = supplies.find((supply) => supply.id === item.supplyId)
+        if (!selectedSupply) {
+          throw new Error(`No se encontro el insumo ${item.supplyName}`)
+        }
+
+        const previousStock = nextStockBySupply.get(selectedSupply.id) ?? selectedSupply.currentStock
+        if (item.quantity > previousStock) {
+          throw new Error(`No hay stock suficiente para ${selectedSupply.name}`)
+        }
+
+        nextStockBySupply.set(selectedSupply.id, previousStock - item.quantity)
+      }
+    }
+
     const handleDentalSubmit = async (data: DentalConsultationFormData) => {
-      const { treatment, chargeNow, ...consultationData } = data
+      const { treatment, chargeNow, suppliesUsed, ...consultationData } = data
+      validateSupplyConsumption(suppliesUsed)
       const created = await addDentalConsultation(consultationData)
+      await registerSupplyConsumption(created.patientId, created.branchId, created.date, suppliesUsed)
       savePatientDentalState(
         created.patientId,
         created.date,
@@ -168,8 +232,8 @@ export default function SesionesPage() {
 
     const handleDentalSave = async (data: DentalConsultationFormData) => {
       if (!editingConsultation) return
-      const { treatment, chargeNow, ...consultationData } = data
-      updateDentalConsultation(editingConsultation.id, consultationData)
+      const { treatment, chargeNow, suppliesUsed, ...consultationData } = data
+      updateDentalConsultation(editingConsultation.id, { ...consultationData, suppliesUsed })
       savePatientDentalState(
         consultationData.patientId,
         consultationData.date,

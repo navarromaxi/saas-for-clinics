@@ -61,8 +61,10 @@ export function AppSidebar() {
   const pathname = usePathname()
   const { clinic, currentUser, logout } = useClinic()
   const specialty = getClinicSpecialtyConfig(clinic.clinicType)
+  const moduleOrder = specialty.enabledModules
   const visibleNavItems = navItems
     .filter((item) => clinicSupportsModule(clinic.clinicType, item.moduleId))
+    .sort((a, b) => moduleOrder.indexOf(a.moduleId) - moduleOrder.indexOf(b.moduleId))
     .map((item) => ({ ...item, title: getClinicModuleLabel(clinic.clinicType, item.moduleId) }))
   const visibleSettingsItems = settingsItems
     .filter((item) => clinicSupportsModule(clinic.clinicType, item.moduleId))
