@@ -38,7 +38,6 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
     enabledModules: [
       "dashboard",
       "patients",
-      "odontology",
       "agenda",
       "professionals",
       "sessions",
