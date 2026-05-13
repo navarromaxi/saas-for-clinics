@@ -60,6 +60,17 @@ type BackfillResponse = {
   }>
 }
 
+function getGoogleCalendarUserErrorMessage(error: unknown, fallback: string) {
+  const message = error instanceof Error ? error.message : String(error ?? "")
+  const normalized = message.toLowerCase()
+
+  if (normalized.includes("token has been expired or revoked")) {
+    return "Agenda creada pero no sincronizada con tu cuenta de Google. Reconecta la cuenta de Gmail, por favor."
+  }
+
+  return error instanceof Error ? error.message : fallback
+}
+
 function buildLocalDateTime(date: string, time: string) {
   const safeDate = date.trim()
   const safeTime = time.trim()
@@ -432,7 +443,7 @@ export default function AgendaPage() {
       const result = await syncAppointmentToGoogle(appointment, "upsert")
       toast.success(result === "synced" ? "Turno creado y sincronizado con Google" : "Turno creado")
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No se pudo crear el turno")
+      toast.error(getGoogleCalendarUserErrorMessage(error, "No se pudo crear el turno"))
     }
   }
 
