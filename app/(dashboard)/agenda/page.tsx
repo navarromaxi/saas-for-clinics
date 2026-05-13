@@ -65,7 +65,11 @@ function getGoogleCalendarUserErrorMessage(error: unknown, fallback: string) {
   const normalized = message.toLowerCase()
 
   if (normalized.includes("token has been expired or revoked")) {
-    return "Agenda creada pero no sincronizada con tu cuenta de Google. Reconecta la cuenta de Gmail, por favor."
+    if (fallback === "No se pudo crear el turno") {
+      return "Agenda creada pero no sincronizada con tu cuenta de Google. Reconecta la cuenta de Gmail, por favor."
+    }
+
+    return `${fallback}. Reconecta la cuenta de Gmail, por favor.`
   }
 
   return error instanceof Error ? error.message : fallback
@@ -177,6 +181,7 @@ export default function AgendaPage() {
         if (!cancelled) {
           setGoogleCalendars([])
           console.error("No se pudieron cargar calendarios de la sucursal", error)
+          toast.error(getGoogleCalendarUserErrorMessage(error, "No se pudieron cargar los calendarios de Google"))
         }
       })
 
@@ -217,7 +222,7 @@ export default function AgendaPage() {
       })
       toast.success(`Google Calendar conectado para ${selectedBranch.name}`)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No se pudo conectar Google Calendar")
+      toast.error(getGoogleCalendarUserErrorMessage(error, "No se pudo conectar Google Calendar"))
     } finally {
       setGoogleLoading(false)
     }
@@ -239,7 +244,7 @@ export default function AgendaPage() {
       })
       toast.success(`Google Calendar desconectado para ${selectedBranch.name}`)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No se pudo desconectar Google Calendar")
+      toast.error(getGoogleCalendarUserErrorMessage(error, "No se pudo desconectar Google Calendar"))
     } finally {
       setGoogleLoading(false)
     }
@@ -264,7 +269,7 @@ export default function AgendaPage() {
       })
       toast.success(`Calendario actualizado para ${selectedBranch.name}`)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No se pudo cambiar el calendario")
+      toast.error(getGoogleCalendarUserErrorMessage(error, "No se pudo cambiar el calendario"))
     }
   }
 
@@ -316,7 +321,7 @@ export default function AgendaPage() {
           : `No habia cambios pendientes para ${selectedBranch.name}`,
       )
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No se pudieron sincronizar los turnos previos")
+      toast.error(getGoogleCalendarUserErrorMessage(error, "No se pudieron sincronizar los turnos previos"))
     } finally {
       setGoogleLoading(false)
     }
@@ -428,7 +433,12 @@ export default function AgendaPage() {
           toast.success(result === "synced" ? "Turno actualizado y sincronizado con Google" : "Turno actualizado")
         }
       } catch (error) {
-        toast.error(error instanceof Error ? `Turno actualizado, pero Google fallo: ${error.message}` : "Turno actualizado, pero no se pudo sincronizar con Google")
+        toast.error(
+          getGoogleCalendarUserErrorMessage(
+            error,
+            "Turno actualizado, pero no se pudo sincronizar con Google",
+          ),
+        )
       }
       return
     }
@@ -463,7 +473,7 @@ export default function AgendaPage() {
           : "Turno eliminado",
       )
     } catch (error) {
-      toast.error(error instanceof Error ? `No se pudo eliminar el turno en Google: ${error.message}` : "No se pudo eliminar el turno en Google")
+      toast.error(getGoogleCalendarUserErrorMessage(error, "No se pudo eliminar el turno en Google"))
     }
   }
 
@@ -488,7 +498,12 @@ export default function AgendaPage() {
       )
       toast.success(result === "synced" ? "Solicitud aprobada y sincronizada con Google" : "Solicitud aprobada")
     } catch (error) {
-      toast.error(error instanceof Error ? `Solicitud aprobada, pero Google fallo: ${error.message}` : "Solicitud aprobada, pero no se pudo sincronizar con Google")
+      toast.error(
+        getGoogleCalendarUserErrorMessage(
+          error,
+          "Solicitud aprobada, pero no se pudo sincronizar con Google",
+        ),
+      )
     }
   }
 
