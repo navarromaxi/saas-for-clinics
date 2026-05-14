@@ -1,6 +1,7 @@
 export type SubscriptionPlan = "basic" | "premium"
 export type ClinicType = "physio" | "dental"
-export type DentalToothStatus = "sana" | "caries" | "restauracion" | "ausente" | "implante" | "endodoncia" | "corona"
+export type DentalToothStatus = "sana" | "caries" | "restauracion" | "ausente" | "implante" | "endodoncia" | "corona" | "otro"
+export type DentalToothSurface = "mesial" | "distal" | "vestibular" | "lingual" | "oclusal"
 export type DentalTreatmentStatus = "propuesto" | "aceptado" | "en_proceso" | "realizado" | "cancelado"
 export type DentalTreatmentScope = "pieza" | "cuadrante" | "arcada" | "general"
 export type SupplyCategory = "consumible" | "instrumental" | "esterilizacion" | "proteccion" | "ortodoncia" | "otros"
@@ -57,6 +58,8 @@ export interface SupplyMovement {
 export interface DentalToothRecord {
   tooth: string
   status: DentalToothStatus
+  customStatusLabel?: string
+  surfaces?: DentalToothSurface[]
   notes?: string
 }
 

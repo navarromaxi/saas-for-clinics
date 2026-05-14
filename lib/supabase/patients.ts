@@ -3,6 +3,7 @@ import { getSupabaseClient } from "./client"
 import type { DentalTreatmentRecord } from "@/lib/types"
 import { deleteDocumentFromStorage, getSignedDocumentUrl, isStoragePath } from "./storage"
 import type { DentalToothRecord } from "@/lib/types"
+import { normalizeDentalOdontogram } from "@/lib/dental-odontogram"
 
 type PatientRow = {
   id: string
@@ -104,7 +105,7 @@ function mapPatientRow(row: PatientRow, documents: Attachment[] = []): Patient {
     dentalChiefComplaint: row.dental_chief_complaint ?? "",
     dentalLastVisitDate: row.dental_last_visit_date ?? "",
     dentalHygieneLevel: row.dental_hygiene_level ?? undefined,
-    dentalOdontogram: Array.isArray(row.dental_odontogram) ? row.dental_odontogram : [],
+    dentalOdontogram: normalizeDentalOdontogram(Array.isArray(row.dental_odontogram) ? row.dental_odontogram : []),
     dentalTreatments: Array.isArray(row.dental_treatments) ? row.dental_treatments : [],
     dentalOdontogramSummary: row.dental_odontogram_summary ?? "",
     dentalTreatmentPlan: row.dental_treatment_plan ?? "",
@@ -144,7 +145,7 @@ function mapPatientToInsert(
     dental_chief_complaint: patient.dentalChiefComplaint?.trim() || null,
     dental_last_visit_date: patient.dentalLastVisitDate?.trim() || null,
     dental_hygiene_level: patient.dentalHygieneLevel ?? null,
-    dental_odontogram: patient.dentalOdontogram?.length ? patient.dentalOdontogram : null,
+    dental_odontogram: patient.dentalOdontogram?.length ? normalizeDentalOdontogram(patient.dentalOdontogram) : null,
     dental_treatments: patient.dentalTreatments?.length ? patient.dentalTreatments : null,
     dental_odontogram_summary: patient.dentalOdontogramSummary?.trim() || null,
     dental_treatment_plan: patient.dentalTreatmentPlan?.trim() || null,
@@ -347,7 +348,9 @@ export async function updatePatientInSupabase(id: string, data: Partial<Patient>
   if (data.dentalChiefComplaint !== undefined) payload.dental_chief_complaint = data.dentalChiefComplaint
   if (data.dentalLastVisitDate !== undefined) payload.dental_last_visit_date = data.dentalLastVisitDate || null
   if (data.dentalHygieneLevel !== undefined) payload.dental_hygiene_level = data.dentalHygieneLevel ?? null
-  if (data.dentalOdontogram !== undefined) payload.dental_odontogram = data.dentalOdontogram.length ? data.dentalOdontogram : null
+  if (data.dentalOdontogram !== undefined) {
+    payload.dental_odontogram = data.dentalOdontogram.length ? normalizeDentalOdontogram(data.dentalOdontogram) : null
+  }
   if (data.dentalTreatments !== undefined) payload.dental_treatments = data.dentalTreatments.length ? data.dentalTreatments : null
   if (data.dentalOdontogramSummary !== undefined) payload.dental_odontogram_summary = data.dentalOdontogramSummary
   if (data.dentalTreatmentPlan !== undefined) payload.dental_treatment_plan = data.dentalTreatmentPlan

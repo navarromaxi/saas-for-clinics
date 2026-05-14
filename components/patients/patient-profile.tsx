@@ -26,6 +26,7 @@ import { getSessionCategory, getSessionSubcategory } from "@/lib/session-taxonom
 import { DentalRecordSummary } from "./dental-record-summary"
 import { DentalOdontogramEditor } from "./dental-odontogram-editor"
 import { DentalTreatmentPlanner } from "./dental-treatment-planner"
+import { getDentalToothStatusDisplayLabel } from "@/lib/dental-odontogram"
 
 interface PatientProfileProps {
   patient: Patient
@@ -231,7 +232,7 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
                     (record) => `
                       <tr>
                         <td>${escapeHtml(record.tooth)}</td>
-                        <td>${escapeHtml(record.status)}</td>
+                        <td>${escapeHtml(getDentalToothStatusDisplayLabel(record))}</td>
                         <td>${record.notes ? escapeHtml(record.notes) : "-"}</td>
                       </tr>`,
                   )

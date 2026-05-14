@@ -2,7 +2,13 @@
 
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { getDentalToothStatusMeta, normalizeDentalOdontogram, summarizeDentalOdontogram } from "@/lib/dental-odontogram"
+import {
+  formatDentalToothRecord,
+  getDentalToothStatusDisplayLabel,
+  getDentalToothStatusMeta,
+  normalizeDentalOdontogram,
+  summarizeDentalOdontogram,
+} from "@/lib/dental-odontogram"
 import { getDentalTreatmentBudgetTotal, normalizeDentalTreatments } from "@/lib/dental-treatments"
 import type { Patient } from "@/lib/types"
 
@@ -62,7 +68,7 @@ export function DentalRecordSummary({ patient }: { patient: Patient }) {
                 const meta = getDentalToothStatusMeta(record.status)
                 return (
                   <Badge key={record.tooth} variant="outline" className={meta?.badgeClassName}>
-                    {record.tooth}: {meta?.label ?? record.status}
+                    {formatDentalToothRecord(record)}: {getDentalToothStatusDisplayLabel(record)}
                   </Badge>
                 )
               })
