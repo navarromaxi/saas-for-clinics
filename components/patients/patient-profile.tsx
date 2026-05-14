@@ -712,11 +712,17 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
                           <p className="text-sm font-semibold">
                             {formatSafeDate(consultation.date)} - {consultation.type}
                           </p>
-                          <p className="text-xs text-muted-foreground">
-                            {consultation.professionalName || "Sin profesional cargado"}
-                          </p>
+                          <div className="mt-1 flex flex-wrap gap-3 text-xs text-muted-foreground">
+                            <span>{consultation.professionalName || "Sin profesional cargado"}</span>
+                            <span>{branches.find((branch) => branch.id === consultation.branchId)?.name ?? "Sin sucursal"}</span>
+                          </div>
                         </div>
-                        <Badge variant="secondary">{consultation.odontogram.length} piezas registradas</Badge>
+                        <div className="flex flex-col items-end gap-2">
+                          <Badge variant="secondary">{consultation.odontogram.length} piezas registradas</Badge>
+                          {consultation.suppliesUsed?.length ? (
+                            <Badge variant="outline">{consultation.suppliesUsed.length} insumos usados</Badge>
+                          ) : null}
+                        </div>
                       </div>
 
                       {consultation.chiefComplaint ? (
@@ -737,6 +743,58 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
                         <div>
                           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Procedimientos</p>
                           <p className="text-sm">{consultation.procedures}</p>
+                        </div>
+                      ) : null}
+
+                      {consultation.treatment ? (
+                        <div className="rounded-lg border bg-muted/20 p-3">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tratamiento asociado</p>
+                              <p className="text-sm font-medium">
+                                {consultation.treatment.planName}
+                                {consultation.treatment.tooth ? ` - pieza ${consultation.treatment.tooth}` : ""}
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              <Badge variant="outline">{consultation.treatment.status}</Badge>
+                              <Badge variant="secondary">${consultation.treatment.amount.toLocaleString("es-AR")}</Badge>
+                            </div>
+                          </div>
+
+                          {consultation.treatment.notes ? (
+                            <p className="mt-2 text-sm text-muted-foreground">{consultation.treatment.notes}</p>
+                          ) : null}
+
+                          {consultation.paymentSummary ? (
+                            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                              <div className="rounded-md border bg-background px-3 py-2">
+                                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Cobrado</p>
+                                <p className="text-sm font-medium text-emerald-700">
+                                  ${consultation.paymentSummary.chargedAmount.toLocaleString("es-AR")}
+                                </p>
+                              </div>
+                              <div className="rounded-md border bg-background px-3 py-2">
+                                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Pendiente</p>
+                                <p className="text-sm font-medium text-amber-700">
+                                  ${consultation.paymentSummary.pendingAmount.toLocaleString("es-AR")}
+                                </p>
+                              </div>
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : null}
+
+                      {consultation.suppliesUsed?.length ? (
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Insumos utilizados</p>
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            {consultation.suppliesUsed.map((item, index) => (
+                              <Badge key={`${consultation.id}-${item.supplyId}-${index}`} variant="outline" className="max-w-full whitespace-normal text-left">
+                                {item.supplyName} · {item.quantity} {item.unit}
+                              </Badge>
+                            ))}
+                          </div>
                         </div>
                       ) : null}
 

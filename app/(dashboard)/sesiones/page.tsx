@@ -19,7 +19,15 @@ import { buildDentalPaymentDescription } from "@/lib/dental-treatment-payments"
 import { normalizeDentalTreatments } from "@/lib/dental-treatments"
 import { getClinicSpecialtyConfig } from "@/lib/clinic-specialties"
 import { useClinic } from "@/lib/store"
-import type { Attachment, DentalConsultation, Session, SessionMeasurement } from "@/lib/types"
+import type {
+  Attachment,
+  DentalConsultation,
+  DentalConsultationPaymentSummary,
+  DentalConsultationTreatment,
+  Payment,
+  Session,
+  SessionMeasurement,
+} from "@/lib/types"
 
 export default function SesionesPage() {
   const PAGE_SIZE = 10
@@ -40,7 +48,10 @@ export default function SesionesPage() {
     deleteDentalConsultation,
     updatePatient,
     addPayment,
+    updatePayment,
+    deletePayment,
     addSupplyMovement,
+    payments,
   } = useClinic()
   const [formOpen, setFormOpen] = useState(false)
   const [search, setSearch] = useState("")
@@ -102,54 +113,157 @@ export default function SesionesPage() {
     }
 
     const syncConsultationTreatment = (
-      patientId: string,
-      branchId: string | undefined,
-      treatment: {
-        planId?: string
-        planName: string
-        tooth?: string
-        amount: number
-        notes?: string
-        status: "aceptado" | "realizado"
-      } | undefined,
-      chargeNow: boolean,
-    ) => {
-      if (!treatment) return
+      consultation: Pick<DentalConsultation, "id" | "patientId" | "branchId" | "date" | "treatment" | "paymentSummary">,
+      treatment: DentalConsultationFormData["treatment"],
+      chargedAmount = 0,
+    ): {
+      treatment?: DentalConsultationTreatment
+      paymentSummary?: DentalConsultationPaymentSummary
+    } => {
+      const patient = patients.find((item) => item.id === consultation.patientId)
+      if (!patient) return {}
 
-      const patient = patients.find((item) => item.id === patientId)
-      if (!patient) return
+      const existingTreatments = normalizeDentalTreatments(patient.dentalTreatments)
+      const existingTreatmentId = consultation.treatment?.linkedTreatmentId
+      const existingPaidPayment = consultation.paymentSummary?.paidPaymentId
+        ? payments.find((payment) => payment.id === consultation.paymentSummary?.paidPaymentId)
+        : undefined
+      const existingPendingPayment = consultation.paymentSummary?.pendingPaymentId
+        ? payments.find((payment) => payment.id === consultation.paymentSummary?.pendingPaymentId)
+        : undefined
 
-      const nextTreatment = {
-        id: `dt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      if (!treatment) {
+        if (existingTreatmentId) {
+          updatePatient(consultation.patientId, {
+            clinicId: clinic.id,
+            dentalTreatments: existingTreatments.filter((item) => item.id !== existingTreatmentId),
+          })
+        }
+
+        if (consultation.paymentSummary?.paidPaymentId) {
+          deletePayment(consultation.paymentSummary.paidPaymentId)
+        }
+
+        if (consultation.paymentSummary?.pendingPaymentId) {
+          deletePayment(consultation.paymentSummary.pendingPaymentId)
+        }
+
+        return {}
+      }
+
+      const treatmentId = existingTreatmentId ?? `dt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+      const normalizedChargedAmount = Math.max(0, Math.min(chargedAmount, treatment.amount))
+      const pendingAmount = Math.max(treatment.amount - normalizedChargedAmount, 0)
+      const treatmentStatus: DentalConsultationTreatment["status"] =
+        normalizedChargedAmount >= treatment.amount
+          ? "realizado"
+          : normalizedChargedAmount > 0
+            ? "en_proceso"
+            : "aceptado"
+
+      const persistedTreatment = {
+        linkedTreatmentId: treatmentId,
         planId: treatment.planId,
         planName: treatment.planName,
         tooth: treatment.tooth,
-        status: treatment.status,
         amount: treatment.amount,
         notes: treatment.notes,
-        createdAt: new Date().toISOString().slice(0, 10),
+        status: treatmentStatus,
+      } satisfies DentalConsultationTreatment
+
+      const treatmentRecord = {
+        id: treatmentId,
+        planId: treatment.planId,
+        planName: treatment.planName,
+        tooth: treatment.tooth,
+        amount: treatment.amount,
+        notes: treatment.notes,
+        status: treatmentStatus,
+        createdAt:
+          existingTreatments.find((item) => item.id === treatmentId)?.createdAt ??
+          new Date().toISOString().slice(0, 10),
       }
 
-      const existingTreatments = normalizeDentalTreatments(patient.dentalTreatments)
-      updatePatient(patientId, {
+      updatePatient(consultation.patientId, {
         clinicId: clinic.id,
-        dentalTreatments: [nextTreatment, ...existingTreatments],
+        dentalTreatments: [
+          treatmentRecord,
+          ...existingTreatments.filter((item) => item.id !== treatmentId),
+        ],
       })
 
-      if (branchId) {
-        const patientName = `${patient.firstName} ${patient.lastName}`.trim()
-        addPayment({
-          patientId,
-          branchId,
+      if (!consultation.branchId) {
+        return {
+          treatment: persistedTreatment,
+          paymentSummary: {
+            chargedAmount: normalizedChargedAmount,
+            pendingAmount,
+            paidPaymentId: existingPaidPayment?.id,
+            pendingPaymentId: existingPendingPayment?.id,
+          },
+        }
+      }
+
+      const patientName = `${patient.firstName} ${patient.lastName}`.trim()
+      const description = buildDentalPaymentDescription([treatmentRecord], patientName)
+      const upsertLinkedPayment = (
+        existingPayment: Payment | undefined,
+        amount: number,
+        status: Payment["status"],
+      ) => {
+        if (existingPayment) {
+          updatePayment(existingPayment.id, {
+            patientId: consultation.patientId,
+            branchId: consultation.branchId,
+            paymentKind: "individual",
+            amount,
+            status,
+            date: consultation.date,
+            description,
+            dentalTreatmentIds: [treatmentId],
+          })
+          return existingPayment.id
+        }
+
+        return addPayment({
+          patientId: consultation.patientId,
+          branchId: consultation.branchId,
           paymentKind: "individual",
-          amount: nextTreatment.amount,
+          amount,
           method: "efectivo",
-          status: chargeNow ? "pagado" : "pendiente",
-          date: new Date().toISOString().slice(0, 10),
-          description: buildDentalPaymentDescription([nextTreatment], patientName),
-          dentalTreatmentIds: [nextTreatment.id],
+          status,
+          date: consultation.date,
+          description,
+          dentalTreatmentIds: [treatmentId],
           attachments: [],
-        })
+        }).id
+      }
+
+      let paidPaymentId = existingPaidPayment?.id
+      let pendingPaymentId = existingPendingPayment?.id
+
+      if (normalizedChargedAmount > 0) {
+        paidPaymentId = upsertLinkedPayment(existingPaidPayment, normalizedChargedAmount, "pagado")
+      } else if (existingPaidPayment) {
+        deletePayment(existingPaidPayment.id)
+        paidPaymentId = undefined
+      }
+
+      if (pendingAmount > 0) {
+        pendingPaymentId = upsertLinkedPayment(existingPendingPayment, pendingAmount, "pendiente")
+      } else if (existingPendingPayment) {
+        deletePayment(existingPendingPayment.id)
+        pendingPaymentId = undefined
+      }
+
+      return {
+        treatment: persistedTreatment,
+        paymentSummary: {
+          chargedAmount: normalizedChargedAmount,
+          pendingAmount,
+          paidPaymentId,
+          pendingPaymentId,
+        },
       }
     }
 
@@ -214,10 +328,18 @@ export default function SesionesPage() {
     }
 
     const handleDentalSubmit = async (data: DentalConsultationFormData) => {
-      const { treatment, chargeNow, suppliesUsed, ...consultationData } = data
+      const { treatment, chargeNow, chargedAmount, suppliesUsed, ...consultationData } = data
       validateSupplyConsumption(suppliesUsed)
-      const created = await addDentalConsultation(consultationData)
+      const created = await addDentalConsultation({
+        ...consultationData,
+        treatment,
+        suppliesUsed,
+      })
       await registerSupplyConsumption(created.patientId, created.branchId, created.date, suppliesUsed)
+      const linkedData = syncConsultationTreatment(created, treatment, chargedAmount ?? 0)
+      if (linkedData.treatment || linkedData.paymentSummary) {
+        updateDentalConsultation(created.id, linkedData)
+      }
       savePatientDentalState(
         created.patientId,
         created.date,
@@ -226,14 +348,19 @@ export default function SesionesPage() {
         created.recommendations,
         created.odontogram,
       )
-      syncConsultationTreatment(created.patientId, created.branchId, treatment, chargeNow)
       toast.success(chargeNow ? "Consulta, tratamiento y cobro registrados" : treatment ? "Consulta, tratamiento y cobro pendiente registrados" : "Consulta odontológica registrada")
     }
 
     const handleDentalSave = async (data: DentalConsultationFormData) => {
       if (!editingConsultation) return
-      const { treatment, chargeNow, suppliesUsed, ...consultationData } = data
-      updateDentalConsultation(editingConsultation.id, { ...consultationData, suppliesUsed })
+      const { treatment, chargeNow, chargedAmount, suppliesUsed, ...consultationData } = data
+      const linkedData = syncConsultationTreatment(editingConsultation, treatment, chargedAmount ?? 0)
+      updateDentalConsultation(editingConsultation.id, {
+        ...consultationData,
+        treatment: linkedData.treatment,
+        paymentSummary: linkedData.paymentSummary,
+        suppliesUsed,
+      })
       savePatientDentalState(
         consultationData.patientId,
         consultationData.date,
@@ -242,7 +369,6 @@ export default function SesionesPage() {
         consultationData.recommendations,
         consultationData.odontogram,
       )
-      syncConsultationTreatment(consultationData.patientId, consultationData.branchId, treatment, chargeNow)
       setEditingConsultation(null)
       toast.success(chargeNow ? "Consulta actualizada y cobro registrado" : treatment ? "Consulta actualizada, tratamiento y cobro pendiente agregados" : "Consulta odontológica actualizada")
     }
@@ -298,6 +424,10 @@ export default function SesionesPage() {
           confirmLabel="Eliminar"
           onConfirm={() => {
             if (deleteId) {
+              const consultationToDelete = dentalConsultations.find((item) => item.id === deleteId)
+              if (consultationToDelete) {
+                syncConsultationTreatment(consultationToDelete, undefined, 0)
+              }
               deleteDentalConsultation(deleteId)
               toast.success("Consulta eliminada")
               setDeleteId(null)

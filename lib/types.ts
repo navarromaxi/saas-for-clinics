@@ -79,6 +79,23 @@ export interface DentalConsultationSupplyUsage {
   notes?: string
 }
 
+export interface DentalConsultationTreatment {
+  linkedTreatmentId?: string
+  planId?: string
+  planName: string
+  tooth?: string
+  amount: number
+  notes?: string
+  status: "aceptado" | "en_proceso" | "realizado"
+}
+
+export interface DentalConsultationPaymentSummary {
+  chargedAmount: number
+  pendingAmount: number
+  paidPaymentId?: string
+  pendingPaymentId?: string
+}
+
 export interface DentalConsultation {
   id: string
   clinicId: string
@@ -93,6 +110,8 @@ export interface DentalConsultation {
   recommendations: string
   notes: string
   odontogram: DentalToothRecord[]
+  treatment?: DentalConsultationTreatment
+  paymentSummary?: DentalConsultationPaymentSummary
   suppliesUsed?: DentalConsultationSupplyUsage[]
   createdAt: string
 }

@@ -24,7 +24,12 @@ import { normalizeDentalOdontogram } from "@/lib/dental-odontogram"
 import { planRequiresTooth } from "@/lib/dental-plan-catalog"
 import { createDentalTreatmentFromPlan } from "@/lib/dental-treatments"
 import { useClinic } from "@/lib/store"
-import type { BillingPlan, DentalConsultation, DentalConsultationSupplyUsage, DentalToothRecord } from "@/lib/types"
+import type {
+  BillingPlan,
+  DentalConsultation,
+  DentalConsultationSupplyUsage,
+  DentalToothRecord,
+} from "@/lib/types"
 import { toast } from "sonner"
 
 const dentalConsultationSchema = z.object({
@@ -54,15 +59,17 @@ type DentalConsultationFormValues = z.infer<typeof dentalConsultationSchema>
 export type DentalConsultationFormData = DentalConsultationFormValues & {
   odontogram: DentalToothRecord[]
   treatment?: {
+    linkedTreatmentId?: string
     planId?: string
     planName: string
     tooth?: string
     amount: number
     notes?: string
-    status: "aceptado" | "realizado"
+    status: "aceptado" | "en_proceso" | "realizado"
   }
   suppliesUsed?: DentalConsultationSupplyUsage[]
   chargeNow: boolean
+  chargedAmount?: number
 }
 
 interface DentalConsultationFormProps {
@@ -128,6 +135,7 @@ export function DentalConsultationForm({
   const [treatmentTooth, setTreatmentTooth] = useState("")
   const [treatmentAmount, setTreatmentAmount] = useState("")
   const [treatmentNotes, setTreatmentNotes] = useState("")
+  const [chargedAmount, setChargedAmount] = useState("")
   const [suppliesUsedDraft, setSuppliesUsedDraft] = useState<DentalConsultationSupplyUsage[]>([])
 
   const {
@@ -187,16 +195,28 @@ export function DentalConsultationForm({
         ? normalizeDentalOdontogram(consultationToEdit.odontogram)
         : normalizeDentalOdontogram(initialPatient?.dentalOdontogram),
     )
-    setIncludeTreatment(false)
+    setIncludeTreatment(Boolean(consultationToEdit?.treatment))
     setIncludeSupplyConsumption(Boolean(consultationToEdit?.suppliesUsed?.length))
-    setChargeNow(false)
-    setTreatmentPlanId("")
-    setTreatmentName("")
-    setTreatmentTooth("")
-    setTreatmentAmount("")
-    setTreatmentNotes("")
+    setChargeNow((consultationToEdit?.paymentSummary?.chargedAmount ?? 0) > 0)
+    setTreatmentPlanId(consultationToEdit?.treatment?.planId ?? "")
+    setTreatmentName(consultationToEdit?.treatment?.planName ?? "")
+    setTreatmentTooth(consultationToEdit?.treatment?.tooth ?? "")
+    setTreatmentAmount(consultationToEdit?.treatment ? String(consultationToEdit.treatment.amount) : "")
+    setTreatmentNotes(consultationToEdit?.treatment?.notes ?? "")
+    setChargedAmount(consultationToEdit?.paymentSummary ? String(consultationToEdit.paymentSummary.chargedAmount) : "")
     setSuppliesUsedDraft(consultationToEdit?.suppliesUsed ?? [])
   }, [activeBranches, consultationToEdit, initialPatientId, open, patients, reset])
+
+  useEffect(() => {
+    if (!chargeNow) {
+      setChargedAmount("")
+      return
+    }
+
+    if (!chargedAmount.trim() && treatmentAmount.trim()) {
+      setChargedAmount(treatmentAmount)
+    }
+  }, [chargeNow, chargedAmount, treatmentAmount])
 
   useEffect(() => {
     if (!open || consultationToEdit) return
@@ -227,6 +247,7 @@ export function DentalConsultationForm({
   const handleFormSubmit = async (data: DentalConsultationFormValues) => {
     let treatment: DentalConsultationFormData["treatment"] | undefined
     let suppliesUsed: DentalConsultationSupplyUsage[] | undefined
+    let normalizedChargedAmount = 0
 
     if (includeTreatment) {
       const trimmedTreatmentName = treatmentName.trim()
@@ -247,13 +268,33 @@ export function DentalConsultationForm({
         return
       }
 
+      if (chargeNow) {
+        normalizedChargedAmount = Number(chargedAmount)
+
+        if (!Number.isFinite(normalizedChargedAmount) || normalizedChargedAmount <= 0) {
+          toast.error("Ingresa un monto válido para cobrar en esta consulta")
+          return
+        }
+
+        if (normalizedChargedAmount > numericAmount) {
+          toast.error("El cobro no puede ser mayor al monto total del tratamiento")
+          return
+        }
+      }
+
       treatment = {
+        linkedTreatmentId: consultationToEdit?.treatment?.linkedTreatmentId,
         planId: treatmentPlanId || undefined,
         planName: trimmedTreatmentName,
         tooth: treatmentTooth.trim() || undefined,
         amount: numericAmount,
         notes: treatmentNotes.trim() || undefined,
-        status: chargeNow ? "realizado" : "aceptado",
+        status:
+          normalizedChargedAmount >= numericAmount
+            ? "realizado"
+            : normalizedChargedAmount > 0
+              ? "en_proceso"
+              : "aceptado",
       }
     }
 
@@ -286,6 +327,7 @@ export function DentalConsultationForm({
       treatment,
       suppliesUsed,
       chargeNow,
+      chargedAmount: normalizedChargedAmount,
     })
 
     reset(getDefaultValues(activeBranches[0]?.id, null, initialPatientId))
@@ -299,6 +341,7 @@ export function DentalConsultationForm({
     setTreatmentTooth("")
     setTreatmentAmount("")
     setTreatmentNotes("")
+    setChargedAmount("")
     setSuppliesUsedDraft([])
     onOpenChange(false)
   }
@@ -525,6 +568,22 @@ export function DentalConsultationForm({
                     </p>
                   </div>
                 </label>
+                {chargeNow ? (
+                  <div className="space-y-1.5">
+                    <Label>Monto cobrado ahora</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={chargedAmount}
+                      onChange={(event) => setChargedAmount(event.target.value)}
+                      placeholder="0"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Si cobras menos que el total, el saldo restante se generará automáticamente como pendiente en Pagos.
+                    </p>
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </div>

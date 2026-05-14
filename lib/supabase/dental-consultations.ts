@@ -1,4 +1,9 @@
-import type { DentalConsultation, DentalConsultationSupplyUsage } from "@/lib/types"
+import type {
+  DentalConsultation,
+  DentalConsultationPaymentSummary,
+  DentalConsultationSupplyUsage,
+  DentalConsultationTreatment,
+} from "@/lib/types"
 import { normalizeDentalOdontogram } from "@/lib/dental-odontogram"
 import { getSupabaseClient } from "./client"
 
@@ -16,8 +21,49 @@ type DentalConsultationRow = {
   recommendations: string | null
   notes: string | null
   odontogram: unknown
+  treatment: unknown
+  payment_summary: unknown
   supplies_used: unknown
   created_at: string
+}
+
+function normalizeConsultationTreatment(value: unknown): DentalConsultationTreatment | undefined {
+  if (!value || typeof value !== "object") return undefined
+
+  const record = value as Record<string, unknown>
+  const planName = typeof record.planName === "string" ? record.planName.trim() : ""
+  const amount = typeof record.amount === "number" ? record.amount : Number(record.amount ?? 0)
+  const status = typeof record.status === "string" ? record.status : "aceptado"
+
+  if (!planName || !Number.isFinite(amount) || amount <= 0) return undefined
+  if (status !== "aceptado" && status !== "en_proceso" && status !== "realizado") return undefined
+
+  return {
+    linkedTreatmentId: typeof record.linkedTreatmentId === "string" ? record.linkedTreatmentId : undefined,
+    planId: typeof record.planId === "string" ? record.planId : undefined,
+    planName,
+    tooth: typeof record.tooth === "string" && record.tooth.trim() ? record.tooth.trim() : undefined,
+    amount,
+    notes: typeof record.notes === "string" && record.notes.trim() ? record.notes.trim() : undefined,
+    status,
+  }
+}
+
+function normalizePaymentSummary(value: unknown): DentalConsultationPaymentSummary | undefined {
+  if (!value || typeof value !== "object") return undefined
+
+  const record = value as Record<string, unknown>
+  const chargedAmount = typeof record.chargedAmount === "number" ? record.chargedAmount : Number(record.chargedAmount ?? 0)
+  const pendingAmount = typeof record.pendingAmount === "number" ? record.pendingAmount : Number(record.pendingAmount ?? 0)
+
+  if (!Number.isFinite(chargedAmount) || !Number.isFinite(pendingAmount)) return undefined
+
+  return {
+    chargedAmount,
+    pendingAmount,
+    paidPaymentId: typeof record.paidPaymentId === "string" ? record.paidPaymentId : undefined,
+    pendingPaymentId: typeof record.pendingPaymentId === "string" ? record.pendingPaymentId : undefined,
+  }
 }
 
 function normalizeSuppliesUsed(value: unknown): DentalConsultationSupplyUsage[] {
@@ -62,6 +108,8 @@ function mapDentalConsultationRow(row: DentalConsultationRow): DentalConsultatio
     recommendations: row.recommendations ?? "",
     notes: row.notes ?? "",
     odontogram: normalizeDentalOdontogram(Array.isArray(row.odontogram) ? row.odontogram : []),
+    treatment: normalizeConsultationTreatment(row.treatment),
+    paymentSummary: normalizePaymentSummary(row.payment_summary),
     suppliesUsed: normalizeSuppliesUsed(row.supplies_used),
     createdAt: row.created_at.slice(0, 10),
   }
@@ -84,6 +132,8 @@ function mapDentalConsultationToInsert(
     recommendations: consultation.recommendations || null,
     notes: consultation.notes || null,
     odontogram: normalizeDentalOdontogram(consultation.odontogram),
+    treatment: consultation.treatment ?? null,
+    payment_summary: consultation.paymentSummary ?? null,
     supplies_used: consultation.suppliesUsed ?? [],
   }
 }
@@ -131,6 +181,8 @@ export async function updateDentalConsultationInSupabase(id: string, data: Parti
   if (data.recommendations !== undefined) payload.recommendations = data.recommendations || null
   if (data.notes !== undefined) payload.notes = data.notes || null
   if (data.odontogram !== undefined) payload.odontogram = normalizeDentalOdontogram(data.odontogram)
+  if (data.treatment !== undefined) payload.treatment = data.treatment ?? null
+  if (data.paymentSummary !== undefined) payload.payment_summary = data.paymentSummary ?? null
   if (data.suppliesUsed !== undefined) payload.supplies_used = data.suppliesUsed
 
   if (Object.keys(payload).length === 0) return

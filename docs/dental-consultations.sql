@@ -12,10 +12,18 @@ create table if not exists public.dental_consultations (
   recommendations text,
   notes text,
   odontogram jsonb not null default '[]'::jsonb,
+  treatment jsonb,
+  payment_summary jsonb,
   supplies_used jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.dental_consultations
+add column if not exists treatment jsonb;
+
+alter table public.dental_consultations
+add column if not exists payment_summary jsonb;
 
 alter table public.dental_consultations
 add column if not exists supplies_used jsonb not null default '[]'::jsonb;
