@@ -1,7 +1,10 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { CheckCircle2, Plus, ReceiptText, Save, Trash2 } from "lucide-react"
+import { format } from "date-fns"
+import { es } from "date-fns/locale"
+import { jsPDF } from "jspdf"
+import { CheckCircle2, FileDown, Plus, ReceiptText, Save, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -44,7 +47,7 @@ const emptyDraft: DraftTreatment = {
 }
 
 export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps) {
-  const { billingPlans, updatePatient, addPayment, payments, branches } = useClinic()
+  const { clinic, billingPlans, updatePatient, addPayment, payments, branches } = useClinic()
   const [treatments, setTreatments] = useState(() => normalizeDentalTreatments(patient.dentalTreatments))
   const [draft, setDraft] = useState<DraftTreatment>(emptyDraft)
 
@@ -74,6 +77,28 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
     .filter((option) => option.total > 0)
 
   const resetDraft = () => setDraft(emptyDraft)
+
+  const loadImageDataUrl = async (src: string) => {
+    const response = await fetch(src)
+    if (!response.ok) {
+      throw new Error("No se pudo descargar el logo")
+    }
+
+    const blob = await response.blob()
+
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onloadend = () => {
+        if (typeof reader.result === "string") {
+          resolve(reader.result)
+          return
+        }
+        reject(new Error("No se pudo leer el logo"))
+      }
+      reader.onerror = () => reject(new Error("No se pudo leer el logo"))
+      reader.readAsDataURL(blob)
+    })
+  }
 
   const handleSelectPlan = (planId: string) => {
     const plan = treatmentCatalog.find((item) => item.id === planId)
@@ -129,6 +154,220 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
     setTreatments((prev) => prev.filter((item) => item.id !== id))
   }
 
+  const handleExportProposal = async () => {
+    const proposalTreatments = treatments.filter((item) => item.status !== "cancelado")
+
+    if (proposalTreatments.length === 0) {
+      toast.error("Agrega al menos un tratamiento activo para emitir la propuesta")
+      return
+    }
+
+    const patientName = `${patient.firstName} ${patient.lastName}`.trim()
+    const patientAge = (() => {
+      const birthDate = new Date(`${patient.dateOfBirth}T12:00:00`)
+      if (Number.isNaN(birthDate.getTime())) return undefined
+      const diffMs = Date.now() - birthDate.getTime()
+      return Math.max(0, Math.floor(diffMs / (365.25 * 24 * 60 * 60 * 1000)))
+    })()
+    const totalAmount = proposalTreatments.reduce((sum, item) => sum + item.amount, 0)
+    const acceptedCount = proposalTreatments.filter((item) => item.status === "aceptado" || item.status === "en_proceso" || item.status === "realizado").length
+    const proposalDate = format(new Date(), "dd MMM yyyy", { locale: es })
+    const proposalCode = `PROP-${format(new Date(), "yyyyMMdd-HHmm")}`
+    const pdf = new jsPDF({
+      orientation: "portrait",
+      unit: "mm",
+      format: "a4",
+    })
+
+    const drawWrappedText = (text: string, x: number, y: number, width: number, lineHeight = 5) => {
+      const lines = pdf.splitTextToSize(text, width)
+      pdf.text(lines, x, y)
+      return y + lines.length * lineHeight
+    }
+
+    const drawSummaryCard = (x: number, title: string, value: string, tone: "teal" | "slate" | "sky") => {
+      const tones = {
+        teal: { fill: [240, 253, 250] as const, text: [15, 118, 110] as const },
+        slate: { fill: [248, 250, 252] as const, text: [51, 65, 85] as const },
+        sky: { fill: [240, 249, 255] as const, text: [3, 105, 161] as const },
+      } as const
+      const palette = tones[tone]
+      pdf.setFillColor(palette.fill[0], palette.fill[1], palette.fill[2])
+      pdf.roundedRect(x, 66, 54, 18, 4, 4, "F")
+      pdf.setFont("helvetica", "bold")
+      pdf.setFontSize(9)
+      pdf.setTextColor(100, 116, 139)
+      pdf.text(title, x + 4, 73)
+      pdf.setFontSize(15)
+      pdf.setTextColor(palette.text[0], palette.text[1], palette.text[2])
+      pdf.text(value, x + 4, 80)
+    }
+
+    pdf.setFillColor(248, 250, 252)
+    pdf.rect(0, 0, 210, 297, "F")
+    pdf.setFillColor(15, 118, 110)
+    pdf.roundedRect(12, 12, 186, 36, 8, 8, "F")
+
+    if (clinic.logo) {
+      try {
+        const imageDataUrl = await loadImageDataUrl(clinic.logo)
+        pdf.addImage(imageDataUrl, "PNG", 18, 18, 18, 18)
+      } catch {
+        pdf.setFillColor(255, 255, 255)
+        pdf.roundedRect(18, 18, 18, 18, 4, 4, "F")
+        pdf.setFont("helvetica", "bold")
+        pdf.setFontSize(14)
+        pdf.setTextColor(15, 118, 110)
+        pdf.text((clinic.name || "C").slice(0, 1).toUpperCase(), 27, 30.5, { align: "center" })
+      }
+    } else {
+      pdf.setFillColor(255, 255, 255)
+      pdf.roundedRect(18, 18, 18, 18, 4, 4, "F")
+      pdf.setFont("helvetica", "bold")
+      pdf.setFontSize(14)
+      pdf.setTextColor(15, 118, 110)
+      pdf.text((clinic.name || "C").slice(0, 1).toUpperCase(), 27, 30.5, { align: "center" })
+    }
+
+    pdf.setFont("helvetica", "bold")
+    pdf.setFontSize(20)
+    pdf.setTextColor(255, 255, 255)
+    pdf.text("Propuesta de tratamiento", 42, 26)
+    pdf.setFont("helvetica", "normal")
+    pdf.setFontSize(10)
+    pdf.text(clinic.name || "Clinica dental", 42, 33)
+    pdf.text(proposalCode, 42, 39)
+
+    pdf.setTextColor(226, 232, 240)
+    pdf.text(proposalDate, 190, 24, { align: "right" })
+    pdf.text(clinic.phone || "Telefono no registrado", 190, 31, { align: "right" })
+    pdf.text(clinic.email || "Email no registrado", 190, 38, { align: "right" })
+
+    pdf.setDrawColor(226, 232, 240)
+    pdf.setFillColor(255, 255, 255)
+    pdf.roundedRect(12, 54, 186, 34, 6, 6, "FD")
+    pdf.setFont("helvetica", "bold")
+    pdf.setFontSize(10)
+    pdf.setTextColor(100, 116, 139)
+    pdf.text("Paciente", 18, 63)
+    pdf.text("Documento", 88, 63)
+    pdf.text("Telefono", 138, 63)
+    pdf.setFont("helvetica", "normal")
+    pdf.setFontSize(12)
+    pdf.setTextColor(15, 23, 42)
+    pdf.text(patientName || "Paciente sin nombre", 18, 70)
+    pdf.text(patient.cedula || "No registrado", 88, 70)
+    pdf.text(patient.phone || "No registrado", 138, 70)
+    pdf.setFont("helvetica", "bold")
+    pdf.setFontSize(10)
+    pdf.setTextColor(100, 116, 139)
+    pdf.text("Edad", 18, 80)
+    pdf.text("Email", 48, 80)
+    pdf.text("Motivo", 138, 80)
+    pdf.setFont("helvetica", "normal")
+    pdf.setFontSize(11)
+    pdf.setTextColor(15, 23, 42)
+    pdf.text(patientAge !== undefined ? `${patientAge} anos` : "No registrada", 18, 86)
+    pdf.text(patient.email || "No registrado", 48, 86)
+    drawWrappedText(patient.dentalChiefComplaint || patient.diagnosis || "Sin motivo registrado", 138, 86, 48, 4.5)
+
+    drawSummaryCard(12, "Tratamientos", String(proposalTreatments.length), "slate")
+    drawSummaryCard(72, "Aceptados o activos", String(acceptedCount), "sky")
+    drawSummaryCard(132, "Total propuesto", `$${totalAmount.toLocaleString("es-AR")}`, "teal")
+
+    let cursorY = 96
+    pdf.setFont("helvetica", "bold")
+    pdf.setFontSize(13)
+    pdf.setTextColor(15, 23, 42)
+    pdf.text("Detalle del plan", 12, cursorY)
+    cursorY += 7
+
+    proposalTreatments.forEach((treatment, index) => {
+      const statusMeta = getDentalTreatmentStatusMeta(treatment.status)
+      const pieceLabel = treatment.tooth ? `Pieza ${treatment.tooth}` : "Tratamiento general"
+      const notes = treatment.notes?.trim() || "Sin observaciones adicionales"
+      const descriptionLines = pdf.splitTextToSize(notes, 112)
+      const cardHeight = Math.max(22, 16 + descriptionLines.length * 5)
+
+      if (cursorY + cardHeight > 252) {
+        pdf.addPage()
+        pdf.setFillColor(248, 250, 252)
+        pdf.rect(0, 0, 210, 297, "F")
+        cursorY = 20
+      }
+
+      pdf.setFillColor(255, 255, 255)
+      pdf.setDrawColor(226, 232, 240)
+      pdf.roundedRect(12, cursorY, 186, cardHeight, 5, 5, "FD")
+
+      pdf.setFont("helvetica", "bold")
+      pdf.setFontSize(11)
+      pdf.setTextColor(15, 23, 42)
+      pdf.text(`${index + 1}. ${treatment.planName}`, 18, cursorY + 8)
+
+      pdf.setFont("helvetica", "normal")
+      pdf.setFontSize(9)
+      pdf.setTextColor(71, 85, 105)
+      pdf.text(pieceLabel, 18, cursorY + 14)
+      pdf.text(`Estado: ${statusMeta?.label ?? treatment.status}`, 54, cursorY + 14)
+      pdf.text(`Alta: ${treatment.createdAt}`, 104, cursorY + 14)
+
+      pdf.setFont("helvetica", "normal")
+      pdf.setFontSize(10)
+      pdf.setTextColor(51, 65, 85)
+      pdf.text(descriptionLines, 18, cursorY + 20)
+
+      pdf.setFillColor(240, 253, 250)
+      pdf.roundedRect(154, cursorY + 6, 34, 12, 4, 4, "F")
+      pdf.setFont("helvetica", "bold")
+      pdf.setFontSize(11)
+      pdf.setTextColor(15, 118, 110)
+      pdf.text(`$${treatment.amount.toLocaleString("es-AR")}`, 171, cursorY + 14, { align: "center" })
+
+      cursorY += cardHeight + 5
+    })
+
+    if (cursorY + 38 > 280) {
+      pdf.addPage()
+      pdf.setFillColor(248, 250, 252)
+      pdf.rect(0, 0, 210, 297, "F")
+      cursorY = 20
+    }
+
+    pdf.setFillColor(255, 255, 255)
+    pdf.setDrawColor(226, 232, 240)
+    pdf.roundedRect(12, cursorY, 186, 30, 6, 6, "FD")
+    pdf.setFont("helvetica", "bold")
+    pdf.setFontSize(11)
+    pdf.setTextColor(15, 23, 42)
+    pdf.text("Observaciones de la propuesta", 18, cursorY + 8)
+    pdf.setFont("helvetica", "normal")
+    pdf.setFontSize(10)
+    pdf.setTextColor(71, 85, 105)
+    drawWrappedText(
+      patient.dentalTreatmentPlan?.trim() ||
+        "Presupuesto orientativo sujeto a evaluacion clinica y evolucion del tratamiento. Puede ajustarse segun materiales, controles o procedimientos adicionales.",
+      18,
+      cursorY + 15,
+      174,
+      4.5,
+    )
+
+    cursorY += 40
+    pdf.setDrawColor(203, 213, 225)
+    pdf.line(18, cursorY, 88, cursorY)
+    pdf.line(122, cursorY, 192, cursorY)
+    pdf.setFont("helvetica", "normal")
+    pdf.setFontSize(9)
+    pdf.setTextColor(100, 116, 139)
+    pdf.text("Firma paciente / responsable", 53, cursorY + 5, { align: "center" })
+    pdf.text("Firma clinica", 157, cursorY + 5, { align: "center" })
+    pdf.text("Documento informativo no fiscal emitido desde ForClinics.", 105, 286, { align: "center" })
+
+    const patientSlug = patientName.replaceAll(/\s+/g, "-").toLowerCase()
+    pdf.save(`propuesta-dental-${patientSlug || "paciente"}-${format(new Date(), "yyyyMMdd")}.pdf`)
+  }
+
   const handleSave = () => {
     const normalized = normalizeDentalTreatments(treatments)
     updatePatient(patient.id, {
@@ -142,10 +381,10 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
     const treatment = treatments.find((item) => item.id === treatmentId)
     if (!treatment) return
 
-      if (getLinkedPaymentsForDentalTreatment(payments, treatmentId).length > 0) {
-        toast.message("Este tratamiento ya tiene un cobro asociado")
-        return
-      }
+    if (getLinkedPaymentsForDentalTreatment(payments, treatmentId).length > 0) {
+      toast.message("Este tratamiento ya tiene un cobro asociado")
+      return
+    }
 
     if (!activeBranchId) {
       toast.error("Necesitas al menos una sucursal activa para registrar cobros")
@@ -172,10 +411,18 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Plan de tratamientos y presupuesto</CardTitle>
-        <CardDescription>
-          Arma tratamientos por pieza usando el catalogo dental y genera cobros reales desde la misma ficha del paciente.
-        </CardDescription>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <CardTitle className="text-base">Plan de tratamientos y presupuesto</CardTitle>
+            <CardDescription>
+              Arma tratamientos por pieza usando el catalogo dental, genera cobros reales y descarga una propuesta lista para compartir con el paciente.
+            </CardDescription>
+          </div>
+          <Button type="button" variant="outline" onClick={() => void handleExportProposal()} disabled={treatments.length === 0}>
+            <FileDown className="mr-2 h-4 w-4" />
+            Emitir propuesta
+          </Button>
+        </div>
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="grid gap-4 md:grid-cols-3">
