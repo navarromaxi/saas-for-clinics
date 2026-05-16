@@ -19,7 +19,7 @@ import {
 } from "@/lib/dental-odontogram"
 import { normalizeDentalTreatments } from "@/lib/dental-treatments"
 import { useClinic } from "@/lib/store"
-import type { DentalToothRecord, Patient } from "@/lib/types"
+import type { DentalToothRecord, Patient, Payment } from "@/lib/types"
 
 interface DentalOdontogramEditorProps {
   patient: Patient
@@ -36,7 +36,7 @@ function formatSafeDate(value: string) {
 }
 
 export function DentalOdontogramEditor({ patient }: DentalOdontogramEditorProps) {
-  const { updatePatient, getPatientDentalConsultations } = useClinic()
+  const { updatePatient, getPatientDentalConsultations, getPatientPayments } = useClinic()
   const [records, setRecords] = useState<DentalToothRecord[]>(() => normalizeDentalOdontogram(patient.dentalOdontogram))
   const [selectedTooth, setSelectedTooth] = useState(DEFAULT_SELECTED_TOOTH)
   const patientAge = useMemo(() => {
@@ -64,6 +64,7 @@ export function DentalOdontogramEditor({ patient }: DentalOdontogramEditorProps)
   const currentSerialized = useMemo(() => JSON.stringify(records), [records])
   const isDirty = originalSerialized !== currentSerialized
   const consultations = getPatientDentalConsultations(patient.id)
+  const payments = getPatientPayments(patient.id)
   const treatments = normalizeDentalTreatments(patient.dentalTreatments)
   const currentRecord = useMemo(
     () => normalizeDentalOdontogram(records).find((record) => record.tooth === selectedTooth),
@@ -83,6 +84,77 @@ export function DentalOdontogramEditor({ patient }: DentalOdontogramEditorProps)
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     [selectedTooth, treatments],
   )
+  const treatmentPaymentMeta = useMemo(() => {
+    const getPaymentTone = (status: "pagado" | "pendiente" | "parcial" | "sin_pago" | "anulado") => {
+      if (status === "pagado") return "border-emerald-200 bg-emerald-50 text-emerald-700"
+      if (status === "pendiente") return "border-amber-200 bg-amber-50 text-amber-700"
+      if (status === "parcial") return "border-sky-200 bg-sky-50 text-sky-700"
+      if (status === "anulado") return "border-slate-200 bg-slate-100 text-slate-700"
+      return "border-border bg-background text-muted-foreground"
+    }
+
+    const buildSummary = (linkedPayments: Payment[]) => {
+      if (linkedPayments.length === 0) {
+        return {
+          label: "Sin pago vinculado",
+          badgeClassName: getPaymentTone("sin_pago"),
+          paidAmount: 0,
+          pendingAmount: 0,
+        }
+      }
+
+      const paidAmount = linkedPayments
+        .filter((payment) => payment.status === "pagado")
+        .reduce((sum, payment) => sum + payment.amount, 0)
+      const pendingAmount = linkedPayments
+        .filter((payment) => payment.status === "pendiente")
+        .reduce((sum, payment) => sum + payment.amount, 0)
+      const hasPaid = paidAmount > 0
+      const hasPending = pendingAmount > 0
+      const allVoided = linkedPayments.every((payment) => payment.status === "anulado")
+
+      if (allVoided) {
+        return {
+          label: "Anulado",
+          badgeClassName: getPaymentTone("anulado"),
+          paidAmount,
+          pendingAmount,
+        }
+      }
+
+      if (hasPaid && hasPending) {
+        return {
+          label: "Pago parcial",
+          badgeClassName: getPaymentTone("parcial"),
+          paidAmount,
+          pendingAmount,
+        }
+      }
+
+      if (hasPending) {
+        return {
+          label: "Pendiente de pago",
+          badgeClassName: getPaymentTone("pendiente"),
+          paidAmount,
+          pendingAmount,
+        }
+      }
+
+      return {
+        label: "Pagado",
+        badgeClassName: getPaymentTone("pagado"),
+        paidAmount,
+        pendingAmount,
+      }
+    }
+
+    return new Map(
+      toothTreatments.map((treatment) => {
+        const linkedPayments = payments.filter((payment) => (payment.dentalTreatmentIds ?? []).includes(treatment.id))
+        return [treatment.id, buildSummary(linkedPayments)]
+      }),
+    )
+  }, [payments, toothTreatments])
 
   const handleSave = () => {
     const normalized = normalizeDentalOdontogram(records)
@@ -245,8 +317,18 @@ export function DentalOdontogramEditor({ patient }: DentalOdontogramEditorProps)
                       <Badge variant="outline">${treatment.amount.toLocaleString("es-AR")}</Badge>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      <Badge variant="secondary">{treatment.status}</Badge>
+                      <Badge variant="outline" className={treatmentPaymentMeta.get(treatment.id)?.badgeClassName}>
+                        {treatmentPaymentMeta.get(treatment.id)?.label ?? "Sin pago vinculado"}
+                      </Badge>
                       <Badge variant="outline">Creado: {formatSafeDate(treatment.createdAt)}</Badge>
+                      {typeof treatmentPaymentMeta.get(treatment.id)?.paidAmount === "number" &&
+                      (treatmentPaymentMeta.get(treatment.id)?.paidAmount ?? 0) > 0 ? (
+                        <Badge variant="outline">Cobrado: ${treatmentPaymentMeta.get(treatment.id)?.paidAmount.toLocaleString("es-AR")}</Badge>
+                      ) : null}
+                      {typeof treatmentPaymentMeta.get(treatment.id)?.pendingAmount === "number" &&
+                      (treatmentPaymentMeta.get(treatment.id)?.pendingAmount ?? 0) > 0 ? (
+                        <Badge variant="outline">Pendiente: ${treatmentPaymentMeta.get(treatment.id)?.pendingAmount.toLocaleString("es-AR")}</Badge>
+                      ) : null}
                     </div>
                     {treatment.notes ? <p className="mt-2 text-sm text-muted-foreground">{treatment.notes}</p> : null}
                   </div>

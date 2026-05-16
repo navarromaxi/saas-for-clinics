@@ -1,9 +1,11 @@
 "use client"
 
-import { Info, MonitorSmartphone, Smile } from "lucide-react"
+import { ChevronDown, Info, MonitorSmartphone, Smile } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -91,9 +93,13 @@ function SurfaceBadgeList({ surfaces }: { surfaces?: DentalToothSurface[] }) {
   )
 }
 
-function OdontogramLegend() {
+function OdontogramLegend({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="rounded-2xl border border-border/80 bg-white/95 p-3 shadow-[0_18px_40px_rgba(15,23,42,0.12)] backdrop-blur">
+    <div
+      className={`rounded-2xl border border-border/80 bg-white/95 p-3 shadow-[0_18px_40px_rgba(15,23,42,0.12)] backdrop-blur ${
+        compact ? "max-h-[65vh] overflow-y-auto" : ""
+      }`}
+    >
       <div className="flex items-center gap-2">
         <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-primary">
           <Info className="h-4 w-4" />
@@ -343,6 +349,7 @@ export function DentalOdontogramField({
   const defaultSelectedTooth = mode === "child" ? DEFAULT_SELECTED_CHILD_TOOTH : DEFAULT_SELECTED_TOOTH
   const [selectedTooth, setSelectedTooth] = useState(defaultSelectedTooth)
   const [tabletMode, setTabletMode] = useState(false)
+  const [legendOpen, setLegendOpen] = useState(false)
   const normalizedRecords = useMemo(() => normalizeEditableRecords(records), [records])
   const recordsMap = useMemo(() => new Map(normalizedRecords.map((record) => [record.tooth, record])), [normalizedRecords])
   const selectedRecord = recordsMap.get(selectedTooth)
@@ -459,13 +466,43 @@ export function DentalOdontogramField({
 
       <div className="grid gap-6 xl:grid-cols-[1.35fr_0.65fr]">
         <div className="space-y-4">
-          <div className="block xl:hidden">
-            <OdontogramLegend />
+          <div className="xl:hidden">
+            <Collapsible open={legendOpen} onOpenChange={setLegendOpen}>
+              <div className="rounded-2xl border border-border/80 bg-white/90 p-2">
+                <CollapsibleTrigger asChild>
+                  <Button type="button" variant="ghost" className="flex w-full items-center justify-between rounded-xl px-3 py-2">
+                    <div className="text-left">
+                      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Leyenda</p>
+                      <p className="text-[11px] text-muted-foreground">Estados y superficies del odontograma</p>
+                    </div>
+                    <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${legendOpen ? "rotate-180" : ""}`} />
+                  </Button>
+                </CollapsibleTrigger>
+                <CollapsibleContent className="pt-2">
+                  <OdontogramLegend compact />
+                </CollapsibleContent>
+              </div>
+            </Collapsible>
           </div>
 
           <div className="relative rounded-[1.75rem] border bg-[radial-gradient(circle_at_top,_rgba(236,253,245,0.85),_rgba(248,250,252,0.9)_34%,_rgba(255,255,255,1)_100%)] p-4 md:p-5">
-            <div className="absolute right-5 top-5 z-10 hidden w-72 xl:block">
-              <OdontogramLegend />
+            <div className="mb-4 hidden xl:block">
+              <Collapsible open={legendOpen} onOpenChange={setLegendOpen}>
+                <div className="rounded-2xl border border-border/80 bg-white/90 p-2">
+                  <CollapsibleTrigger asChild>
+                    <Button type="button" variant="ghost" className="flex w-full items-center justify-between rounded-xl px-3 py-2">
+                      <div className="text-left">
+                        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Leyenda</p>
+                        <p className="text-[11px] text-muted-foreground">Estados y superficies del odontograma</p>
+                      </div>
+                      <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${legendOpen ? "rotate-180" : ""}`} />
+                    </Button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="pt-2">
+                    <OdontogramLegend />
+                  </CollapsibleContent>
+                </div>
+              </Collapsible>
             </div>
             <div className="rounded-[1.4rem] border border-dashed border-border/70 bg-white/80 px-3 py-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]">
               <div className="space-y-5">

@@ -126,6 +126,15 @@ export function normalizeDentalOdontogram(records: DentalToothRecord[] | undefin
     .sort((a, b) => a.tooth.localeCompare(b.tooth))
 }
 
+export function buildConsultationOdontogramBase(records: DentalToothRecord[] | undefined) {
+  return normalizeDentalOdontogram(records).map((record) => ({
+    tooth: record.tooth,
+    status: record.status,
+    customStatusLabel: record.customStatusLabel,
+    surfaces: record.surfaces,
+  }))
+}
+
 export function formatDentalToothRecord(record: DentalToothRecord) {
   const surfaces = Array.isArray(record.surfaces) && record.surfaces.length > 0
     ? ` (${record.surfaces

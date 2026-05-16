@@ -20,7 +20,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { DentalOdontogramField } from "@/components/dental/dental-odontogram-field"
 import { ProfessionalNameField } from "@/components/professionals/professional-name-field"
-import { normalizeDentalOdontogram } from "@/lib/dental-odontogram"
+import {
+  buildConsultationOdontogramBase,
+  formatDentalToothRecord,
+  getDentalToothStatusDisplayLabel,
+  normalizeDentalOdontogram,
+} from "@/lib/dental-odontogram"
 import { planRequiresTooth } from "@/lib/dental-plan-catalog"
 import { createDentalTreatmentFromPlan } from "@/lib/dental-treatments"
 import { useClinic } from "@/lib/store"
@@ -121,12 +126,13 @@ export function DentalConsultationForm({
   consultationToEdit,
   initialPatientId,
 }: DentalConsultationFormProps) {
-  const { patients, branches, billingPlans, supplies } = useClinic()
+  const { patients, branches, billingPlans, supplies, getPatientDentalConsultations } = useClinic()
   const activeBranches = useMemo(() => branches.filter((branch) => branch.isActive), [branches])
   const activeSupplies = useMemo(() => supplies.filter((supply) => supply.isActive).sort((a, b) => a.name.localeCompare(b.name)), [supplies])
   const activePatients = useMemo(() => patients.filter((patient) => patient.status === "activo"), [patients])
   const [patientSearch, setPatientSearch] = useState("")
   const [odontogram, setOdontogram] = useState<DentalToothRecord[]>([])
+  const [selectedTooth, setSelectedTooth] = useState("11")
   const [includeTreatment, setIncludeTreatment] = useState(false)
   const [includeSupplyConsumption, setIncludeSupplyConsumption] = useState(false)
   const [chargeNow, setChargeNow] = useState(false)
@@ -164,6 +170,26 @@ export function DentalConsultationForm({
     () => activeTreatmentPlans.find((plan) => plan.id === treatmentPlanId),
     [activeTreatmentPlans, treatmentPlanId],
   )
+  const patientConsultations = useMemo(
+    () => (selectedPatient ? getPatientDentalConsultations(selectedPatient.id) : []),
+    [getPatientDentalConsultations, selectedPatient],
+  )
+  const referenceToothRecord = useMemo(
+    () => normalizeDentalOdontogram(selectedPatient?.dentalOdontogram).find((record) => record.tooth === selectedTooth),
+    [selectedPatient?.dentalOdontogram, selectedTooth],
+  )
+  const previousToothConsultations = useMemo(
+    () =>
+      patientConsultations
+        .filter((consultation) => consultation.id !== consultationToEdit?.id)
+        .map((consultation) => ({
+          consultation,
+          toothRecord: consultation.odontogram.find((record) => record.tooth === selectedTooth),
+        }))
+        .filter((item) => item.toothRecord)
+        .slice(0, 3),
+    [consultationToEdit?.id, patientConsultations, selectedTooth],
+  )
 
   const filteredPatients = useMemo(() => {
     const query = patientSearch.trim().toLowerCase()
@@ -193,8 +219,9 @@ export function DentalConsultationForm({
     setOdontogram(
       consultationToEdit
         ? normalizeDentalOdontogram(consultationToEdit.odontogram)
-        : normalizeDentalOdontogram(initialPatient?.dentalOdontogram),
+        : buildConsultationOdontogramBase(initialPatient?.dentalOdontogram),
     )
+    setSelectedTooth(consultationToEdit?.odontogram[0]?.tooth ?? initialPatient?.dentalOdontogram?.[0]?.tooth ?? "11")
     setIncludeTreatment(Boolean(consultationToEdit?.treatment))
     setIncludeSupplyConsumption(Boolean(consultationToEdit?.suppliesUsed?.length))
     setChargeNow((consultationToEdit?.paymentSummary?.chargedAmount ?? 0) > 0)
@@ -220,7 +247,8 @@ export function DentalConsultationForm({
 
   useEffect(() => {
     if (!open || consultationToEdit) return
-    setOdontogram(normalizeDentalOdontogram(selectedPatient?.dentalOdontogram))
+    setOdontogram(buildConsultationOdontogramBase(selectedPatient?.dentalOdontogram))
+    setSelectedTooth(selectedPatient?.dentalOdontogram?.[0]?.tooth ?? "11")
   }, [consultationToEdit, open, selectedPatient?.dentalOdontogram, selectedPatient?.id])
 
   const handleSelectTreatmentPlan = (planId: string) => {
@@ -483,9 +511,64 @@ export function DentalConsultationForm({
           <DentalOdontogramField
             records={odontogram}
             onChange={setOdontogram}
+            onSelectedToothChange={setSelectedTooth}
             title="Odontograma de esta consulta"
             description="Trabaja sobre el mapa actual del paciente. Al guardar la consulta, este odontograma se actualiza en la ficha."
           />
+
+          {selectedPatient ? (
+            <div className="rounded-xl border bg-muted/20 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold">Referencia clínica de la pieza {selectedTooth}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Este bloque es solo informativo. Las notas nuevas se cargan limpias en esta consulta.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                <div className="rounded-xl border bg-background p-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Estado actual del paciente</p>
+                  {referenceToothRecord ? (
+                    <div className="mt-2 space-y-2">
+                      <p className="text-sm font-medium">
+                        {formatDentalToothRecord(referenceToothRecord)} · {getDentalToothStatusDisplayLabel(referenceToothRecord)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {referenceToothRecord.notes?.trim() || "Sin nota clínica activa en el odontograma actual."}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-sm text-muted-foreground">Esta pieza no tiene un estado guardado en el odontograma actual.</p>
+                  )}
+                </div>
+
+                <div className="rounded-xl border bg-background p-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Últimas consultas de esta pieza</p>
+                  {previousToothConsultations.length > 0 ? (
+                    <div className="mt-2 space-y-3">
+                      {previousToothConsultations.map(({ consultation, toothRecord }) => (
+                        <div key={`${consultation.id}-${selectedTooth}`} className="rounded-lg border border-dashed p-3">
+                          <p className="text-sm font-medium">
+                            {consultation.date} · {consultation.type}
+                          </p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {toothRecord ? `${formatDentalToothRecord(toothRecord)} · ${getDentalToothStatusDisplayLabel(toothRecord)}` : "Sin detalle"}
+                          </p>
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            {toothRecord?.notes?.trim() || consultation.procedures?.trim() || consultation.findings?.trim() || "Sin texto clínico registrado para esta pieza."}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-sm text-muted-foreground">No hay antecedentes previos cargados para esta pieza.</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : null}
 
           <div className="space-y-4 rounded-xl border p-4">
             <label className="flex items-center gap-3">
