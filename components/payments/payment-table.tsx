@@ -71,6 +71,10 @@ export function PaymentTable({ payments, onDelete, onEdit, onViewPatient }: Paym
   }
 
   const handleEmitReceipt = async (payment: Payment) => {
+    if (payment.status !== "pagado") {
+      return
+    }
+
     const patient = patients.find((item) => item.id === payment.patientId)
     const branch = branches.find((item) => item.id === payment.branchId)
     const patientName = patient ? `${patient.firstName} ${patient.lastName}` : "Paciente no encontrado"
@@ -80,9 +84,11 @@ export function PaymentTable({ payments, onDelete, onEdit, onViewPatient }: Paym
     const statusLabel =
       payment.status === "pagado" ? "Pagado" : payment.status === "pendiente" ? "Pendiente" : "Anulado"
     const methodLabel =
-      payment.method === "tarjeta" && payment.cardType
-        ? `Tarjeta de ${cardTypeLabels[payment.cardType] || payment.cardType}${payment.cardBrand ? ` - ${payment.cardBrand}` : ""}`
-        : methodLabels[payment.method] || payment.method
+      payment.status !== "pagado"
+        ? "Sin registrar"
+        : payment.method === "tarjeta" && payment.cardType
+          ? `Tarjeta de ${cardTypeLabels[payment.cardType] || payment.cardType}${payment.cardBrand ? ` - ${payment.cardBrand}` : ""}`
+          : methodLabels[payment.method] || payment.method
 
     const pdf = new jsPDF({
       orientation: "portrait",
@@ -150,10 +156,10 @@ export function PaymentTable({ payments, onDelete, onEdit, onViewPatient }: Paym
     pdf.setTextColor(15, 23, 42)
     pdf.text(paymentDateLabel, 164, 31)
     pdf.setFillColor(236, 253, 245)
+    pdf.setTextColor(22, 101, 52)
     pdf.roundedRect(160, 36, 28, 8, 4, 4, "F")
     pdf.setFont("helvetica", "bold")
     pdf.setFontSize(9)
-    pdf.setTextColor(22, 101, 52)
     pdf.text(statusLabel, 174, 41.5, { align: "center" })
 
     pdf.setDrawColor(226, 232, 240)
@@ -281,15 +287,28 @@ export function PaymentTable({ payments, onDelete, onEdit, onViewPatient }: Paym
                 </TableCell>
                 <TableCell>
                   {isPackagePayment(payment) && <p className="mb-1 text-xs font-medium text-primary">Cuponera</p>}
-                  {payment.method === "tarjeta" && payment.cardType
-                    ? `Tarjeta de ${cardTypeLabels[payment.cardType] || payment.cardType}`
-                    : methodLabels[payment.method] || payment.method}
-                  {payment.method === "tarjeta" && payment.cardBrand ? ` - ${payment.cardBrand}` : ""}
+                  {payment.status !== "pagado"
+                    ? payment.method === "seguro"
+                      ? "Seguro por cobrar"
+                      : "Sin registrar"
+                    : payment.method === "tarjeta" && payment.cardType
+                      ? `Tarjeta de ${cardTypeLabels[payment.cardType] || payment.cardType}`
+                      : methodLabels[payment.method] || payment.method}
+                  {payment.status === "pagado" && payment.method === "tarjeta" && payment.cardBrand ? ` - ${payment.cardBrand}` : ""}
                 </TableCell>
                 <TableCell>
                   <div className="flex flex-col items-start gap-2">
-                    <StatusBadge status={payment.status} />
-                    <Button type="button" variant="outline" size="sm" onClick={() => void handleEmitReceipt(payment)}>
+                    <StatusBadge
+                      status={payment.status}
+                      className={payment.status === "pendiente" ? "border-rose-200 bg-rose-50 px-3 py-1 text-sm font-semibold text-rose-700" : undefined}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleEmitReceipt(payment)}
+                      disabled={payment.status !== "pagado"}
+                    >
                       <ReceiptText className="mr-2 h-3.5 w-3.5" />
                       Emitir comprobante
                     </Button>
@@ -314,7 +333,13 @@ export function PaymentTable({ payments, onDelete, onEdit, onViewPatient }: Paym
                         <Pencil className="mr-2 h-4 w-4" />
                         Editar
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => void handleEmitReceipt(payment)}>
+                      <DropdownMenuItem
+                        onClick={() => {
+                          if (payment.status !== "pagado") return
+                          void handleEmitReceipt(payment)
+                        }}
+                        disabled={payment.status !== "pagado"}
+                      >
                         <ReceiptText className="mr-2 h-4 w-4" />
                         Emitir comprobante
                       </DropdownMenuItem>

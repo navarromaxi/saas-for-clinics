@@ -30,10 +30,10 @@ import { getDentalToothStatusDisplayLabel } from "@/lib/dental-odontogram"
 
 interface PatientProfileProps {
   patient: Patient
-  initialTab?: "historia" | "sesiones" | "consultas" | "agenda-futura" | "pagos" | "informes" | "datos" | "odontologia"
+  initialTab?: "historia" | "sesiones" | "consultas" | "agenda-futura" | "odontograma" | "tratamientos" | "pagos" | "informes" | "datos"
 }
 
-type PatientTab = "historia" | "sesiones" | "consultas" | "agenda-futura" | "pagos" | "informes" | "datos" | "odontologia"
+type PatientTab = "historia" | "sesiones" | "consultas" | "agenda-futura" | "odontograma" | "tratamientos" | "pagos" | "informes" | "datos"
 
 export function PatientProfile({ patient, initialTab = "historia" }: PatientProfileProps) {
   const router = useRouter()
@@ -261,7 +261,7 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
                       <tr>
                         <td>${escapeHtml(treatment.planName)}</td>
                         <td>${treatment.tooth ? escapeHtml(treatment.tooth) : "-"}</td>
-                        <td>${escapeHtml(treatment.status)}</td>
+                        <td>${escapeHtml(treatment.status === "cancelado" ? "Cancelado" : "Presupuestado")}</td>
                         <td>$${escapeHtml(treatment.amount.toLocaleString("es-UY"))}</td>
                         <td>${treatment.notes ? escapeHtml(treatment.notes) : "-"}</td>
                       </tr>`,
@@ -675,7 +675,7 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
       <Tabs
         value={activeTab}
         onValueChange={(value) => {
-          if (value === "historia" || value === "sesiones" || value === "consultas" || value === "agenda-futura" || value === "pagos" || value === "informes" || value === "datos" || value === "odontologia") {
+          if (value === "historia" || value === "sesiones" || value === "consultas" || value === "agenda-futura" || value === "odontograma" || value === "tratamientos" || value === "pagos" || value === "informes" || value === "datos") {
             setActiveTab(value)
           }
         }}
@@ -684,7 +684,8 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
           <TabsTrigger value="historia">{isDentalClinic ? "Resumen clinico" : "Historia clinica"}</TabsTrigger>
           {isDentalClinic ? <TabsTrigger value="consultas">Consultas ({dentalConsultations.length})</TabsTrigger> : null}
           {isDentalClinic ? <TabsTrigger value="agenda-futura">Agenda futura ({futureAppointments.length})</TabsTrigger> : null}
-          {isDentalClinic ? <TabsTrigger value="odontologia">Odontograma y tratamiento</TabsTrigger> : null}
+          {isDentalClinic ? <TabsTrigger value="odontograma">Odontograma</TabsTrigger> : null}
+          {isDentalClinic ? <TabsTrigger value="tratamientos">Tratamientos</TabsTrigger> : null}
           {!isDentalClinic ? <TabsTrigger value="sesiones">Sesiones ({sessions.length})</TabsTrigger> : null}
           <TabsTrigger value="pagos">Pagos ({payments.length})</TabsTrigger>
           <TabsTrigger value="informes">Informes ({reports.length})</TabsTrigger>
@@ -758,7 +759,6 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
                               </p>
                             </div>
                             <div className="flex flex-wrap gap-2">
-                              <Badge variant="outline">{consultation.treatment.status}</Badge>
                               <Badge variant="secondary">${consultation.treatment.amount.toLocaleString("es-AR")}</Badge>
                             </div>
                           </div>
@@ -850,12 +850,17 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
         ) : null}
 
         {isDentalClinic ? (
-          <TabsContent value="odontologia" className="mt-4">
+          <TabsContent value="odontograma" className="mt-4">
             <div className="space-y-4">
               <DentalOdontogramEditor patient={patient} />
-              <DentalTreatmentPlanner patient={patient} />
               <DentalRecordSummary patient={patient} />
             </div>
+          </TabsContent>
+        ) : null}
+
+        {isDentalClinic ? (
+          <TabsContent value="tratamientos" className="mt-4">
+            <DentalTreatmentPlanner patient={patient} />
           </TabsContent>
         ) : null}
 

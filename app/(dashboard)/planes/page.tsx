@@ -67,6 +67,9 @@ export default function PlanesPage() {
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const [formOpen, setFormOpen] = useState(false)
   const [editingPlan, setEditingPlan] = useState<BillingPlan | null>(null)
+  const [bulkEditOpen, setBulkEditOpen] = useState(false)
+  const [bulkSearch, setBulkSearch] = useState("")
+  const [bulkPriceDrafts, setBulkPriceDrafts] = useState<Record<string, string>>({})
 
   const form = useForm<BillingPlanFormData>({
     resolver: zodResolver(planSchema),
@@ -120,6 +123,17 @@ export default function PlanesPage() {
     cuponeras: billingPlans.filter((plan) => plan.planType === "cuponera" && plan.isActive).length,
   }), [billingPlans])
 
+  const filteredBulkPlans = useMemo(() => {
+    const query = bulkSearch.trim().toLowerCase()
+    const source = [...billingPlans].sort((a, b) => a.name.localeCompare(b.name))
+    if (!query) return source
+    return source.filter((plan) =>
+      plan.name.toLowerCase().includes(query) ||
+      (plan.dentalCategory || "").toLowerCase().includes(query) ||
+      (plan.description || "").toLowerCase().includes(query),
+    )
+  }, [billingPlans, bulkSearch])
+
   const openCreate = () => {
     setEditingPlan(null)
     form.reset({
@@ -134,6 +148,14 @@ export default function PlanesPage() {
       isActive: true,
     })
     setFormOpen(true)
+  }
+
+  const openBulkEdit = () => {
+    setBulkSearch("")
+    setBulkPriceDrafts(
+      Object.fromEntries(billingPlans.map((plan) => [plan.id, String(plan.price)])),
+    )
+    setBulkEditOpen(true)
   }
 
   const openEdit = (plan: BillingPlan) => {
@@ -173,6 +195,27 @@ export default function PlanesPage() {
       toast.success(isDental ? "Tratamiento creado" : "Plan creado")
     }
     setFormOpen(false)
+  }
+
+  const handleSaveBulkPrices = () => {
+    let updatedCount = 0
+
+    for (const plan of billingPlans) {
+      const nextRaw = bulkPriceDrafts[plan.id]
+      if (nextRaw === undefined) continue
+      const nextPrice = Number(nextRaw)
+      if (!Number.isFinite(nextPrice) || nextPrice <= 0 || nextPrice === plan.price) continue
+      updateBillingPlan(plan.id, { price: nextPrice })
+      updatedCount += 1
+    }
+
+    if (updatedCount === 0) {
+      toast.message("No hay cambios de precios para guardar")
+      return
+    }
+
+    toast.success(`Se actualizaron ${updatedCount} precio(s)`)
+    setBulkEditOpen(false)
   }
 
   return (
@@ -228,6 +271,14 @@ export default function PlanesPage() {
             <SelectItem value="inactivos">Inactivos</SelectItem>
           </SelectContent>
         </Select>
+        {isDental ? (
+          <div className="sm:ml-auto">
+            <Button variant="outline" onClick={openBulkEdit}>
+              <Pencil className="mr-2 h-4 w-4" />
+              Editar precios generales
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       <div className="rounded-lg border bg-card">
@@ -511,6 +562,84 @@ export default function PlanesPage() {
               </div>
             </form>
           </Form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={bulkEditOpen} onOpenChange={setBulkEditOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>Editar precios generales</DialogTitle>
+            <DialogDescription>
+              Ajusta rápidamente los valores base del catálogo dental sin entrar uno por uno.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <SearchInput
+              placeholder="Buscar tratamiento por nombre, categoría o descripción..."
+              onSearch={setBulkSearch}
+              className="sm:max-w-md"
+            />
+
+            <div className="rounded-lg border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Tratamiento</TableHead>
+                    <TableHead>Aplicación</TableHead>
+                    <TableHead className="w-[180px] text-right">Precio base</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredBulkPlans.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={3} className="text-center text-muted-foreground">
+                        No hay tratamientos para esa búsqueda.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    filteredBulkPlans.map((plan) => (
+                      <TableRow key={plan.id}>
+                        <TableCell>
+                          <p className="font-medium">{plan.name}</p>
+                          {plan.dentalCategory ? (
+                            <p className="text-xs text-muted-foreground">Categoría: {plan.dentalCategory}</p>
+                          ) : null}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline">{getDentalScopeLabel(plan.dentalScope)}</Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Input
+                            type="number"
+                            min="0.01"
+                            step="0.01"
+                            className="ml-auto max-w-[150px] text-right"
+                            value={bulkPriceDrafts[plan.id] ?? String(plan.price)}
+                            onChange={(event) =>
+                              setBulkPriceDrafts((prev) => ({
+                                ...prev,
+                                [plan.id]: event.target.value,
+                              }))
+                            }
+                          />
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setBulkEditOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="button" onClick={handleSaveBulkPrices}>
+                Guardar precios
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

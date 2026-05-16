@@ -1,8 +1,9 @@
 "use client"
 
-import { useState } from "react"
-import { ChevronLeft, ChevronRight } from "lucide-react"
+import { useMemo, useState } from "react"
+import { ChevronLeft, ChevronRight, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import {
   Dialog,
   DialogContent,
@@ -57,6 +58,8 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
   const [currentDate, setCurrentDate] = useState(new Date())
   const [view, setView] = useState<"week" | "month">("week")
   const [overflowSlot, setOverflowSlot] = useState<OverflowSlot | null>(null)
+  const [searchQuery, setSearchQuery] = useState("")
+  const normalizedSearchQuery = searchQuery.trim().toLowerCase()
 
   const weekStart = startOfWeek(currentDate, { weekStartsOn: 1 })
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
@@ -66,8 +69,28 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
   const monthDays = eachDayOfInterval({ start: monthStart, end: monthEnd })
   const startPadding = (getDay(monthStart) + 6) % 7
   const selectedBranch = branches.find((branch) => branch.id === branchId)
+  const visibleAppointments = useMemo(
+    () =>
+      appointments.filter((appointment) => {
+        if (!normalizedSearchQuery) return true
 
-  const weekAppointments = appointments.filter((appointment) => {
+        const patient = appointment.patientId ? patients.find((item) => item.id === appointment.patientId) : undefined
+        const patientName = patient ? `${patient.firstName} ${patient.lastName}`.trim().toLowerCase() : ""
+        const guestName = [appointment.requesterFirstName, appointment.requesterLastName].filter(Boolean).join(" ").trim().toLowerCase()
+        const professional = appointment.professionalName?.toLowerCase() ?? ""
+        const phone = patient?.phone?.toLowerCase() ?? appointment.requesterPhone?.toLowerCase() ?? ""
+
+        return (
+          patientName.includes(normalizedSearchQuery) ||
+          guestName.includes(normalizedSearchQuery) ||
+          professional.includes(normalizedSearchQuery) ||
+          phone.includes(normalizedSearchQuery)
+        )
+      }),
+    [appointments, normalizedSearchQuery, patients],
+  )
+
+  const weekAppointments = visibleAppointments.filter((appointment) => {
     if (branchId && appointment.branchId !== branchId) return false
     return weekDays.some((day) => appointment.date === format(day, "yyyy-MM-dd"))
   })
@@ -135,13 +158,13 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
 
   const getAppointmentsForDate = (date: Date) => {
     const dateStr = format(date, "yyyy-MM-dd")
-    return appointments
+    return visibleAppointments
       .filter((a) => a.date === dateStr && (!branchId || a.branchId === branchId))
       .sort((a, b) => a.startTime.localeCompare(b.startTime))
   }
 
   const getAppointmentsForHour = (dateStr: string, hour: string) => (
-    appointments
+    visibleAppointments
       .filter(
         (a) => a.date === dateStr && (!branchId || a.branchId === branchId) && a.startTime.startsWith(hour.split(":")[0])
       )
@@ -198,23 +221,52 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
             Hoy
           </Button>
         </div>
-        <div className="flex items-center gap-1 rounded-lg border p-0.5">
-          <Button
-            variant={view === "week" ? "default" : "ghost"}
-            size="sm"
-            onClick={() => setView("week")}
-          >
-            Semana
-          </Button>
-          <Button
-            variant={view === "month" ? "default" : "ghost"}
-            size="sm"
-            onClick={() => setView("month")}
-          >
-            Mes
-          </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative min-w-[280px] flex-1 sm:min-w-[340px]">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Buscar turnos por paciente, telefono o profesional"
+              className="h-10 rounded-full border-border/70 bg-background pl-9 pr-10 shadow-sm"
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+                <span className="sr-only">Limpiar busqueda</span>
+              </button>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-1 rounded-full border border-border/70 bg-background p-0.5 shadow-sm">
+            <Button
+              variant={view === "week" ? "default" : "ghost"}
+              size="sm"
+              className="rounded-full"
+              onClick={() => setView("week")}
+            >
+              Semana
+            </Button>
+            <Button
+              variant={view === "month" ? "default" : "ghost"}
+              size="sm"
+              className="rounded-full"
+              onClick={() => setView("month")}
+            >
+              Mes
+            </Button>
+          </div>
         </div>
       </div>
+
+      {normalizedSearchQuery ? (
+        <p className="text-xs text-muted-foreground">
+          {visibleAppointments.length} turno{visibleAppointments.length === 1 ? "" : "s"} encontrado{visibleAppointments.length === 1 ? "" : "s"} para "{searchQuery.trim()}".
+        </p>
+      ) : null}
 
       {/* Weekly View */}
       {view === "week" && (
@@ -256,7 +308,7 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
                      <div
                        key={`${dateStr}-${hour}`}
                        className="relative border-l p-1 cursor-pointer hover:bg-muted/30 transition-colors"
-                       onClick={() => !dayAppts.length && onSelectSlot?.(dateStr, hour)}
+                       onClick={() => !normalizedSearchQuery && !dayAppts.length && onSelectSlot?.(dateStr, hour)}
                      >
                        <div
                          className={`pointer-events-none grid h-full gap-1 overflow-hidden ${dayAppts.length <= 1 ? "grid-cols-1" : "grid-cols-2"}`}

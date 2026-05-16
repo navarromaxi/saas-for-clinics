@@ -107,6 +107,7 @@ import {
   updateRoutineInSupabase,
 } from "./supabase/routines"
 import { ensureDefaultSessionTemplatesInSupabase } from "./supabase/session-templates"
+import { DEFAULT_DENTAL_BILLING_PLANS } from "./dental-plan-catalog"
 import {
   createSessionTypeInSupabase,
   deleteSessionTypeInSupabase,
@@ -364,6 +365,66 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const [currentUser, setCurrentUser] = useState(() =>
     loadFromStorage("currentUser", { name: "Dra. Laura Mendez", email: "laura@fisiointegral.com", role: "Fisioterapeuta" }),
   )
+
+  useEffect(() => {
+    if (clinic.clinicType !== "dental") return
+
+    const defaultPlansByName = new Map(
+      DEFAULT_DENTAL_BILLING_PLANS.map((plan) => [plan.name.trim().toLowerCase(), plan]),
+    )
+    const existingNames = new Set(billingPlans.map((plan) => plan.name.trim().toLowerCase()))
+    const missingDefaults = DEFAULT_DENTAL_BILLING_PLANS.filter(
+      (plan) => !existingNames.has(plan.name.trim().toLowerCase()),
+    )
+    const plansNeedingPriceSync = billingPlans.filter((plan) => {
+      const defaultPlan = defaultPlansByName.get(plan.name.trim().toLowerCase())
+      return defaultPlan ? plan.price <= 0 : false
+    })
+
+    if (missingDefaults.length === 0 && plansNeedingPriceSync.length === 0) return
+
+    const now = new Date().toISOString().split("T")[0]
+    const localPlans = missingDefaults.map((plan) => ({
+      ...plan,
+      id: generateId("plan"),
+      clinicId: clinic.id,
+      createdAt: now,
+      updatedAt: now,
+    }))
+
+    setBillingPlans((prev) => {
+      const prevNames = new Set(prev.map((plan) => plan.name.trim().toLowerCase()))
+      const safeToAppend = localPlans.filter((plan) => !prevNames.has(plan.name.trim().toLowerCase()))
+      const normalized = prev.map((plan) => {
+        const defaultPlan = defaultPlansByName.get(plan.name.trim().toLowerCase())
+        if (!defaultPlan || plan.price > 0) return plan
+        return { ...plan, price: defaultPlan.price, updatedAt: now }
+      })
+      return safeToAppend.length > 0 ? [...normalized, ...safeToAppend] : normalized
+    })
+
+    if (supabaseEnabled) {
+      for (const plan of plansNeedingPriceSync) {
+        if (!isUuid(plan.id)) continue
+        const defaultPlan = defaultPlansByName.get(plan.name.trim().toLowerCase())
+        if (!defaultPlan) continue
+        void updateBillingPlanInSupabase(plan.id, { price: defaultPlan.price }).catch((error) => {
+          console.error("No se pudo actualizar precio de plan dental por defecto en Supabase", error)
+        })
+      }
+
+      for (const plan of localPlans) {
+        const { id, clinicId, createdAt, updatedAt, ...payload } = plan
+        void createBillingPlanInSupabase(clinic.id, payload)
+          .then((remotePlan) => {
+            setBillingPlans((prev) => prev.map((item) => (item.id === id ? remotePlan : item)))
+          })
+          .catch((error) => {
+            console.error("No se pudo crear plan dental por defecto en Supabase", error)
+          })
+      }
+    }
+  }, [billingPlans, clinic.clinicType, clinic.id, supabaseEnabled])
 
   // Persist to localStorage
   useEffect(() => { saveToStorage("clinic", clinic) }, [clinic])

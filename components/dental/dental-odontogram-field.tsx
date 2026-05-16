@@ -1,7 +1,7 @@
 "use client"
 
 import { ChevronDown, Info, MonitorSmartphone, Smile } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -26,6 +26,12 @@ interface DentalOdontogramFieldProps {
   description?: string
   onSelectedToothChange?: (tooth: string) => void
   mode?: "adult" | "child"
+  noteValue?: string
+  onNoteChange?: (value: string) => void
+  noteLabel?: string
+  notePlaceholder?: string
+  noteDisabled?: boolean
+  noteHistoryContent?: ReactNode
 }
 
 type ToothKind = "incisor" | "canine" | "premolar" | "molar"
@@ -343,6 +349,12 @@ export function DentalOdontogramField({
   description = "Actualiza el estado actual de las piezas tratadas en esta consulta.",
   onSelectedToothChange,
   mode = "adult",
+  noteValue,
+  onNoteChange,
+  noteLabel = "Notas clinicas de la pieza",
+  notePlaceholder = "Ej: caries controlada, restauracion nueva, revisar en proximo control.",
+  noteDisabled,
+  noteHistoryContent,
 }: DentalOdontogramFieldProps) {
   const rows = mode === "child" ? DENTAL_ODONTOGRAM_CHILD_ROWS : DENTAL_ODONTOGRAM_ROWS
   const availableTeeth = useMemo(() => rows.flat() as string[], [rows])
@@ -356,6 +368,8 @@ export function DentalOdontogramField({
   const selectedStatus = selectedRecord?.status
   const selectedCustomStatusLabel = selectedRecord?.customStatusLabel ?? ""
   const selectedSurfaces = selectedRecord?.surfaces ?? []
+  const resolvedNoteValue = noteValue ?? selectedRecord?.notes ?? ""
+  const resolvedNoteDisabled = noteDisabled ?? !selectedStatus
   const statusSummary = DENTAL_TOOTH_STATUS_OPTIONS
     .map((option) => ({
       ...option,
@@ -642,14 +656,23 @@ export function DentalOdontogramField({
               </p>
             </div>
 
+            {noteHistoryContent ? <div className="space-y-2">{noteHistoryContent}</div> : null}
+
             <div className="space-y-1.5">
-              <Label>Notas clinicas de la pieza</Label>
+              <Label>{noteLabel}</Label>
               <Textarea
-                value={selectedRecord?.notes ?? ""}
-                onChange={(event) => updateSelectedTooth({ notes: event.target.value })}
-                placeholder="Ej: caries controlada, restauracion nueva, revisar en proximo control."
+                value={resolvedNoteValue}
+                onChange={(event) => {
+                  if (onNoteChange) {
+                    onNoteChange(event.target.value)
+                    return
+                  }
+
+                  updateSelectedTooth({ notes: event.target.value })
+                }}
+                placeholder={notePlaceholder}
                 rows={4}
-                disabled={!selectedStatus}
+                disabled={resolvedNoteDisabled}
               />
             </div>
 

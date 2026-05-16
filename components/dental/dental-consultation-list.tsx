@@ -1,6 +1,6 @@
 "use client"
 
-import { ClipboardList, Trash2 } from "lucide-react"
+import { ClipboardList, Eye, Trash2 } from "lucide-react"
 import { format, parseISO } from "date-fns"
 import { es } from "date-fns/locale"
 import { EmptyState } from "@/components/shared/empty-state"
@@ -50,8 +50,7 @@ export function DentalConsultationList({ consultations, onOpen, onDelete }: Dent
             <TableHead>Paciente</TableHead>
             <TableHead className="hidden md:table-cell">Tipo</TableHead>
             <TableHead className="hidden lg:table-cell">Resumen</TableHead>
-            <TableHead className="hidden md:table-cell">Odontograma</TableHead>
-            <TableHead className="w-24 text-right">
+            <TableHead className="w-32 text-right">
               <span className="sr-only">Acciones</span>
             </TableHead>
           </TableRow>
@@ -87,22 +86,33 @@ export function DentalConsultationList({ consultations, onOpen, onDelete }: Dent
               <TableCell className="hidden lg:table-cell max-w-[260px] text-muted-foreground">
                 <p className="truncate">{consultation.procedures || consultation.findings || consultation.chiefComplaint || "Sin detalle cargado"}</p>
               </TableCell>
-              <TableCell className="hidden md:table-cell">
-                <Badge variant="secondary">{consultation.odontogram.length} piezas</Badge>
-              </TableCell>
               <TableCell className="text-right">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    onDelete(consultation.id)
-                  }}
-                >
-                  <Trash2 className="h-4 w-4" />
-                  <span className="sr-only">Eliminar consulta</span>
-                </Button>
+                <div className="flex justify-end gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-muted-foreground"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onOpen(consultation)
+                    }}
+                  >
+                    <Eye className="h-4 w-4" />
+                    <span className="sr-only">Ver o editar consulta</span>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onDelete(consultation.id)
+                    }}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    <span className="sr-only">Eliminar consulta</span>
+                  </Button>
+                </div>
               </TableCell>
             </TableRow>
           ))}

@@ -5,10 +5,7 @@ export const DENTAL_TREATMENT_STATUS_OPTIONS: Array<{
   label: string
   badgeClassName: string
 }> = [
-  { value: "propuesto", label: "Propuesto", badgeClassName: "border-slate-200 bg-slate-50 text-slate-700" },
-  { value: "aceptado", label: "Aceptado", badgeClassName: "border-sky-200 bg-sky-50 text-sky-700" },
-  { value: "en_proceso", label: "En proceso", badgeClassName: "border-amber-200 bg-amber-50 text-amber-700" },
-  { value: "realizado", label: "Realizado", badgeClassName: "border-emerald-200 bg-emerald-50 text-emerald-700" },
+  { value: "presupuestado", label: "Presupuestado", badgeClassName: "border-sky-200 bg-sky-50 text-sky-700" },
   { value: "cancelado", label: "Cancelado", badgeClassName: "border-rose-200 bg-rose-50 text-rose-700" },
 ]
 
@@ -21,8 +18,9 @@ export function normalizeDentalTreatments(records: DentalTreatmentRecord[] | und
 
   return records
     .filter((record) => record && typeof record.id === "string" && typeof record.planName === "string")
-    .map((record) => ({
+    .map((record): DentalTreatmentRecord => ({
       ...record,
+      status: record.status === "cancelado" ? "cancelado" : "presupuestado",
       notes: record.notes?.trim() || undefined,
       tooth: record.tooth?.trim() || undefined,
       createdAt: record.createdAt || new Date().toISOString().slice(0, 10),
@@ -42,7 +40,7 @@ export function createDentalTreatmentFromPlan(plan: BillingPlan | undefined): Om
     planId: plan?.id,
     planName: plan?.name || "",
     tooth: undefined,
-    status: "propuesto",
+    status: "presupuestado",
     amount: plan?.price || 0,
     notes: plan?.description || "",
   }

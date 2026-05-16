@@ -24,10 +24,26 @@ import type {
   DentalConsultation,
   DentalConsultationPaymentSummary,
   DentalConsultationTreatment,
+  DentalTreatmentRecord,
   Payment,
   Session,
   SessionMeasurement,
 } from "@/lib/types"
+
+function mapConsultationPaymentMethod(paymentMethod?: DentalConsultationFormData["paymentMethod"]) {
+  if (paymentMethod === "tarjeta_debito") {
+    return { method: "tarjeta" as const, cardType: "debito" as const }
+  }
+
+  if (paymentMethod === "tarjeta_credito") {
+    return { method: "tarjeta" as const, cardType: "credito" as const }
+  }
+
+  return {
+    method: (paymentMethod ?? "efectivo") as Payment["method"],
+    cardType: undefined,
+  }
+}
 
 export default function SesionesPage() {
   const PAGE_SIZE = 10
@@ -116,6 +132,7 @@ export default function SesionesPage() {
       consultation: Pick<DentalConsultation, "id" | "patientId" | "branchId" | "date" | "treatment" | "paymentSummary">,
       treatment: DentalConsultationFormData["treatment"],
       chargedAmount = 0,
+      paymentMethod?: DentalConsultationFormData["paymentMethod"],
     ): {
       treatment?: DentalConsultationTreatment
       paymentSummary?: DentalConsultationPaymentSummary
@@ -155,11 +172,7 @@ export default function SesionesPage() {
       const normalizedChargedAmount = Math.max(0, Math.min(chargedAmount, treatment.amount))
       const pendingAmount = Math.max(treatment.amount - normalizedChargedAmount, 0)
       const treatmentStatus: DentalConsultationTreatment["status"] =
-        normalizedChargedAmount >= treatment.amount
-          ? "realizado"
-          : normalizedChargedAmount > 0
-            ? "en_proceso"
-            : "aceptado"
+        treatment.status === "cancelado" ? "cancelado" : "presupuestado"
 
       const persistedTreatment = {
         linkedTreatmentId: treatmentId,
@@ -171,7 +184,7 @@ export default function SesionesPage() {
         status: treatmentStatus,
       } satisfies DentalConsultationTreatment
 
-      const treatmentRecord = {
+      const treatmentRecord: DentalTreatmentRecord = {
         id: treatmentId,
         planId: treatment.planId,
         planName: treatment.planName,
@@ -211,12 +224,15 @@ export default function SesionesPage() {
         amount: number,
         status: Payment["status"],
       ) => {
+        const paymentConfig = mapConsultationPaymentMethod(paymentMethod)
         if (existingPayment) {
           updatePayment(existingPayment.id, {
             patientId: consultation.patientId,
             branchId: consultation.branchId,
             paymentKind: "individual",
             amount,
+            method: paymentConfig.method,
+            cardType: paymentConfig.cardType,
             status,
             date: consultation.date,
             description,
@@ -230,7 +246,8 @@ export default function SesionesPage() {
           branchId: consultation.branchId,
           paymentKind: "individual",
           amount,
-          method: "efectivo",
+          method: paymentConfig.method,
+          cardType: paymentConfig.cardType,
           status,
           date: consultation.date,
           description,
@@ -328,7 +345,7 @@ export default function SesionesPage() {
     }
 
     const handleDentalSubmit = async (data: DentalConsultationFormData) => {
-      const { treatment, chargeNow, chargedAmount, suppliesUsed, ...consultationData } = data
+      const { treatment, chargeNow, chargedAmount, suppliesUsed, paymentMethod, ...consultationData } = data
       validateSupplyConsumption(suppliesUsed)
       const created = await addDentalConsultation({
         ...consultationData,
@@ -336,7 +353,7 @@ export default function SesionesPage() {
         suppliesUsed,
       })
       await registerSupplyConsumption(created.patientId, created.branchId, created.date, suppliesUsed)
-      const linkedData = syncConsultationTreatment(created, treatment, chargedAmount ?? 0)
+      const linkedData = syncConsultationTreatment(created, treatment, chargedAmount ?? 0, paymentMethod)
       if (linkedData.treatment || linkedData.paymentSummary) {
         updateDentalConsultation(created.id, linkedData)
       }
@@ -353,8 +370,8 @@ export default function SesionesPage() {
 
     const handleDentalSave = async (data: DentalConsultationFormData) => {
       if (!editingConsultation) return
-      const { treatment, chargeNow, chargedAmount, suppliesUsed, ...consultationData } = data
-      const linkedData = syncConsultationTreatment(editingConsultation, treatment, chargedAmount ?? 0)
+      const { treatment, chargeNow, chargedAmount, suppliesUsed, paymentMethod, ...consultationData } = data
+      const linkedData = syncConsultationTreatment(editingConsultation, treatment, chargedAmount ?? 0, paymentMethod)
       updateDentalConsultation(editingConsultation.id, {
         ...consultationData,
         treatment: linkedData.treatment,

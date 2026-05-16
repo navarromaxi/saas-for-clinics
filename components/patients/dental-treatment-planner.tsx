@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import { format } from "date-fns"
 import { es } from "date-fns/locale"
 import { jsPDF } from "jspdf"
-import { CheckCircle2, FileDown, Plus, ReceiptText, Save, Trash2 } from "lucide-react"
+import { FileDown, Plus, ReceiptText, Save, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -41,7 +41,7 @@ const emptyDraft: DraftTreatment = {
   planId: undefined,
   planName: "",
   tooth: "",
-  status: "propuesto",
+  status: "presupuestado",
   amount: "",
   notes: "",
 }
@@ -170,7 +170,6 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
       return Math.max(0, Math.floor(diffMs / (365.25 * 24 * 60 * 60 * 1000)))
     })()
     const totalAmount = proposalTreatments.reduce((sum, item) => sum + item.amount, 0)
-    const acceptedCount = proposalTreatments.filter((item) => item.status === "aceptado" || item.status === "en_proceso" || item.status === "realizado").length
     const proposalDate = format(new Date(), "dd MMM yyyy", { locale: es })
     const proposalCode = `PROP-${format(new Date(), "yyyyMMdd-HHmm")}`
     const pdf = new jsPDF({
@@ -272,8 +271,8 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
     drawWrappedText(patient.dentalChiefComplaint || patient.diagnosis || "Sin motivo registrado", 138, 86, 48, 4.5)
 
     drawSummaryCard(12, "Tratamientos", String(proposalTreatments.length), "slate")
-    drawSummaryCard(72, "Aceptados o activos", String(acceptedCount), "sky")
-    drawSummaryCard(132, "Total propuesto", `$${totalAmount.toLocaleString("es-AR")}`, "teal")
+    drawSummaryCard(72, "Presupuestados", String(proposalTreatments.length), "sky")
+    drawSummaryCard(132, "Total presupuestado", `$${totalAmount.toLocaleString("es-AR")}`, "teal")
 
     let cursorY = 96
     pdf.setFont("helvetica", "bold")
@@ -283,7 +282,6 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
     cursorY += 7
 
     proposalTreatments.forEach((treatment, index) => {
-      const statusMeta = getDentalTreatmentStatusMeta(treatment.status)
       const pieceLabel = treatment.tooth ? `Pieza ${treatment.tooth}` : "Tratamiento general"
       const notes = treatment.notes?.trim() || "Sin observaciones adicionales"
       const descriptionLines = pdf.splitTextToSize(notes, 112)
@@ -309,8 +307,7 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
       pdf.setFontSize(9)
       pdf.setTextColor(71, 85, 105)
       pdf.text(pieceLabel, 18, cursorY + 14)
-      pdf.text(`Estado: ${statusMeta?.label ?? treatment.status}`, 54, cursorY + 14)
-      pdf.text(`Alta: ${treatment.createdAt}`, 104, cursorY + 14)
+      pdf.text(`Alta: ${treatment.createdAt}`, 54, cursorY + 14)
 
       pdf.setFont("helvetica", "normal")
       pdf.setFontSize(10)
@@ -398,14 +395,14 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
       paymentKind: "individual",
       amount: treatment.amount,
       method: "efectivo",
-      status: treatment.status === "realizado" ? "pagado" : "pendiente",
+      status: "pendiente",
       date: new Date().toISOString().slice(0, 10),
       description: buildDentalPaymentDescription([treatment], patientName),
       dentalTreatmentIds: [treatment.id],
       attachments: [],
     })
 
-    toast.success("Cobro generado en Pagos")
+    toast.success("Se ha generado un pago como pendiente. Si lo ha cobrado cambie su estado a pagado.")
   }
 
   return (
@@ -553,7 +550,7 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
         <div className="space-y-3">
           {treatments.length === 0 ? (
             <div className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">
-              Todavia no hay tratamientos propuestos para este paciente.
+              Todavia no hay tratamientos presupuestados para este paciente.
             </div>
           ) : (
             treatments.map((treatment) => {
@@ -570,9 +567,11 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
                         <p className="text-sm font-semibold">{treatment.planName}</p>
                         {treatment.tooth ? <Badge variant="outline">Pieza {treatment.tooth}</Badge> : null}
                         {linkedPlan?.dentalCategory ? <Badge variant="outline">{linkedPlan.dentalCategory}</Badge> : null}
-                        <Badge variant="outline" className={statusMeta?.badgeClassName}>
-                          {statusMeta?.label ?? effectiveStatus}
-                        </Badge>
+                        {effectiveStatus === "cancelado" ? (
+                          <Badge variant="outline" className={statusMeta?.badgeClassName}>
+                            {statusMeta?.label ?? effectiveStatus}
+                          </Badge>
+                        ) : null}
                         {linkedPayments.length > 0 ? (
                           <Badge variant={linkedPayments.some((payment) => payment.status === "pagado") ? "secondary" : "outline"}>
                             {linkedPayments.length > 1 ? `Cobros ${linkedPayments.length}` : `Cobro ${linkedPayment?.status ?? "generado"}`}
@@ -587,17 +586,12 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
                       {treatment.notes ? <p className="mt-2 text-sm text-muted-foreground whitespace-pre-line">{treatment.notes}</p> : null}
                     </div>
                     <div className="flex flex-wrap justify-end gap-2">
-                      {linkedPayment ? (
-                        <Button type="button" variant="outline" size="sm" disabled>
-                          <CheckCircle2 className="mr-2 h-4 w-4" />
-                          Cobro generado
-                        </Button>
-                      ) : (
+                      {!linkedPayment ? (
                         <Button type="button" variant="outline" size="sm" onClick={() => handleCreatePayment(treatment.id)}>
                           <ReceiptText className="mr-2 h-4 w-4" />
-                          Generar cobro
+                          Crear pago pendiente
                         </Button>
-                      )}
+                      ) : null}
                       <Button type="button" variant="ghost" size="icon" className="text-destructive" onClick={() => handleDeleteTreatment(treatment.id)}>
                         <Trash2 className="h-4 w-4" />
                         <span className="sr-only">Eliminar tratamiento</span>

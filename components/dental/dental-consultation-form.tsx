@@ -1,32 +1,31 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { type ReactNode, useEffect, useMemo, useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
+import { format, isValid, parseISO } from "date-fns"
 import { z } from "zod"
-import { isValid, parseISO } from "date-fns"
-import { format } from "date-fns"
+import { DentalOdontogramField } from "@/components/dental/dental-odontogram-field"
+import { ProfessionalNameField } from "@/components/professionals/professional-name-field"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { DentalOdontogramField } from "@/components/dental/dental-odontogram-field"
-import { ProfessionalNameField } from "@/components/professionals/professional-name-field"
+import { planRequiresTooth } from "@/lib/dental-plan-catalog"
 import {
   buildConsultationOdontogramBase,
   formatDentalToothRecord,
   getDentalToothStatusDisplayLabel,
   normalizeDentalOdontogram,
 } from "@/lib/dental-odontogram"
-import { planRequiresTooth } from "@/lib/dental-plan-catalog"
 import { createDentalTreatmentFromPlan } from "@/lib/dental-treatments"
 import { useClinic } from "@/lib/store"
 import type {
@@ -70,11 +69,12 @@ export type DentalConsultationFormData = DentalConsultationFormValues & {
     tooth?: string
     amount: number
     notes?: string
-    status: "aceptado" | "en_proceso" | "realizado"
+    status: "presupuestado" | "cancelado"
   }
   suppliesUsed?: DentalConsultationSupplyUsage[]
   chargeNow: boolean
   chargedAmount?: number
+  paymentMethod?: "efectivo" | "transferencia" | "seguro" | "tarjeta_debito" | "tarjeta_credito"
 }
 
 interface DentalConsultationFormProps {
@@ -83,6 +83,35 @@ interface DentalConsultationFormProps {
   onSubmit: (data: DentalConsultationFormData) => Promise<void> | void
   consultationToEdit?: DentalConsultation | null
   initialPatientId?: string
+}
+
+function FormSection({
+  eyebrow,
+  title,
+  description,
+  children,
+  className = "",
+}: {
+  eyebrow?: string
+  title: string
+  description?: string
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <section className={`rounded-2xl border border-slate-200 bg-white/95 p-5 shadow-sm shadow-slate-200/50 ${className}`}>
+      <div className="mb-4 space-y-1">
+        {eyebrow ? (
+          <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-teal-700">{eyebrow}</p>
+        ) : null}
+        <div>
+          <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+          {description ? <p className="text-sm text-slate-500">{description}</p> : null}
+        </div>
+      </div>
+      {children}
+    </section>
+  )
 }
 
 function getDefaultValues(
@@ -128,7 +157,10 @@ export function DentalConsultationForm({
 }: DentalConsultationFormProps) {
   const { patients, branches, billingPlans, supplies, getPatientDentalConsultations } = useClinic()
   const activeBranches = useMemo(() => branches.filter((branch) => branch.isActive), [branches])
-  const activeSupplies = useMemo(() => supplies.filter((supply) => supply.isActive).sort((a, b) => a.name.localeCompare(b.name)), [supplies])
+  const activeSupplies = useMemo(
+    () => supplies.filter((supply) => supply.isActive).sort((a, b) => a.name.localeCompare(b.name)),
+    [supplies],
+  )
   const activePatients = useMemo(() => patients.filter((patient) => patient.status === "activo"), [patients])
   const [patientSearch, setPatientSearch] = useState("")
   const [odontogram, setOdontogram] = useState<DentalToothRecord[]>([])
@@ -137,11 +169,13 @@ export function DentalConsultationForm({
   const [includeSupplyConsumption, setIncludeSupplyConsumption] = useState(false)
   const [chargeNow, setChargeNow] = useState(false)
   const [treatmentPlanId, setTreatmentPlanId] = useState("")
+  const [treatmentPlanSearch, setTreatmentPlanSearch] = useState("")
   const [treatmentName, setTreatmentName] = useState("")
   const [treatmentTooth, setTreatmentTooth] = useState("")
   const [treatmentAmount, setTreatmentAmount] = useState("")
   const [treatmentNotes, setTreatmentNotes] = useState("")
   const [chargedAmount, setChargedAmount] = useState("")
+  const [paymentMethod, setPaymentMethod] = useState<"efectivo" | "transferencia" | "seguro" | "tarjeta_debito" | "tarjeta_credito">("efectivo")
   const [suppliesUsedDraft, setSuppliesUsedDraft] = useState<DentalConsultationSupplyUsage[]>([])
 
   const {
@@ -170,6 +204,20 @@ export function DentalConsultationForm({
     () => activeTreatmentPlans.find((plan) => plan.id === treatmentPlanId),
     [activeTreatmentPlans, treatmentPlanId],
   )
+  const filteredTreatmentPlans = useMemo(() => {
+    const query = treatmentPlanSearch.trim().toLowerCase()
+    if (!query) return activeTreatmentPlans
+    return activeTreatmentPlans.filter((plan) =>
+      plan.name.toLowerCase().includes(query) ||
+      (plan.dentalCategory ?? "").toLowerCase().includes(query) ||
+      (plan.description ?? "").toLowerCase().includes(query),
+    )
+  }, [activeTreatmentPlans, treatmentPlanSearch])
+  const selectedPatientLabel = useMemo(() => {
+    if (!selectedPatient) return "Sin paciente seleccionado"
+    return `${selectedPatient.firstName} ${selectedPatient.lastName}`
+  }, [selectedPatient])
+  const consultationType = watch("type")
   const patientConsultations = useMemo(
     () => (selectedPatient ? getPatientDentalConsultations(selectedPatient.id) : []),
     [getPatientDentalConsultations, selectedPatient],
@@ -221,16 +269,18 @@ export function DentalConsultationForm({
         ? normalizeDentalOdontogram(consultationToEdit.odontogram)
         : buildConsultationOdontogramBase(initialPatient?.dentalOdontogram),
     )
-    setSelectedTooth(consultationToEdit?.odontogram[0]?.tooth ?? initialPatient?.dentalOdontogram?.[0]?.tooth ?? "11")
+    setSelectedTooth(consultationToEdit?.odontogram[0]?.tooth ?? "")
     setIncludeTreatment(Boolean(consultationToEdit?.treatment))
     setIncludeSupplyConsumption(Boolean(consultationToEdit?.suppliesUsed?.length))
     setChargeNow((consultationToEdit?.paymentSummary?.chargedAmount ?? 0) > 0)
     setTreatmentPlanId(consultationToEdit?.treatment?.planId ?? "")
+    setTreatmentPlanSearch("")
     setTreatmentName(consultationToEdit?.treatment?.planName ?? "")
     setTreatmentTooth(consultationToEdit?.treatment?.tooth ?? "")
     setTreatmentAmount(consultationToEdit?.treatment ? String(consultationToEdit.treatment.amount) : "")
     setTreatmentNotes(consultationToEdit?.treatment?.notes ?? "")
     setChargedAmount(consultationToEdit?.paymentSummary ? String(consultationToEdit.paymentSummary.chargedAmount) : "")
+    setPaymentMethod("efectivo")
     setSuppliesUsedDraft(consultationToEdit?.suppliesUsed ?? [])
   }, [activeBranches, consultationToEdit, initialPatientId, open, patients, reset])
 
@@ -248,28 +298,32 @@ export function DentalConsultationForm({
   useEffect(() => {
     if (!open || consultationToEdit) return
     setOdontogram(buildConsultationOdontogramBase(selectedPatient?.dentalOdontogram))
-    setSelectedTooth(selectedPatient?.dentalOdontogram?.[0]?.tooth ?? "11")
+    setSelectedTooth("")
   }, [consultationToEdit, open, selectedPatient?.dentalOdontogram, selectedPatient?.id])
+
+  useEffect(() => {
+    if (!open || consultationToEdit || !includeTreatment) return
+    setTreatmentTooth(selectedTooth.trim())
+  }, [consultationToEdit, includeTreatment, open, selectedTooth])
 
   const handleSelectTreatmentPlan = (planId: string) => {
     if (planId === "__manual__") {
       setTreatmentPlanId("")
+      setTreatmentPlanSearch("")
       setTreatmentName("")
-      setTreatmentTooth("")
+      setTreatmentTooth(selectedTooth.trim())
       setTreatmentAmount("")
       setTreatmentNotes("")
       return
     }
 
-    setTreatmentPlanId(planId)
+      setTreatmentPlanId(planId)
     const plan = activeTreatmentPlans.find((item) => item.id === planId)
     const draft = createDentalTreatmentFromPlan(plan as BillingPlan | undefined)
     setTreatmentName(draft.planName)
+    setTreatmentTooth(selectedTooth.trim())
     setTreatmentAmount(draft.amount ? String(draft.amount) : "")
-    setTreatmentNotes(draft.notes || "")
-    if (!planRequiresTooth(plan)) {
-      setTreatmentTooth("")
-    }
+    setTreatmentNotes("")
   }
 
   const handleFormSubmit = async (data: DentalConsultationFormValues) => {
@@ -299,8 +353,10 @@ export function DentalConsultationForm({
       if (chargeNow) {
         normalizedChargedAmount = Number(chargedAmount)
 
-        if (!Number.isFinite(normalizedChargedAmount) || normalizedChargedAmount <= 0) {
-          toast.error("Ingresa un monto válido para cobrar en esta consulta")
+        const allowsZeroCharge = paymentMethod === "seguro"
+
+        if (!Number.isFinite(normalizedChargedAmount) || normalizedChargedAmount < 0 || (!allowsZeroCharge && normalizedChargedAmount <= 0)) {
+          toast.error(allowsZeroCharge ? "Ingresa un monto válido o deja 0 para cobrarlo luego al seguro" : "Ingresa un monto válido para cobrar en esta consulta")
           return
         }
 
@@ -317,12 +373,7 @@ export function DentalConsultationForm({
         tooth: treatmentTooth.trim() || undefined,
         amount: numericAmount,
         notes: treatmentNotes.trim() || undefined,
-        status:
-          normalizedChargedAmount >= numericAmount
-            ? "realizado"
-            : normalizedChargedAmount > 0
-              ? "en_proceso"
-              : "aceptado",
+        status: "presupuestado",
       }
     }
 
@@ -356,6 +407,7 @@ export function DentalConsultationForm({
       suppliesUsed,
       chargeNow,
       chargedAmount: normalizedChargedAmount,
+      paymentMethod: chargeNow ? paymentMethod : undefined,
     })
 
     reset(getDefaultValues(activeBranches[0]?.id, null, initialPatientId))
@@ -365,11 +417,13 @@ export function DentalConsultationForm({
     setIncludeSupplyConsumption(false)
     setChargeNow(false)
     setTreatmentPlanId("")
+    setTreatmentPlanSearch("")
     setTreatmentName("")
     setTreatmentTooth("")
     setTreatmentAmount("")
     setTreatmentNotes("")
     setChargedAmount("")
+    setPaymentMethod("efectivo")
     setSuppliesUsedDraft([])
     onOpenChange(false)
   }
@@ -413,362 +467,480 @@ export function DentalConsultationForm({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
-        <DialogHeader>
-          <DialogTitle>{consultationToEdit ? "Editar consulta odontológica" : "Nueva consulta odontológica"}</DialogTitle>
+      <DialogContent className="max-h-[92vh] overflow-y-auto border-slate-200 bg-[linear-gradient(180deg,rgba(240,253,250,0.92),rgba(255,255,255,1)_18rem)] p-0 sm:max-w-5xl">
+        <DialogHeader className="border-b border-slate-200 px-6 pb-5 pt-6">
+          <DialogTitle className="text-xl font-semibold text-slate-950">
+            {consultationToEdit ? "Editar consulta odontológica" : "Nueva consulta odontológica"}
+          </DialogTitle>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">
+            Organiza la consulta en bloques cortos: primero datos base, luego el registro clínico y al final tratamiento, cobro e insumos.
+          </p>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            <div className="space-y-1.5">
-              <Label>Sucursal *</Label>
-              <Select value={branchId} onValueChange={(value) => setValue("branchId", value, { shouldDirty: true, shouldValidate: true })}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Seleccionar sucursal" />
-                </SelectTrigger>
-                <SelectContent>
-                  {activeBranches.map((branch) => (
-                    <SelectItem key={branch.id} value={branch.id}>
-                      {branch.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {errors.branchId ? <p className="text-xs text-destructive">{errors.branchId.message}</p> : null}
-            </div>
-
-            <div className="space-y-1.5 xl:col-span-2">
-              <Label>Paciente *</Label>
-              <Input
-                value={patientSearch}
-                onChange={(event) => setPatientSearch(event.target.value)}
-                placeholder="Buscar por nombre, teléfono o cédula"
-              />
-              <Select value={patientId} onValueChange={(value) => setValue("patientId", value, { shouldDirty: true, shouldValidate: true })}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Seleccionar paciente" />
-                </SelectTrigger>
-                <SelectContent>
-                  {filteredPatients.map((patient) => (
-                    <SelectItem key={patient.id} value={patient.id}>
-                      {patient.firstName} {patient.lastName} - {patient.phone || patient.cedula}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {errors.patientId ? <p className="text-xs text-destructive">{errors.patientId.message}</p> : null}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>Fecha *</Label>
-              <Input type="date" {...register("date")} />
-              {errors.date ? <p className="text-xs text-destructive">{errors.date.message}</p> : null}
-            </div>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-2">
-            <ProfessionalNameField
-              value={watch("professionalName")}
-              onChange={(value) => setValue("professionalName", value, { shouldDirty: true, shouldValidate: true })}
-              label="Profesional"
-              inputId="dentalConsultationProfessionalName"
-              placeholder="Ej: Dra. Ana Gomez"
-            />
-            <div className="space-y-1.5">
-              <Label>Tipo de consulta *</Label>
-              <Input {...register("type")} placeholder="Ej: Control, urgencia, tratamiento" />
-              {errors.type ? <p className="text-xs text-destructive">{errors.type.message}</p> : null}
-            </div>
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label>Motivo de consulta</Label>
-              <Textarea {...register("chiefComplaint")} rows={3} placeholder="Qué trae hoy al paciente" />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Hallazgos clínicos</Label>
-              <Textarea {...register("findings")} rows={3} placeholder="Qué encontraste en la consulta" />
-            </div>
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label>Procedimientos realizados</Label>
-              <Textarea {...register("procedures")} rows={3} placeholder="Qué hiciste en esta consulta" />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Indicaciones / plan siguiente</Label>
-              <Textarea {...register("recommendations")} rows={3} placeholder="Qué sigue o qué quedó indicado" />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Notas adicionales</Label>
-            <Textarea {...register("notes")} rows={3} placeholder="Observaciones libres de la consulta" />
-          </div>
-
-          <DentalOdontogramField
-            records={odontogram}
-            onChange={setOdontogram}
-            onSelectedToothChange={setSelectedTooth}
-            title="Odontograma de esta consulta"
-            description="Trabaja sobre el mapa actual del paciente. Al guardar la consulta, este odontograma se actualiza en la ficha."
-          />
-
-          {selectedPatient ? (
-            <div className="rounded-xl border bg-muted/20 p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
+        <form onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="space-y-5 px-6 pb-24 pt-5">
+          <section className="rounded-3xl border border-teal-100 bg-[radial-gradient(circle_at_top_left,rgba(45,212,191,0.18),transparent_35%),linear-gradient(135deg,rgba(255,255,255,0.98),rgba(240,253,250,0.95))] p-5 shadow-sm shadow-teal-100/70">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="space-y-2">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-teal-700">
+                  {consultationToEdit ? "Edición activa" : "Carga guiada"}
+                </p>
                 <div>
-                  <p className="text-sm font-semibold">Referencia clínica de la pieza {selectedTooth}</p>
-                  <p className="text-xs text-muted-foreground">
-                    Este bloque es solo informativo. Las notas nuevas se cargan limpias en esta consulta.
+                  <h2 className="text-lg font-semibold text-slate-950">{selectedPatientLabel}</h2>
+                  <p className="text-sm text-slate-500">
+                    {selectedPatient
+                      ? `${watch("date") || "Sin fecha"} · ${consultationType?.trim() || "Tipo sin definir"}${selectedTooth ? ` · Pieza activa ${selectedTooth}` : ""}`
+                      : "Selecciona un paciente para empezar la carga."}
                   </p>
                 </div>
               </div>
-
-              <div className="mt-4 grid gap-4 lg:grid-cols-2">
-                <div className="rounded-xl border bg-background p-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Estado actual del paciente</p>
-                  {referenceToothRecord ? (
-                    <div className="mt-2 space-y-2">
-                      <p className="text-sm font-medium">
-                        {formatDentalToothRecord(referenceToothRecord)} · {getDentalToothStatusDisplayLabel(referenceToothRecord)}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {referenceToothRecord.notes?.trim() || "Sin nota clínica activa en el odontograma actual."}
-                      </p>
-                    </div>
-                  ) : (
-                    <p className="mt-2 text-sm text-muted-foreground">Esta pieza no tiene un estado guardado en el odontograma actual.</p>
-                  )}
+              {selectedPatient || includeTreatment || includeSupplyConsumption || chargeNow ? (
+                <div className="flex flex-wrap gap-2 text-xs">
+                  {selectedPatient ? (
+                    <span className="rounded-full border border-teal-200 bg-white/80 px-3 py-1 font-medium text-slate-700">
+                      Paciente seleccionado
+                    </span>
+                  ) : null}
+                  {includeTreatment ? (
+                    <span className="rounded-full border border-slate-200 bg-white/80 px-3 py-1 font-medium text-slate-700">
+                      Tratamiento incluido
+                    </span>
+                  ) : null}
+                  {includeSupplyConsumption ? (
+                    <span className="rounded-full border border-slate-200 bg-white/80 px-3 py-1 font-medium text-slate-700">
+                      {suppliesUsedDraft.length || 0} insumo(s)
+                    </span>
+                  ) : null}
+                  {chargeNow ? (
+                    <span className="rounded-full border border-slate-200 bg-white/80 px-3 py-1 font-medium text-slate-700">
+                      Cobro en esta consulta
+                    </span>
+                  ) : null}
                 </div>
+              ) : null}
+            </div>
+          </section>
 
-                <div className="rounded-xl border bg-background p-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Últimas consultas de esta pieza</p>
-                  {previousToothConsultations.length > 0 ? (
-                    <div className="mt-2 space-y-3">
-                      {previousToothConsultations.map(({ consultation, toothRecord }) => (
-                        <div key={`${consultation.id}-${selectedTooth}`} className="rounded-lg border border-dashed p-3">
-                          <p className="text-sm font-medium">
-                            {consultation.date} · {consultation.type}
-                          </p>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            {toothRecord ? `${formatDentalToothRecord(toothRecord)} · ${getDentalToothStatusDisplayLabel(toothRecord)}` : "Sin detalle"}
-                          </p>
-                          <p className="mt-2 text-xs text-muted-foreground">
-                            {toothRecord?.notes?.trim() || consultation.procedures?.trim() || consultation.findings?.trim() || "Sin texto clínico registrado para esta pieza."}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="mt-2 text-sm text-muted-foreground">No hay antecedentes previos cargados para esta pieza.</p>
-                  )}
-                </div>
+          <FormSection
+            eyebrow="Paso 1"
+            title="Datos base de la consulta"
+            description="Completa primero el contexto administrativo para que el resto del registro quede orientado al paciente correcto."
+            className="bg-slate-50/70"
+          >
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+              <div className="space-y-1.5">
+                <Label>Sucursal *</Label>
+                <Select value={branchId} onValueChange={(value) => setValue("branchId", value, { shouldDirty: true, shouldValidate: true })}>
+                  <SelectTrigger className="bg-white">
+                    <SelectValue placeholder="Seleccionar sucursal" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {activeBranches.map((branch) => (
+                      <SelectItem key={branch.id} value={branch.id}>
+                        {branch.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {errors.branchId ? <p className="text-xs text-destructive">{errors.branchId.message}</p> : null}
+              </div>
+
+              <div className="space-y-1.5 xl:col-span-2">
+                <Label>Paciente *</Label>
+                <Input
+                  className="bg-white"
+                  value={patientSearch}
+                  onChange={(event) => setPatientSearch(event.target.value)}
+                  placeholder="Buscar por nombre, teléfono o cédula"
+                />
+                <Select value={patientId} onValueChange={(value) => setValue("patientId", value, { shouldDirty: true, shouldValidate: true })}>
+                  <SelectTrigger className="bg-white">
+                    <SelectValue placeholder="Seleccionar paciente" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {filteredPatients.map((patient) => (
+                      <SelectItem key={patient.id} value={patient.id}>
+                        {patient.firstName} {patient.lastName} - {patient.phone || patient.cedula}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {errors.patientId ? <p className="text-xs text-destructive">{errors.patientId.message}</p> : null}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>Fecha *</Label>
+                <Input className="bg-white" type="date" {...register("date")} />
+                {errors.date ? <p className="text-xs text-destructive">{errors.date.message}</p> : null}
               </div>
             </div>
-          ) : null}
 
-          <div className="space-y-4 rounded-xl border p-4">
-            <label className="flex items-center gap-3">
-              <Checkbox checked={includeTreatment} onCheckedChange={(checked) => setIncludeTreatment(checked === true)} />
-              <div>
-                <p className="text-sm font-semibold">Incluye tratamiento</p>
-                <p className="text-xs text-muted-foreground">
-                  Si en esta consulta se indicó o realizó un tratamiento, podés registrarlo acá mismo.
-                </p>
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <ProfessionalNameField
+                value={watch("professionalName")}
+                onChange={(value) => setValue("professionalName", value, { shouldDirty: true, shouldValidate: true })}
+                label="Profesional que atiende"
+                inputId="dentalConsultationProfessionalName"
+                placeholder="Ej: Dra. Ana Gomez"
+              />
+              <div className="space-y-1.5">
+                <Label>Tipo de consulta *</Label>
+                <Input className="bg-white" {...register("type")} placeholder="Ej: Control, urgencia, tratamiento" />
+                {errors.type ? <p className="text-xs text-destructive">{errors.type.message}</p> : null}
               </div>
-            </label>
+            </div>
+          </FormSection>
 
-            {includeTreatment ? (
-              <div className="grid gap-4">
-                <div className="grid gap-4 lg:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label>Tratamiento base</Label>
-                    <Select value={treatmentPlanId || "__manual__"} onValueChange={handleSelectTreatmentPlan}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Seleccionar del catálogo" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__manual__">No está en el catálogo</SelectItem>
-                        {activeTreatmentPlans.map((plan) => (
-                          <SelectItem key={plan.id} value={plan.id}>
-                            {plan.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+          <FormSection
+            eyebrow="Paso 2"
+            title="Registro clínico"
+            description="Agrupa la consulta en cuatro preguntas concretas para que la carga sea más rápida de recorrer."
+          >
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Motivo de consulta</Label>
+                <Textarea className="min-h-[116px] bg-slate-50/60" {...register("chiefComplaint")} rows={4} placeholder="Qué trae hoy al paciente" />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Hallazgos clínicos</Label>
+                <Textarea className="min-h-[116px] bg-slate-50/60" {...register("findings")} rows={4} placeholder="Qué encontraste en la consulta" />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Procedimientos realizados</Label>
+                <Textarea className="min-h-[116px] bg-slate-50/60" {...register("procedures")} rows={4} placeholder="Qué hiciste en esta consulta" />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Indicaciones / plan siguiente</Label>
+                <Textarea className="min-h-[116px] bg-slate-50/60" {...register("recommendations")} rows={4} placeholder="Qué sigue o qué quedó indicado" />
+              </div>
+            </div>
 
-                  <div className="space-y-1.5">
-                    <Label>Nombre del tratamiento</Label>
-                    <Input
-                      value={treatmentName}
-                      onChange={(event) => setTreatmentName(event.target.value)}
-                      placeholder={treatmentPlanId ? "Nombre tomado del catálogo o editable" : "Ej: Restauración resina"}
-                    />
-                  </div>
+            <div className="mt-4 space-y-1.5">
+              <Label>Notas adicionales</Label>
+              <Textarea className="min-h-[96px] bg-slate-50/60" {...register("notes")} rows={3} placeholder="Observaciones libres de la consulta" />
+            </div>
+          </FormSection>
 
-                  <div className="space-y-1.5">
-                    <Label>Pieza dental</Label>
-                    <Input
-                      value={treatmentTooth}
-                      onChange={(event) => setTreatmentTooth(event.target.value)}
-                      placeholder={planRequiresTooth(selectedTreatmentPlan) ? "Ej: 16" : "Opcional"}
-                    />
-                  </div>
+          <FormSection
+            eyebrow="Paso 3"
+            title="Odontograma y referencia rápida"
+            description="Trabaja sobre el mapa actual del paciente y consulta el antecedente de la pieza elegida sin mezclarlo con la carga nueva."
+          >
+            <DentalOdontogramField
+              records={odontogram}
+              onChange={setOdontogram}
+              onSelectedToothChange={setSelectedTooth}
+              title="Odontograma de esta consulta"
+              description="Al guardar la consulta, este odontograma se actualiza en la ficha del paciente."
+            />
 
-                  <div className="space-y-1.5">
-                    <Label>Monto</Label>
-                    <Input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={treatmentAmount}
-                      onChange={(event) => setTreatmentAmount(event.target.value)}
-                      placeholder="0"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label>Notas del tratamiento</Label>
-                  <Textarea
-                    value={treatmentNotes}
-                    onChange={(event) => setTreatmentNotes(event.target.value)}
-                    rows={2}
-                    placeholder="Aclaraciones del tratamiento, materiales o prioridad."
-                  />
-                </div>
-
-                <label className="flex items-center gap-3">
-                  <Checkbox checked={chargeNow} onCheckedChange={(checked) => setChargeNow(checked === true)} />
+            {selectedPatient ? (
+              <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="text-sm font-semibold">Cobrado en esta consulta</p>
+                    <p className="text-sm font-semibold">Referencia clínica de la pieza {selectedTooth}</p>
                     <p className="text-xs text-muted-foreground">
-                      Si lo marcás, el pago se crea como pagado. Si no, igualmente se genera en Pagos pero queda pendiente.
+                      Este bloque es solo informativo. Las notas nuevas se cargan limpias en esta consulta.
                     </p>
                   </div>
-                </label>
-                {chargeNow ? (
-                  <div className="space-y-1.5">
-                    <Label>Monto cobrado ahora</Label>
-                    <Input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={chargedAmount}
-                      onChange={(event) => setChargedAmount(event.target.value)}
-                      placeholder="0"
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      Si cobras menos que el total, el saldo restante se generará automáticamente como pendiente en Pagos.
-                    </p>
+                </div>
+
+                <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                  <div className="rounded-xl border bg-background p-3">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Estado actual del paciente</p>
+                    {referenceToothRecord ? (
+                      <div className="mt-2 space-y-2">
+                        <p className="text-sm font-medium">
+                          {formatDentalToothRecord(referenceToothRecord)} · {getDentalToothStatusDisplayLabel(referenceToothRecord)}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {referenceToothRecord.notes?.trim() || "Sin nota clínica activa en el odontograma actual."}
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-sm text-muted-foreground">Esta pieza no tiene un estado guardado en el odontograma actual.</p>
+                    )}
                   </div>
-                ) : null}
+
+                  <div className="rounded-xl border bg-background p-3">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Últimas consultas de esta pieza</p>
+                    {previousToothConsultations.length > 0 ? (
+                      <div className="mt-2 space-y-3">
+                        {previousToothConsultations.map(({ consultation, toothRecord }) => (
+                          <div key={`${consultation.id}-${selectedTooth}`} className="rounded-lg border border-dashed p-3">
+                            <p className="text-sm font-medium">
+                              {consultation.date} · {consultation.type}
+                            </p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {toothRecord ? `${formatDentalToothRecord(toothRecord)} · ${getDentalToothStatusDisplayLabel(toothRecord)}` : "Sin detalle"}
+                            </p>
+                            <p className="mt-2 text-xs text-muted-foreground">
+                              {toothRecord?.notes?.trim() || consultation.procedures?.trim() || consultation.findings?.trim() || "Sin texto clínico registrado para esta pieza."}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-sm text-muted-foreground">No hay antecedentes previos cargados para esta pieza.</p>
+                    )}
+                  </div>
+                </div>
               </div>
             ) : null}
-          </div>
+          </FormSection>
 
-          <div className="space-y-4 rounded-xl border p-4">
-            <label className="flex items-center gap-3">
-              <Checkbox
-                checked={includeSupplyConsumption}
-                onCheckedChange={(checked) => setIncludeSupplyConsumption(checked === true)}
-              />
-              <div>
-                <p className="text-sm font-semibold">Incluye consumo de insumos</p>
-                <p className="text-xs text-muted-foreground">
-                  Si en esta consulta se usaron materiales, puedes registrarlos y descontar stock automáticamente.
-                </p>
-              </div>
-            </label>
-
-            {includeSupplyConsumption ? (
-              <div className="space-y-3">
-                {consultationToEdit ? (
-                  <p className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
-                    En edición solo se muestra el consumo registrado. Para evitar duplicar descuentos, los nuevos egresos de stock se cargan desde una consulta nueva.
+          <FormSection
+            eyebrow="Paso 4"
+            title="Tratamiento y cobro"
+            description="Activa este bloque solo si la consulta necesita dejar un tratamiento presupuestado o registrar un cobro inmediato."
+          >
+            <div className="space-y-4">
+              <label className="flex items-center gap-3 rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-3">
+                <Checkbox checked={includeTreatment} onCheckedChange={(checked) => setIncludeTreatment(checked === true)} />
+                <div>
+                  <p className="text-sm font-semibold">Incluye tratamiento</p>
+                  <p className="text-xs text-muted-foreground">
+                    Si en esta consulta se indicó o realizó un tratamiento, podés registrarlo acá mismo.
                   </p>
-                ) : null}
+                </div>
+              </label>
 
-                {suppliesUsedDraft.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Todavía no agregaste insumos consumidos.</p>
-                ) : (
-                  suppliesUsedDraft.map((item, index) => (
-                    <div key={`${item.supplyId}-${index}`} className="grid gap-3 rounded-lg border p-3 lg:grid-cols-[1.8fr_0.7fr_1fr_auto]">
+              {includeTreatment ? (
+                <div className="grid gap-4">
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label>Tratamiento base</Label>
+                      <Input
+                        className="mb-2 bg-slate-50/70"
+                        value={treatmentPlanSearch}
+                        onChange={(event) => setTreatmentPlanSearch(event.target.value)}
+                        placeholder="Buscar en el catálogo por nombre o categoría"
+                      />
+                      <Select value={treatmentPlanId || "__manual__"} onValueChange={handleSelectTreatmentPlan}>
+                        <SelectTrigger className="bg-slate-50/70">
+                          <SelectValue placeholder="Seleccionar del catálogo" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__manual__">Otro</SelectItem>
+                          {filteredTreatmentPlans.map((plan) => (
+                            <SelectItem key={plan.id} value={plan.id}>
+                              {plan.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {treatmentPlanSearch.trim() && filteredTreatmentPlans.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">No hay resultados para esa búsqueda.</p>
+                      ) : null}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label>Nombre del tratamiento</Label>
+                      <Input
+                        className="bg-slate-50/70"
+                        value={treatmentName}
+                        onChange={(event) => setTreatmentName(event.target.value)}
+                        placeholder={treatmentPlanId ? "Nombre tomado del catálogo o editable" : "Ej: Restauración resina"}
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label>Pieza dental</Label>
+                      <Input
+                        className="bg-slate-50/70"
+                        value={treatmentTooth}
+                        onChange={(event) => setTreatmentTooth(event.target.value)}
+                        placeholder={planRequiresTooth(selectedTreatmentPlan) ? "Ej: 16" : "Opcional"}
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label>Monto</Label>
+                      <Input
+                        className="bg-slate-50/70"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={treatmentAmount}
+                        onChange={(event) => setTreatmentAmount(event.target.value)}
+                        placeholder="0"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label>Notas del tratamiento</Label>
+                    <Textarea
+                      className="min-h-[88px] bg-slate-50/70"
+                      value={treatmentNotes}
+                      onChange={(event) => setTreatmentNotes(event.target.value)}
+                      rows={2}
+                      placeholder="Aclaraciones del tratamiento, materiales o prioridad."
+                    />
+                  </div>
+
+                  <label className="flex items-center gap-3 rounded-2xl border border-dashed border-emerald-300 bg-emerald-50/60 px-4 py-3">
+                    <Checkbox checked={chargeNow} onCheckedChange={(checked) => setChargeNow(checked === true)} />
+                    <div>
+                      <p className="text-sm font-semibold">Cobrado en esta consulta</p>
+                      <p className="text-xs text-muted-foreground">
+                        Si lo marcás, el pago se crea como pagado. Si no, igualmente se genera en Pagos pero queda pendiente.
+                      </p>
+                    </div>
+                  </label>
+
+                  {chargeNow ? (
+                    <div className="grid gap-4 lg:grid-cols-2">
                       <div className="space-y-1.5">
-                        <Label>Insumo</Label>
-                        <Select
-                          value={item.supplyId}
-                          onValueChange={(value) => selectSupplyRow(index, value)}
-                          disabled={Boolean(consultationToEdit)}
-                        >
-                          <SelectTrigger>
-                            <SelectValue placeholder="Seleccionar insumo" />
+                        <Label>Método de pago</Label>
+                        <Select value={paymentMethod} onValueChange={(value) => setPaymentMethod(value as typeof paymentMethod)}>
+                          <SelectTrigger className="bg-slate-50/70">
+                            <SelectValue placeholder="Seleccionar método" />
                           </SelectTrigger>
                           <SelectContent>
-                            {activeSupplies.map((supply) => (
-                              <SelectItem key={supply.id} value={supply.id}>
-                                {supply.name}
-                              </SelectItem>
-                            ))}
+                            <SelectItem value="efectivo">Efectivo</SelectItem>
+                            <SelectItem value="transferencia">Transferencia</SelectItem>
+                            <SelectItem value="tarjeta_debito">Tarjeta de débito</SelectItem>
+                            <SelectItem value="tarjeta_credito">Tarjeta de crédito</SelectItem>
+                            <SelectItem value="seguro">Seguro</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
 
                       <div className="space-y-1.5">
-                        <Label>Cantidad</Label>
+                        <Label>Monto cobrado ahora</Label>
                         <Input
+                          className="bg-slate-50/70"
                           type="number"
                           min="0"
                           step="0.01"
-                          value={item.quantity}
-                          onChange={(event) => updateSupplyRow(index, { quantity: Number(event.target.value) })}
-                          disabled={Boolean(consultationToEdit)}
+                          value={chargedAmount}
+                          onChange={(event) => setChargedAmount(event.target.value)}
+                          placeholder="0"
                         />
+                        <p className="text-xs text-muted-foreground">
+                          Si cobras menos que el total, el saldo restante se generará automáticamente como pendiente en Pagos. Si el pagador es un seguro, puedes dejar `0` y el total quedará pendiente para cobrar después.
+                        </p>
                       </div>
-
-                      <div className="space-y-1.5">
-                        <Label>Nota</Label>
-                        <Input
-                          value={item.notes ?? ""}
-                          onChange={(event) => updateSupplyRow(index, { notes: event.target.value })}
-                          placeholder={item.unit ? `Unidad: ${item.unit}` : "Opcional"}
-                          disabled={Boolean(consultationToEdit)}
-                        />
-                      </div>
-
-                      {!consultationToEdit ? (
-                        <div className="flex items-end">
-                          <Button type="button" variant="outline" onClick={() => removeSupplyRow(index)}>
-                            Quitar
-                          </Button>
-                        </div>
-                      ) : null}
                     </div>
-                  ))
-                )}
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          </FormSection>
 
-                {!consultationToEdit ? (
-                  <div className="flex justify-start">
-                    <Button type="button" variant="outline" onClick={addSupplyRow}>
-                      Agregar insumo
-                    </Button>
-                  </div>
-                ) : null}
+          <FormSection
+            eyebrow="Paso 5"
+            title="Insumos utilizados"
+            description="Activa este bloque solo si necesitas descontar materiales usados en la consulta."
+          >
+            <div className="space-y-4">
+              <label className="flex items-center gap-3 rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-3">
+                <Checkbox
+                  checked={includeSupplyConsumption}
+                  onCheckedChange={(checked) => setIncludeSupplyConsumption(checked === true)}
+                />
+                <div>
+                  <p className="text-sm font-semibold">Incluye consumo de insumos</p>
+                  <p className="text-xs text-muted-foreground">
+                    Si en esta consulta se usaron materiales, puedes registrarlos y descontar stock automáticamente.
+                  </p>
+                </div>
+              </label>
+
+              {includeSupplyConsumption ? (
+                <div className="space-y-3">
+                  {consultationToEdit ? (
+                    <p className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
+                      En edición solo se muestra el consumo registrado. Para evitar duplicar descuentos, los nuevos egresos de stock se cargan desde una consulta nueva.
+                    </p>
+                  ) : null}
+
+                  {suppliesUsedDraft.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">Todavía no agregaste insumos consumidos.</p>
+                  ) : (
+                    suppliesUsedDraft.map((item, index) => (
+                      <div key={`${item.supplyId}-${index}`} className="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-3 lg:grid-cols-[1.8fr_0.7fr_1fr_auto]">
+                        <div className="space-y-1.5">
+                          <Label>Insumo</Label>
+                          <Select
+                            value={item.supplyId}
+                            onValueChange={(value) => selectSupplyRow(index, value)}
+                            disabled={Boolean(consultationToEdit)}
+                          >
+                            <SelectTrigger className="bg-white">
+                              <SelectValue placeholder="Seleccionar insumo" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {activeSupplies.map((supply) => (
+                                <SelectItem key={supply.id} value={supply.id}>
+                                  {supply.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <Label>Cantidad</Label>
+                          <Input
+                            className="bg-white"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={item.quantity}
+                            onChange={(event) => updateSupplyRow(index, { quantity: Number(event.target.value) })}
+                            disabled={Boolean(consultationToEdit)}
+                          />
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <Label>Nota</Label>
+                          <Input
+                            className="bg-white"
+                            value={item.notes ?? ""}
+                            onChange={(event) => updateSupplyRow(index, { notes: event.target.value })}
+                            placeholder={item.unit ? `Unidad: ${item.unit}` : "Opcional"}
+                            disabled={Boolean(consultationToEdit)}
+                          />
+                        </div>
+
+                        {!consultationToEdit ? (
+                          <div className="flex items-end">
+                            <Button type="button" variant="outline" onClick={() => removeSupplyRow(index)}>
+                              Quitar
+                            </Button>
+                          </div>
+                        ) : null}
+                      </div>
+                    ))
+                  )}
+
+                  {!consultationToEdit ? (
+                    <div className="flex justify-start">
+                      <Button type="button" variant="outline" onClick={addSupplyRow}>
+                        Agregar insumo
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          </FormSection>
+
+          <div className="sticky bottom-0 -mx-6 border-t border-slate-200 bg-white/95 px-6 py-4 backdrop-blur">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs text-slate-500">
+                {includeTreatment ? "Consulta con tratamiento" : "Consulta sin tratamiento"} · {includeSupplyConsumption ? "con insumos" : "sin insumos"}
+              </p>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
+                  Cancelar
+                </Button>
+                <Button type="submit" disabled={isSubmitting}>
+                  {isSubmitting ? "Guardando..." : consultationToEdit ? "Guardar cambios" : "Registrar consulta"}
+                </Button>
               </div>
-            ) : null}
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? "Guardando..." : consultationToEdit ? "Guardar cambios" : "Registrar consulta"}
-            </Button>
+            </div>
           </div>
         </form>
       </DialogContent>

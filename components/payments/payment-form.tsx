@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ChangeEvent } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
-import { isAfter, isValid, parseISO, startOfDay } from "date-fns"
+import { isValid, parseISO } from "date-fns"
 import { Paperclip, X } from "lucide-react"
 import {
   Dialog,
@@ -86,14 +86,6 @@ const paymentSchema = z.object({
       message: "La fecha ingresada no es valida",
     })
     return
-  }
-
-  if (isAfter(startOfDay(date), startOfDay(new Date()))) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["date"],
-      message: "La fecha de pago no puede ser futura",
-    })
   }
 
   if (data.method.startsWith("tarjeta_") && !data.cardBrand) {
@@ -198,6 +190,7 @@ export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: Pay
   const selectedBranchId = form.watch("branchId")
   const paymentKind = form.watch("paymentKind")
   const selectedMethod = form.watch("method")
+  const selectedStatus = form.watch("status")
   const selectedMethodIsCard = selectedMethod.startsWith("tarjeta_")
   const isDentalClinic = clinic.clinicType === "dental"
 
@@ -211,6 +204,12 @@ export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: Pay
     if (selectedMethodIsCard) return
     form.setValue("cardBrand", undefined, { shouldDirty: true, shouldValidate: false })
   }, [form, selectedMethodIsCard])
+
+  useEffect(() => {
+    if (selectedStatus !== "pendiente" || selectedMethod === "seguro") return
+    if (!selectedMethod.startsWith("tarjeta_")) return
+    form.setValue("cardBrand", undefined, { shouldDirty: true, shouldValidate: false })
+  }, [form, selectedMethod, selectedStatus])
 
   useEffect(() => {
     if (!open) return
@@ -637,6 +636,11 @@ export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: Pay
                         ))}
                       </SelectContent>
                     </Select>
+                    {selectedStatus === "pendiente" ? (
+                      <p className="text-xs text-muted-foreground">
+                        Si todavía no se cobró, puedes dejarlo sin uso práctico o marcar `Seguro` cuando quede pendiente para esa entidad.
+                      </p>
+                    ) : null}
                     <FormMessage />
                   </FormItem>
                 )}

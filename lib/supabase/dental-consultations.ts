@@ -33,10 +33,10 @@ function normalizeConsultationTreatment(value: unknown): DentalConsultationTreat
   const record = value as Record<string, unknown>
   const planName = typeof record.planName === "string" ? record.planName.trim() : ""
   const amount = typeof record.amount === "number" ? record.amount : Number(record.amount ?? 0)
-  const status = typeof record.status === "string" ? record.status : "aceptado"
+  const rawStatus = typeof record.status === "string" ? record.status : "presupuestado"
+  const status = rawStatus === "cancelado" ? "cancelado" : "presupuestado"
 
   if (!planName || !Number.isFinite(amount) || amount <= 0) return undefined
-  if (status !== "aceptado" && status !== "en_proceso" && status !== "realizado") return undefined
 
   return {
     linkedTreatmentId: typeof record.linkedTreatmentId === "string" ? record.linkedTreatmentId : undefined,
@@ -45,7 +45,7 @@ function normalizeConsultationTreatment(value: unknown): DentalConsultationTreat
     tooth: typeof record.tooth === "string" && record.tooth.trim() ? record.tooth.trim() : undefined,
     amount,
     notes: typeof record.notes === "string" && record.notes.trim() ? record.notes.trim() : undefined,
-    status,
+    status: status as DentalConsultationTreatment["status"],
   }
 }
 

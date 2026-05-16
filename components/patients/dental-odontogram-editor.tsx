@@ -39,6 +39,7 @@ export function DentalOdontogramEditor({ patient }: DentalOdontogramEditorProps)
   const { updatePatient, getPatientDentalConsultations, getPatientPayments } = useClinic()
   const [records, setRecords] = useState<DentalToothRecord[]>(() => normalizeDentalOdontogram(patient.dentalOdontogram))
   const [selectedTooth, setSelectedTooth] = useState(DEFAULT_SELECTED_TOOTH)
+  const [noteDraftsByTooth, setNoteDraftsByTooth] = useState<Record<string, string>>({})
   const patientAge = useMemo(() => {
     try {
       return differenceInYears(new Date(), parseISO(patient.dateOfBirth))
@@ -51,6 +52,7 @@ export function DentalOdontogramEditor({ patient }: DentalOdontogramEditorProps)
 
   useEffect(() => {
     setRecords(normalizeDentalOdontogram(patient.dentalOdontogram))
+    setNoteDraftsByTooth({})
   }, [patient.dentalOdontogram, patient.id])
 
   useEffect(() => {
@@ -155,14 +157,44 @@ export function DentalOdontogramEditor({ patient }: DentalOdontogramEditorProps)
       }),
     )
   }, [payments, toothTreatments])
+  const selectedToothDraftNote = noteDraftsByTooth[selectedTooth] ?? ""
+  const toothSessionNotes = useMemo(
+    () =>
+      toothConsultations.map((consultation) => {
+        const toothRecord = consultation.odontogram.find((record) => record.tooth === selectedTooth)
+        return {
+          consultation,
+          note:
+            toothRecord?.notes?.trim() ||
+            consultation.procedures?.trim() ||
+            consultation.findings?.trim() ||
+            consultation.notes?.trim() ||
+            "",
+        }
+      }).filter((item) => item.note),
+    [selectedTooth, toothConsultations],
+  )
 
   const handleSave = () => {
-    const normalized = normalizeDentalOdontogram(records)
+    const normalized = normalizeDentalOdontogram(records).map((record) => {
+      const draft = noteDraftsByTooth[record.tooth]?.trim()
+      if (!draft) return record
+
+      const timestamp = format(new Date(), "d MMM yyyy", { locale: es })
+      const manualNote = `Actualizacion manual ${timestamp}: ${draft}`
+
+      return {
+        ...record,
+        notes: record.notes?.trim() ? `${record.notes.trim()}\n${manualNote}` : manualNote,
+      }
+    })
+
     updatePatient(patient.id, {
       clinicId: patient.clinicId,
       dentalOdontogram: normalized,
       dentalOdontogramSummary: summarizeDentalOdontogram(normalized),
     })
+    setNoteDraftsByTooth({})
     toast.success("Odontograma actualizado")
   }
 
@@ -209,6 +241,36 @@ export function DentalOdontogramEditor({ patient }: DentalOdontogramEditorProps)
             onChange={setRecords}
             onSelectedToothChange={setSelectedTooth}
             mode={odontogramMode}
+            noteValue={selectedToothDraftNote}
+            onNoteChange={(value) =>
+              setNoteDraftsByTooth((prev) => ({
+                ...prev,
+                [selectedTooth]: value,
+              }))
+            }
+            noteLabel="Agregar nota clinica a la pieza"
+            notePlaceholder="Escribe una nota nueva para sumar desde esta vista."
+            noteDisabled={!currentRecord?.status}
+            noteHistoryContent={
+              toothSessionNotes.length > 0 ? (
+                <div className="rounded-xl border border-dashed p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Notas por sesion</p>
+                  <div className="mt-2 space-y-2">
+                    {toothSessionNotes.map(({ consultation, note }) => (
+                      <div key={`${consultation.id}-note`} className="rounded-lg border bg-background px-3 py-2">
+                        <p className="text-xs font-semibold text-foreground">{formatSafeDate(consultation.date)}</p>
+                        <p className="mt-1 text-xs text-muted-foreground whitespace-pre-line">{note}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Notas por sesion</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Todavia no hay notas historicas registradas para esta pieza.</p>
+                </div>
+              )
+            }
             title="Odontograma"
             description={
               odontogramMode === "child"
