@@ -9,6 +9,7 @@ type BranchRow = {
   id: string
   clinic_id: string
   name: string
+  online_booking_slug?: string | null
   google_calendar_id?: string | null
   google_calendar_summary?: string | null
   google_calendar_connected?: boolean | null
@@ -27,6 +28,7 @@ function mapBranchRow(row: BranchRow): Branch {
     id: row.id,
     clinicId: row.clinic_id,
     name: row.name,
+    onlineBookingSlug: row.online_booking_slug ?? undefined,
     googleCalendarId: row.google_calendar_id ?? undefined,
     googleCalendarSummary: row.google_calendar_summary ?? undefined,
     googleCalendarConnected: row.google_calendar_connected ?? false,
@@ -45,6 +47,7 @@ function mapBranchToInsert(clinicId: string, branch: Omit<Branch, "id" | "clinic
   return {
     clinic_id: clinicId,
     name: branch.name,
+    online_booking_slug: branch.onlineBookingSlug ?? null,
     google_calendar_id: branch.googleCalendarId ?? null,
     google_calendar_summary: branch.googleCalendarSummary ?? null,
     google_calendar_connected: branch.googleCalendarConnected ?? false,
@@ -57,6 +60,13 @@ function mapBranchToInsert(clinicId: string, branch: Omit<Branch, "id" | "clinic
     is_active: branch.isActive,
     is_primary: branch.isPrimary,
   }
+}
+
+function isMissingOnlineBookingSlugColumnError(error: any): boolean {
+  const code = String(error?.code ?? "")
+  const details = String(error?.details ?? "").toLowerCase()
+  const message = String(error?.message ?? "").toLowerCase()
+  return code === "42703" || code === "PGRST204" || details.includes("online_booking_slug") || message.includes("online_booking_slug")
 }
 
 export async function fetchBranchesFromSupabase(clinicId: string): Promise<Branch[]> {
@@ -77,11 +87,23 @@ export async function createBranchInSupabase(
   branch: Omit<Branch, "id" | "clinicId">,
 ): Promise<Branch> {
   const supabase = getSupabaseClient() as any
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("clinic_branches")
     .insert(mapBranchToInsert(clinicId, branch))
     .select("*")
     .single()
+
+  if (error && isMissingOnlineBookingSlugColumnError(error)) {
+    const fallbackPayload = mapBranchToInsert(clinicId, branch)
+    delete (fallbackPayload as any).online_booking_slug
+    const retry = await supabase
+      .from("clinic_branches")
+      .insert(fallbackPayload)
+      .select("*")
+      .single()
+    data = retry.data
+    error = retry.error
+  }
 
   if (error || !data) throw error ?? new Error("No se pudo crear sucursal")
   return mapBranchRow(data as BranchRow)
@@ -92,6 +114,7 @@ export async function updateBranchInSupabase(id: string, data: Partial<Branch>):
   const payload: Record<string, unknown> = {}
 
   if (data.name !== undefined) payload.name = data.name
+  if (data.onlineBookingSlug !== undefined) payload.online_booking_slug = data.onlineBookingSlug || null
   if (data.googleCalendarId !== undefined) payload.google_calendar_id = data.googleCalendarId || null
   if (data.googleCalendarSummary !== undefined) payload.google_calendar_summary = data.googleCalendarSummary || null
   if (data.googleCalendarConnected !== undefined) payload.google_calendar_connected = data.googleCalendarConnected
@@ -106,6 +129,11 @@ export async function updateBranchInSupabase(id: string, data: Partial<Branch>):
 
   if (Object.keys(payload).length === 0) return
 
-  const { error } = await supabase.from("clinic_branches").update(payload).eq("id", id)
+  let { error } = await supabase.from("clinic_branches").update(payload).eq("id", id)
+  if (error && isMissingOnlineBookingSlugColumnError(error) && "online_booking_slug" in payload) {
+    delete payload.online_booking_slug
+    const retry = await supabase.from("clinic_branches").update(payload).eq("id", id)
+    error = retry.error
+  }
   if (error) throw error
 }

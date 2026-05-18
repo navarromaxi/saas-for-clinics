@@ -43,6 +43,7 @@ import {
   sessionTemplates as defaultTemplates,
   defaultSessionTypes,
 } from "./mock-data"
+import { normalizeOnlineBookingSlug } from "./online-booking-slug"
 import type { SessionTemplate } from "./types"
 import { getSupabaseClient, isSupabaseConfigured } from "./supabase/client"
 import {
@@ -750,6 +751,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
 
     const normalizedData: Omit<Branch, "id" | "clinicId"> = {
       ...data,
+      onlineBookingSlug: data.onlineBookingSlug ? normalizeOnlineBookingSlug(data.onlineBookingSlug) : undefined,
       googleCalendarConnected: data.googleCalendarConnected ?? false,
       onlineBookingEnabled: data.onlineBookingEnabled ?? false,
       onlineBookingDepositAmount: data.onlineBookingDepositAmount ?? 500,
@@ -783,14 +785,21 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   }, [branches.length, clinic.id, clinic.subscriptionPlan, supabaseEnabled])
 
   const updateBranch = useCallback((id: string, data: Partial<Branch>) => {
+    const normalizedData: Partial<Branch> = {
+      ...data,
+      ...(data.onlineBookingSlug !== undefined
+        ? { onlineBookingSlug: data.onlineBookingSlug ? normalizeOnlineBookingSlug(data.onlineBookingSlug) : undefined }
+        : {}),
+    }
+
     setBranches((prev) =>
       prev
-        .map((branch) => (branch.id === id ? { ...branch, ...data } : branch))
+        .map((branch) => (branch.id === id ? { ...branch, ...normalizedData } : branch))
         .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.name.localeCompare(b.name)),
     )
 
     if (supabaseEnabled && isUuid(id)) {
-      void updateBranchInSupabase(id, data).catch((error) => {
+      void updateBranchInSupabase(id, normalizedData).catch((error) => {
         console.error("No se pudo actualizar sucursal en Supabase", error)
       })
     }

@@ -1,10 +1,12 @@
 import { getServiceRoleSupabaseClient } from "@/lib/supabase/server"
+import { getOnlineBookingSlug } from "@/lib/online-booking-slug"
 import type { Appointment, Attachment, Branch, Clinic } from "@/lib/types"
 
 type PublicBranchRow = {
   id: string
   clinic_id: string
   name: string
+  online_booking_slug?: string | null
   is_active: boolean
   is_primary: boolean
   schedule: Branch["schedule"]
@@ -36,6 +38,7 @@ function mapPublicBranchRow(row: PublicBranchRow): Branch & { clinicName: string
     clinicName: clinicInfo?.name ?? "ForClinics",
     clinicSubscriptionPlan: clinicInfo?.subscription_plan === "basic" ? "basic" : "premium",
     name: row.name,
+    onlineBookingSlug: row.online_booking_slug ?? undefined,
     isActive: row.is_active,
     isPrimary: row.is_primary,
     schedule: row.schedule,
@@ -52,17 +55,7 @@ export async function getPublicBookableBranch(branchId: string) {
   const { data, error } = await supabase
     .from("clinic_branches")
     .select(`
-      id,
-      clinic_id,
-      name,
-      is_active,
-      is_primary,
-      schedule,
-      online_booking_enabled,
-      online_booking_deposit_amount,
-      online_booking_slot_interval_minutes,
-      online_booking_capacity,
-      online_booking_terms,
+      *,
       clinics(id, name, subscription_plan)
     `)
     .eq("id", branchId)
@@ -73,6 +66,53 @@ export async function getPublicBookableBranch(branchId: string) {
   }
 
   const branch = mapPublicBranchRow(data as PublicBranchRow)
+
+  if (!branch.isActive) {
+    throw new Error("La sucursal no esta activa")
+  }
+
+  if (branch.clinicSubscriptionPlan !== "premium") {
+    throw new Error("La clinica no tiene habilitadas las reservas online")
+  }
+
+  if (!branch.onlineBookingEnabled) {
+    throw new Error("Las reservas online no estan activas en esta sucursal")
+  }
+
+  return branch
+}
+
+export async function getPublicBookableBranchByPath(pathValue: string) {
+  const normalizedPath = pathValue.trim()
+  if (!normalizedPath) {
+    throw new Error("No se encontro la sucursal")
+  }
+
+  try {
+    return await getPublicBookableBranch(normalizedPath)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : ""
+    if (!message.toLowerCase().includes("no se encontro")) {
+      throw error
+    }
+  }
+
+  const supabase = getServiceRoleSupabaseClient() as any
+  const { data, error } = await supabase
+    .from("clinic_branches")
+    .select(`
+      *,
+      clinics(id, name, subscription_plan)
+    `)
+
+  if (error) throw error
+
+  const branches = (data ?? []).map((row: PublicBranchRow) => mapPublicBranchRow(row))
+  const branch = branches.find((item: ReturnType<typeof mapPublicBranchRow>) => getOnlineBookingSlug(item) === normalizedPath)
+
+  if (!branch) {
+    throw new Error("No se encontro la sucursal")
+  }
 
   if (!branch.isActive) {
     throw new Error("La sucursal no esta activa")

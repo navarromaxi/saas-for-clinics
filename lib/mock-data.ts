@@ -53,6 +53,7 @@ export const mockBranches: Branch[] = [
     id: MAIN_BRANCH_ID,
     clinicId: CLINIC_ID,
     name: "Sucursal principal",
+    onlineBookingSlug: "centro-de-fisioterapia-integral",
     onlineBookingEnabled: false,
     onlineBookingDepositAmount: 500,
     onlineBookingSlotIntervalMinutes: 30,

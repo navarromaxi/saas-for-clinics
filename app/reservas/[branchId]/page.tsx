@@ -1,5 +1,7 @@
 import { BranchBookingForm } from "@/components/public/branch-booking-form"
+import { getOnlineBookingSlug } from "@/lib/online-booking-slug"
 import { getPublicBookableBranch } from "@/lib/online-booking-server"
+import { redirect } from "next/navigation"
 
 const DEFAULT_TERMS =
   "Comprendo que la reserva requiere una seña previa para confirmar el turno."
@@ -13,12 +15,18 @@ export default async function BranchBookingPage({
 
   try {
     const branch = await getPublicBookableBranch(branchId)
+    const publicSlug = getOnlineBookingSlug(branch)
+
+    if (publicSlug && branchId !== publicSlug) {
+      redirect(`/turnos/${publicSlug}`)
+    }
 
     return (
       <BranchBookingForm
         branchId={branch.id}
         branchName={branch.name}
         clinicName={branch.clinicName}
+        publicPath={`/turnos/${publicSlug}`}
         depositAmount={branch.onlineBookingDepositAmount ?? 500}
         terms={branch.onlineBookingTerms ?? DEFAULT_TERMS}
       />

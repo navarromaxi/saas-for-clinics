@@ -29,6 +29,7 @@ type BranchBookingFormProps = {
   branchId: string
   branchName: string
   clinicName: string
+  publicPath?: string
   depositAmount: number
   terms: string
 }
@@ -37,6 +38,7 @@ export function BranchBookingForm({
   branchId,
   branchName,
   clinicName,
+  publicPath,
   depositAmount,
   terms,
 }: BranchBookingFormProps) {
@@ -172,6 +174,7 @@ export function BranchBookingForm({
         <p className="text-base text-muted-foreground">
           Sucursal {branchName}. Completa tu solicitud y adjunta el comprobante para reservar tu horario.
         </p>
+        {publicPath ? <p className="text-sm text-muted-foreground">{publicPath}</p> : null}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[0.95fr_1.05fr]">

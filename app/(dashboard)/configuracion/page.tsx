@@ -18,6 +18,7 @@ export default function ConfiguracionPage() {
   const specialty = getClinicSpecialtyConfig(clinic.clinicType)
   const showExerciseTaxonomy = clinicSupportsModule(clinic.clinicType, "exercises")
   const showSessionTypes = clinicSupportsModule(clinic.clinicType, "sessions")
+  const showSessionTemplates = clinic.clinicType !== "dental"
 
   return (
     <div className="flex flex-col gap-6">
@@ -49,7 +50,7 @@ export default function ConfiguracionPage() {
         <div className="flex flex-col gap-6">
           <ScheduleSettings />
           {showSessionTypes ? <SessionTypeSettings /> : null}
-          {showSessionTypes ? (
+          {showSessionTypes && showSessionTemplates ? (
             <Card>
               <CardHeader>
                 <CardTitle>Plantillas de sesion</CardTitle>

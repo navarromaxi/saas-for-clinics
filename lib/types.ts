@@ -139,6 +139,7 @@ export interface Branch {
   id: string
   clinicId: string
   name: string
+  onlineBookingSlug?: string
   googleCalendarId?: string
   googleCalendarSummary?: string
   googleCalendarConnected?: boolean

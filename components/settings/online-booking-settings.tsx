@@ -2,6 +2,7 @@
 
 import { Globe, Link2, Lock } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
+import { getOnlineBookingSlug, normalizeOnlineBookingSlug } from "@/lib/online-booking-slug"
 import { useClinic } from "@/lib/store"
 import { canUseOnlineBooking, getSubscriptionPlanLabel } from "@/lib/subscription"
 import { Badge } from "@/components/ui/badge"
@@ -29,6 +30,7 @@ type BookingDraft = {
   onlineBookingSlotIntervalMinutes: number
   onlineBookingCapacity: number
   onlineBookingTerms: string
+  onlineBookingSlug: string
 }
 
 export function OnlineBookingSettings() {
@@ -37,6 +39,7 @@ export function OnlineBookingSettings() {
   const activeBranches = useMemo(() => branches.filter((branch) => branch.isActive), [branches])
   const [selectedBranchId, setSelectedBranchId] = useState(activeBranches[0]?.id ?? "")
   const [draft, setDraft] = useState<BookingDraft | null>(null)
+  const publicSiteOrigin = typeof window !== "undefined" ? window.location.origin : "https://www.appsistemaspymes.com"
 
   const selectedBranch = useMemo(
     () => activeBranches.find((branch) => branch.id === selectedBranchId) ?? activeBranches[0] ?? null,
@@ -67,8 +70,31 @@ export function OnlineBookingSettings() {
       onlineBookingSlotIntervalMinutes: selectedBranch.onlineBookingSlotIntervalMinutes ?? 30,
       onlineBookingCapacity: selectedBranch.onlineBookingCapacity ?? 1,
       onlineBookingTerms: selectedBranch.onlineBookingTerms ?? DEFAULT_TERMS,
+      onlineBookingSlug: selectedBranch.onlineBookingSlug ?? "",
     })
   }, [selectedBranch])
+
+  const normalizedDraftSlug = useMemo(
+    () => normalizeOnlineBookingSlug(draft?.onlineBookingSlug ?? ""),
+    [draft?.onlineBookingSlug],
+  )
+
+  const publicBookingSlugPreview = useMemo(() => {
+    if (!selectedBranch || !draft) return ""
+    return getOnlineBookingSlug({
+      ...selectedBranch,
+      clinicName: clinic.name,
+      onlineBookingSlug: normalizedDraftSlug,
+    })
+  }, [clinic.name, draft, normalizedDraftSlug, selectedBranch])
+
+  const conflictingBranch = useMemo(() => {
+    if (!selectedBranch || !publicBookingSlugPreview) return null
+    return branches.find((branch) =>
+      branch.id !== selectedBranch.id &&
+      getOnlineBookingSlug({ ...branch, clinicName: clinic.name }) === publicBookingSlugPreview,
+    ) ?? null
+  }, [branches, clinic.name, publicBookingSlugPreview, selectedBranch])
 
   const hasChanges = useMemo(() => {
     if (!selectedBranch || !draft) return false
@@ -78,12 +104,13 @@ export function OnlineBookingSettings() {
       (selectedBranch.onlineBookingDepositAmount ?? 500) !== draft.onlineBookingDepositAmount ||
       (selectedBranch.onlineBookingSlotIntervalMinutes ?? 30) !== draft.onlineBookingSlotIntervalMinutes ||
       (selectedBranch.onlineBookingCapacity ?? 1) !== draft.onlineBookingCapacity ||
-      (selectedBranch.onlineBookingTerms ?? DEFAULT_TERMS) !== draft.onlineBookingTerms
+      (selectedBranch.onlineBookingTerms ?? DEFAULT_TERMS) !== draft.onlineBookingTerms ||
+      normalizeOnlineBookingSlug(selectedBranch.onlineBookingSlug ?? "") !== normalizedDraftSlug
     )
-  }, [draft, selectedBranch])
+  }, [draft, normalizedDraftSlug, selectedBranch])
 
   const handleSave = () => {
-    if (!selectedBranch || !draft || !hasChanges) return
+    if (!selectedBranch || !draft || !hasChanges || conflictingBranch) return
 
     updateBranch(selectedBranch.id, {
       onlineBookingEnabled: draft.onlineBookingEnabled,
@@ -91,6 +118,7 @@ export function OnlineBookingSettings() {
       onlineBookingSlotIntervalMinutes: draft.onlineBookingSlotIntervalMinutes,
       onlineBookingCapacity: draft.onlineBookingCapacity,
       onlineBookingTerms: draft.onlineBookingTerms,
+      onlineBookingSlug: normalizedDraftSlug || undefined,
     })
   }
 
@@ -235,6 +263,26 @@ export function OnlineBookingSettings() {
               />
             </div>
 
+            <div className="mt-4 space-y-1.5">
+              <Label>Slug publico</Label>
+              <Input
+                disabled={!onlineBookingAvailable}
+                value={draft?.onlineBookingSlug ?? ""}
+                onChange={(event) =>
+                  setDraft((current) => (current ? { ...current, onlineBookingSlug: event.target.value } : current))
+                }
+                placeholder="Se genera automaticamente si lo dejas vacio"
+              />
+              <p className="text-xs text-muted-foreground">
+                Usa letras, numeros y guiones. Si lo dejas vacio, generamos el link con la clinica y la sucursal.
+              </p>
+              {conflictingBranch ? (
+                <p className="text-xs text-destructive">
+                  Ese slug ya lo usa la sucursal {conflictingBranch.name}. Elige otro.
+                </p>
+              ) : null}
+            </div>
+
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <div className="rounded-lg bg-muted/30 p-3 text-sm">
                 <div className="mb-1 flex items-center gap-2 font-medium">
@@ -243,7 +291,7 @@ export function OnlineBookingSettings() {
                 </div>
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <Link2 className="h-4 w-4" />
-                  <span className="break-all">{`/reservas/${selectedBranch.id}`}</span>
+                  <span className="break-all">{`${publicSiteOrigin}/turnos/${publicBookingSlugPreview}`}</span>
                 </div>
               </div>
 
@@ -259,12 +307,13 @@ export function OnlineBookingSettings() {
                       onlineBookingSlotIntervalMinutes: selectedBranch.onlineBookingSlotIntervalMinutes ?? 30,
                       onlineBookingCapacity: selectedBranch.onlineBookingCapacity ?? 1,
                       onlineBookingTerms: selectedBranch.onlineBookingTerms ?? DEFAULT_TERMS,
+                      onlineBookingSlug: selectedBranch.onlineBookingSlug ?? "",
                     })
                   }
                 >
                   Descartar
                 </Button>
-                <Button type="button" disabled={!hasChanges} onClick={handleSave}>
+                <Button type="button" disabled={!hasChanges || Boolean(conflictingBranch)} onClick={handleSave}>
                   Guardar cambios
                 </Button>
               </div>
