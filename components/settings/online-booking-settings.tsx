@@ -118,7 +118,7 @@ export function OnlineBookingSettings() {
       onlineBookingSlotIntervalMinutes: draft.onlineBookingSlotIntervalMinutes,
       onlineBookingCapacity: draft.onlineBookingCapacity,
       onlineBookingTerms: draft.onlineBookingTerms,
-      onlineBookingSlug: normalizedDraftSlug || undefined,
+      onlineBookingSlug: publicBookingSlugPreview || undefined,
     })
   }
 

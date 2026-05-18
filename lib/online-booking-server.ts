@@ -88,12 +88,16 @@ export async function getPublicBookableBranchByPath(pathValue: string) {
     throw new Error("No se encontro la sucursal")
   }
 
-  try {
-    return await getPublicBookableBranch(normalizedPath)
-  } catch (error) {
-    const message = error instanceof Error ? error.message : ""
-    if (!message.toLowerCase().includes("no se encontro")) {
-      throw error
+  const looksLikeUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(normalizedPath)
+
+  if (looksLikeUuid) {
+    try {
+      return await getPublicBookableBranch(normalizedPath)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : ""
+      if (!message.toLowerCase().includes("no se encontro")) {
+        throw error
+      }
     }
   }
 
