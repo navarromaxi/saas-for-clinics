@@ -383,13 +383,16 @@ export default function PlanesPage() {
                 control={form.control}
                 name="name"
                 render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Nombre</FormLabel>
-                    <FormControl>
-                      <Input placeholder="Ej: Cuponera 10 sesiones" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
+                    <FormItem>
+                      <FormLabel>Nombre</FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder={isDental ? "Ej: Endodoncia premolar" : "Ej: Cuponera 10 sesiones"}
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
                 )}
               />
 
@@ -463,7 +466,11 @@ export default function PlanesPage() {
                   <FormItem>
                     <FormLabel>Descripcion</FormLabel>
                     <FormControl>
-                      <Textarea rows={3} placeholder="Notas internas o aclaraciones del plan..." {...field} />
+                      <Textarea
+                        rows={3}
+                        placeholder={isDental ? "Notas internas o aclaraciones del tratamiento..." : "Notas internas o aclaraciones del plan..."}
+                        {...field}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -558,7 +565,9 @@ export default function PlanesPage() {
                 <Button type="button" variant="outline" onClick={() => setFormOpen(false)}>
                   Cancelar
                 </Button>
-                <Button type="submit">{editingPlan ? "Guardar cambios" : "Crear plan"}</Button>
+                <Button type="submit">
+                  {editingPlan ? "Guardar cambios" : isDental ? "Crear tratamiento" : "Crear plan"}
+                </Button>
               </div>
             </form>
           </Form>

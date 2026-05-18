@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { endOfDay, endOfMonth, format, parseISO, startOfDay, startOfMonth, subMonths } from "date-fns"
 import { type DateRange } from "react-day-picker"
 import { CalendarIcon } from "lucide-react"
@@ -15,6 +15,27 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge"
 import { getPackageDisplayName, isPackagePayment } from "@/lib/payment-packages"
 import { cn } from "@/lib/utils"
+
+const REPORT_PAGE_SIZE = 5
+
+type ReportListKey =
+  | "branchSummary"
+  | "expensesByCategory"
+  | "incomeByMethod"
+  | "incomeByCardBrand"
+  | "pendingPayments"
+  | "unassignedPayments"
+  | "trend"
+
+const DEFAULT_VISIBLE_ROWS: Record<ReportListKey, number> = {
+  branchSummary: REPORT_PAGE_SIZE,
+  expensesByCategory: REPORT_PAGE_SIZE,
+  incomeByMethod: REPORT_PAGE_SIZE,
+  incomeByCardBrand: REPORT_PAGE_SIZE,
+  pendingPayments: REPORT_PAGE_SIZE,
+  unassignedPayments: REPORT_PAGE_SIZE,
+  trend: REPORT_PAGE_SIZE,
+}
 
 const paymentMethodLabel: Record<string, string> = {
   efectivo: "Efectivo",
@@ -59,6 +80,7 @@ export default function ReportesPage() {
   })
   const currentMonth = format(new Date(), "yyyy-MM")
   const currentYear = format(new Date(), "yyyy")
+  const [visibleRows, setVisibleRows] = useState(DEFAULT_VISIBLE_ROWS)
 
   const matchesDateFilter = (value: string) => {
     const parsed = parseISO(value)
@@ -240,7 +262,8 @@ export default function ReportesPage() {
       .filter((payment) =>
         isPackagePayment(payment)
           ? (payment.linkedSessionIds ?? []).length === 0
-          : !payment.sessionId,
+          : !payment.sessionId &&
+            (payment.dentalTreatmentIds?.length ?? 0) === 0,
       )
       .sort((a, b) => b.date.localeCompare(a.date))
       .map((payment) => ({
@@ -252,6 +275,17 @@ export default function ReportesPage() {
         branchName: branches.find((branch) => branch.id === payment.branchId)?.name ?? "Sin sucursal",
       }))
   }, [branches, matchesDateFilter, patients, payments])
+
+  useEffect(() => {
+    setVisibleRows(DEFAULT_VISIBLE_ROWS)
+  }, [selectedRange, selectedMonth, customRange?.from?.getTime(), customRange?.to?.getTime()])
+
+  const handleLoadMore = (key: ReportListKey) => {
+    setVisibleRows((prev) => ({
+      ...prev,
+      [key]: prev[key] + REPORT_PAGE_SIZE,
+    }))
+  }
 
   const customRangeLabel =
     customRange?.from && customRange?.to
@@ -406,7 +440,7 @@ export default function ReportesPage() {
                       No hay sucursales activas para mostrar.
                     </TableCell>
                   </TableRow>
-                ) : branchSummary.map((branch) => (
+                ) : branchSummary.slice(0, visibleRows.branchSummary).map((branch) => (
                   <TableRow key={branch.id}>
                     <TableCell className="font-medium">{branch.name}</TableCell>
                     <TableCell className="text-right tabular-nums">{branch.appointments}</TableCell>
@@ -420,6 +454,13 @@ export default function ReportesPage() {
                 ))}
               </TableBody>
             </Table>
+            {branchSummary.length > visibleRows.branchSummary ? (
+              <div className="mt-4 flex justify-center">
+                <Button variant="outline" onClick={() => handleLoadMore("branchSummary")}>
+                  Cargar 5 mas
+                </Button>
+              </div>
+            ) : null}
           </CardContent>
         </Card>
       </section>
@@ -444,7 +485,7 @@ export default function ReportesPage() {
                       Sin gastos para el mes seleccionado.
                     </TableCell>
                   </TableRow>
-                ) : expensesByCategory.map((row) => (
+                ) : expensesByCategory.slice(0, visibleRows.expensesByCategory).map((row) => (
                   <TableRow key={row.category}>
                     <TableCell>
                       <Badge variant="outline">{expenseCategoryLabel[row.category] || row.category}</Badge>
@@ -456,6 +497,13 @@ export default function ReportesPage() {
                 ))}
               </TableBody>
             </Table>
+            {expensesByCategory.length > visibleRows.expensesByCategory ? (
+              <div className="mt-4 flex justify-center">
+                <Button variant="outline" onClick={() => handleLoadMore("expensesByCategory")}>
+                  Cargar 5 mas
+                </Button>
+              </div>
+            ) : null}
           </CardContent>
         </Card>
 
@@ -478,7 +526,7 @@ export default function ReportesPage() {
                       Sin ingresos pagados para el mes seleccionado.
                     </TableCell>
                   </TableRow>
-                ) : incomeByMethod.map((row) => (
+                ) : incomeByMethod.slice(0, visibleRows.incomeByMethod).map((row) => (
                   <TableRow key={row.method}>
                     <TableCell>{paymentMethodLabel[row.method] || row.method}</TableCell>
                     <TableCell className="text-right font-semibold tabular-nums">
@@ -488,6 +536,13 @@ export default function ReportesPage() {
                 ))}
               </TableBody>
             </Table>
+            {incomeByMethod.length > visibleRows.incomeByMethod ? (
+              <div className="mt-4 flex justify-center">
+                <Button variant="outline" onClick={() => handleLoadMore("incomeByMethod")}>
+                  Cargar 5 mas
+                </Button>
+              </div>
+            ) : null}
           </CardContent>
         </Card>
       </div>
@@ -511,7 +566,7 @@ export default function ReportesPage() {
                     Sin cobros con tarjeta para el periodo seleccionado.
                   </TableCell>
                 </TableRow>
-              ) : incomeByCardBrand.map((row) => (
+              ) : incomeByCardBrand.slice(0, visibleRows.incomeByCardBrand).map((row) => (
                 <TableRow key={row.label}>
                   <TableCell>{row.label}</TableCell>
                   <TableCell className="text-right font-semibold tabular-nums">
@@ -521,6 +576,13 @@ export default function ReportesPage() {
               ))}
             </TableBody>
           </Table>
+          {incomeByCardBrand.length > visibleRows.incomeByCardBrand ? (
+            <div className="mt-4 flex justify-center">
+              <Button variant="outline" onClick={() => handleLoadMore("incomeByCardBrand")}>
+                Cargar 5 mas
+              </Button>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -547,7 +609,7 @@ export default function ReportesPage() {
                       No hay pagos pendientes para el periodo seleccionado.
                     </TableCell>
                   </TableRow>
-                ) : pendingPayments.map((payment) => (
+                ) : pendingPayments.slice(0, visibleRows.pendingPayments).map((payment) => (
                   <TableRow key={payment.id}>
                     <TableCell>{format(parseISO(payment.date), "dd/MM/yyyy")}</TableCell>
                     <TableCell>{payment.patientName}</TableCell>
@@ -560,12 +622,19 @@ export default function ReportesPage() {
                 ))}
               </TableBody>
             </Table>
+            {pendingPayments.length > visibleRows.pendingPayments ? (
+              <div className="mt-4 flex justify-center">
+                <Button variant="outline" onClick={() => handleLoadMore("pendingPayments")}>
+                  Cargar 5 mas
+                </Button>
+              </div>
+            ) : null}
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Pagos no asignados a sesiones</CardTitle>
+            <CardTitle className="text-base">Pagos individuales sin sesion asociada</CardTitle>
           </CardHeader>
           <CardContent>
             <Table>
@@ -582,10 +651,10 @@ export default function ReportesPage() {
                 {unassignedPayments.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={5} className="text-center text-muted-foreground">
-                      No hay pagos no asignados para el periodo seleccionado.
+                      No hay pagos individuales sin sesion asociada para el periodo seleccionado.
                     </TableCell>
                   </TableRow>
-                ) : unassignedPayments.map((payment) => (
+                ) : unassignedPayments.slice(0, visibleRows.unassignedPayments).map((payment) => (
                   <TableRow key={payment.id}>
                     <TableCell>{format(parseISO(payment.date), "dd/MM/yyyy")}</TableCell>
                     <TableCell>{payment.accountName?.trim() || payment.patientName}</TableCell>
@@ -598,6 +667,13 @@ export default function ReportesPage() {
                 ))}
               </TableBody>
             </Table>
+            {unassignedPayments.length > visibleRows.unassignedPayments ? (
+              <div className="mt-4 flex justify-center">
+                <Button variant="outline" onClick={() => handleLoadMore("unassignedPayments")}>
+                  Cargar 5 mas
+                </Button>
+              </div>
+            ) : null}
           </CardContent>
         </Card>
       </div>
@@ -618,7 +694,7 @@ export default function ReportesPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {trend.map((row) => (
+              {trend.slice(0, visibleRows.trend).map((row) => (
                 <TableRow key={row.month}>
                   <TableCell>{toMonthName(row.month)}</TableCell>
                   <TableCell className="text-right tabular-nums">${row.income.toLocaleString("es-AR")}</TableCell>
@@ -631,6 +707,13 @@ export default function ReportesPage() {
               ))}
             </TableBody>
           </Table>
+          {trend.length > visibleRows.trend ? (
+            <div className="mt-4 flex justify-center">
+              <Button variant="outline" onClick={() => handleLoadMore("trend")}>
+                Cargar 5 mas
+              </Button>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
     </div>
