@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>AppSistemasPymes | Brochure comercial odontología</title>
+    <title>AppSistemasPymes | Brochure comercial odontologia</title>
     <style>
       :root {
         --bg: #f6f8fb;
@@ -14,10 +14,14 @@
         --brand: #0f766e;
         --brand-soft: #dff6f3;
         --accent: #0f4c81;
+        --shadow: 0 20px 60px rgba(15, 35, 55, 0.08);
       }
 
-      * {
-        box-sizing: border-box;
+      * { box-sizing: border-box; }
+
+      @page {
+        size: A4;
+        margin: 14mm;
       }
 
       body {
@@ -34,16 +38,28 @@
         border: 1px solid var(--line);
         border-radius: 24px;
         overflow: hidden;
-        box-shadow: 0 20px 60px rgba(15, 35, 55, 0.08);
+        box-shadow: var(--shadow);
+      }
+
+      .hero,
+      .section {
+        padding: 56px 56px 42px;
       }
 
       .hero {
-        padding: 56px 56px 40px;
         background:
           radial-gradient(circle at top right, rgba(15, 118, 110, 0.16), transparent 34%),
           radial-gradient(circle at left 20%, rgba(15, 76, 129, 0.11), transparent 26%),
           linear-gradient(135deg, #f8fffe 0%, #f4fbfb 100%);
         border-bottom: 1px solid var(--line);
+      }
+
+      .section {
+        border-bottom: 1px solid var(--line);
+      }
+
+      .section:last-child {
+        border-bottom: 0;
       }
 
       .eyebrow {
@@ -64,26 +80,63 @@
         line-height: 1.08;
       }
 
-      .lead {
-        max-width: 720px;
+      h2 {
+        margin: 0 0 10px;
+        font-size: 28px;
+      }
+
+      h3 {
+        margin: 0 0 8px;
+        font-size: 18px;
+      }
+
+      p, li {
         margin: 0;
         color: var(--muted);
+        line-height: 1.62;
+      }
+
+      .lead {
+        max-width: 720px;
         font-size: 18px;
-        line-height: 1.65;
+      }
+
+      .section-intro {
+        max-width: 740px;
+        margin-bottom: 24px;
+      }
+
+      .hero-grid,
+      .metrics,
+      .features,
+      .plans {
+        display: grid;
+        gap: 16px;
       }
 
       .hero-grid {
-        display: grid;
-        gap: 18px;
         grid-template-columns: repeat(3, minmax(0, 1fr));
         margin-top: 32px;
       }
 
-      .hero-card {
+      .metrics {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .features,
+      .plans {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .hero-card,
+      .metric,
+      .feature,
+      .plan,
+      .automation {
         padding: 20px;
-        background: rgba(255, 255, 255, 0.88);
         border: 1px solid var(--line);
         border-radius: 18px;
+        background: #fff;
       }
 
       .hero-card strong,
@@ -91,53 +144,7 @@
         display: block;
         margin-bottom: 6px;
         font-size: 15px;
-      }
-
-      .hero-card p,
-      .metric p,
-      .feature p,
-      .plan p,
-      .section-intro,
-      .cta p,
-      li {
-        margin: 0;
-        color: var(--muted);
-        line-height: 1.6;
-      }
-
-      .section {
-        padding: 42px 56px;
-        border-bottom: 1px solid var(--line);
-      }
-
-      .section:last-child {
-        border-bottom: 0;
-      }
-
-      h2 {
-        margin: 0 0 10px;
-        font-size: 28px;
-      }
-
-      .section-intro {
-        margin-bottom: 24px;
-        max-width: 720px;
-      }
-
-      .metrics {
-        display: grid;
-        gap: 16px;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-      }
-
-      .metric,
-      .feature,
-      .plan,
-      .cta {
-        padding: 20px;
-        border: 1px solid var(--line);
-        border-radius: 18px;
-        background: #fff;
+        color: var(--ink);
       }
 
       .metric .value {
@@ -148,27 +155,9 @@
         font-weight: 800;
       }
 
-      .features {
-        display: grid;
-        gap: 16px;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-
-      .feature h3,
-      .plan h3 {
-        margin: 0 0 8px;
-        font-size: 18px;
-      }
-
       ul {
         margin: 12px 0 0;
         padding-left: 18px;
-      }
-
-      .plans {
-        display: grid;
-        gap: 16px;
-        grid-template-columns: 1fr 1fr;
       }
 
       .plan.highlight {
@@ -187,26 +176,16 @@
         font-weight: 700;
       }
 
-      .cta {
-        background: linear-gradient(135deg, #17314e 0%, #0f766e 100%);
-        color: #fff;
-      }
-
-      .cta h2,
-      .cta p,
-      .cta li {
-        color: #fff;
-      }
-
-      .footer-note {
-        padding: 18px 56px 30px;
-        color: #77839a;
-        font-size: 13px;
+      .automation {
+        background: linear-gradient(180deg, #fbfffe 0%, #f5fbfa 100%);
+        border-color: #cde9e3;
       }
 
       @media print {
         body {
           background: #fff;
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
         }
 
         .sheet {
@@ -216,17 +195,11 @@
           border-radius: 0;
           box-shadow: none;
         }
-
-        .section,
-        .hero {
-          break-inside: avoid;
-        }
       }
 
       @media (max-width: 860px) {
         .hero,
-        .section,
-        .footer-note {
+        .section {
           padding-left: 24px;
           padding-right: 24px;
         }
@@ -247,117 +220,121 @@
   <body>
     <main class="sheet">
       <section class="hero">
-        <span class="eyebrow">Brochure comercial odontología</span>
-        <h1>AppSistemasPymes para clínicas odontológicas</h1>
+        <span class="eyebrow">Brochure comercial odontologia</span>
+        <h1>AppSistemasPymes para clinicas odontologicas</h1>
         <p class="lead">
-          Un sistema pensado para ordenar la operación diaria de la clínica, profesionalizar la experiencia del paciente
-          y darle a la dirección visibilidad real sobre agenda, tratamientos, cobros y crecimiento.
+          Una plataforma diseñada para profesionalizar la gestion de la clinica, conectar el trabajo clinico con la parte
+          administrativa y acompañar el crecimiento de consultorios y centros odontologicos de distintas escalas.
         </p>
 
         <div class="hero-grid">
           <article class="hero-card">
-            <strong>Más orden clínico</strong>
-            <p>Centraliza pacientes, consultas, odontograma, tratamientos y seguimiento en un solo lugar.</p>
+            <strong>Orden clinico real</strong>
+            <p>Pacientes, consultas, odontograma, tratamientos y evolucion clinica integrados en un solo sistema.</p>
           </article>
           <article class="hero-card">
-            <strong>Más control administrativo</strong>
-            <p>Gestiona pagos, presupuestos, comprobantes, reportes y reservas online con trazabilidad.</p>
+            <strong>Control administrativo</strong>
+            <p>Agenda, cobros, comprobantes, reportes y reservas online con una operacion mas clara y profesional.</p>
           </article>
           <article class="hero-card">
-            <strong>Más imagen profesional</strong>
-            <p>Presenta una clínica moderna, clara y organizada tanto para el equipo como para los pacientes.</p>
+            <strong>Escalable por sucursales</strong>
+            <p>Preparado para clinicas chicas, medianas y grandes, con estructura para acompañar crecimiento.</p>
           </article>
         </div>
       </section>
 
       <section class="section">
-        <h2>Qué resuelve</h2>
+        <h2>Que resuelve</h2>
         <p class="section-intro">
-          Muchas clínicas crecen sosteniéndose con WhatsApp, planillas, anotaciones parciales y procesos que dependen
-          demasiado de la memoria del equipo. AppSistemasPymes reemplaza esa fragilidad por una operación más clara,
-          escalable y medible.
+          Reemplaza la dependencia de WhatsApp, planillas y registros parciales por una base unica de trabajo donde la
+          clinica puede ordenar pacientes, tratamientos, agenda, cobros y reportes sin perder trazabilidad.
         </p>
 
         <div class="metrics">
           <article class="metric">
             <span class="value">1</span>
-            <strong>Historia clínica centralizada</strong>
-            <p>Consultas, hallazgos, notas clínicas, odontograma y tratamientos vinculados por paciente.</p>
+            <strong>Historia clinica centralizada</strong>
+            <p>Todo el recorrido del paciente queda visible, ordenado y disponible para el equipo.</p>
           </article>
           <article class="metric">
             <span class="value">2</span>
-            <strong>Agenda y reservas online</strong>
-            <p>Turnos internos y solicitudes públicas con link premium por sucursal.</p>
+            <strong>Operacion conectada</strong>
+            <p>La consulta clinica, el tratamiento, el pago y la agenda se vinculan entre si.</p>
           </article>
           <article class="metric">
             <span class="value">3</span>
-            <strong>Control comercial y financiero</strong>
-            <p>Presupuestos, pagos, comprobantes, pendientes y reportes operativos en un solo panel.</p>
+            <strong>Gestion profesional</strong>
+            <p>La direccion gana visibilidad sobre sucursales, pendientes, ingresos y crecimiento.</p>
           </article>
         </div>
       </section>
 
       <section class="section">
-        <h2>Módulos principales</h2>
+        <h2>Modulos principales</h2>
         <p class="section-intro">
-          El sistema fue adaptado específicamente para odontología, evitando ruido de funcionalidades que pertenecen a
-          otros rubros y priorizando el flujo real de trabajo de una clínica dental.
+          El sistema fue adaptado especificamente para odontologia, priorizando el flujo clinico real y la gestion diaria
+          de la clinica.
         </p>
 
         <div class="features">
           <article class="feature">
-            <h3>Pacientes y ficha clínica</h3>
-            <p>Datos personales, antecedentes, observaciones, historial y acceso rápido a todo el recorrido clínico.</p>
+            <h3>Pacientes y ficha clinica</h3>
+            <p>Datos personales, antecedentes, evolucion, adjuntos e informes del paciente.</p>
           </article>
           <article class="feature">
             <h3>Odontograma visual</h3>
-            <p>Registro por pieza, notas clínicas, historial visual y seguimiento del estado odontológico del paciente.</p>
+            <p>Seguimiento por pieza, historial clinico y notas vinculadas al estado odontologico.</p>
+          </article>
+          <article class="feature">
+            <h3>Consultas odontologicas</h3>
+            <p>Motivo de consulta, hallazgos, procedimientos, recomendaciones y observaciones clinicas.</p>
           </article>
           <article class="feature">
             <h3>Tratamientos y presupuestos</h3>
-            <p>Planificación por pieza o general, aranceles reutilizables, propuesta imprimible y control de estados.</p>
-          </article>
-          <article class="feature">
-            <h3>Consultas odontológicas</h3>
-            <p>Motivo, hallazgos, procedimientos, recomendaciones, insumos utilizados y vínculo con cobros.</p>
+            <p>Planificacion por pieza o general, aranceles reutilizables y propuesta profesional en PDF.</p>
           </article>
           <article class="feature">
             <h3>Pagos y comprobantes</h3>
-            <p>Pagos en efectivo, transferencia, tarjeta o seguro, con adjuntos y emisión de comprobantes en PDF.</p>
+            <p>Gestion de cobros, adjuntos, medios de pago, pendientes y comprobantes imprimibles.</p>
           </article>
           <article class="feature">
             <h3>Agenda por sucursal</h3>
-            <p>Vista semanal o mensual, búsqueda rápida y control de disponibilidad por sede.</p>
+            <p>Vista semanal y mensual con control de disponibilidad y organizacion por sede.</p>
           </article>
           <article class="feature">
-            <h3>Reservas online premium</h3>
-            <p>Link público de turnos por sucursal, seña, aceptación de condiciones y solicitud online de reservas.</p>
+            <h3>Reservas online con plan premium</h3>
+            <p>Link publico por sucursal para autotoma de turnos con seña y aceptacion de condiciones.</p>
           </article>
           <article class="feature">
-            <h3>Reportes y control</h3>
-            <p>Indicadores de ingresos, gastos, pagos pendientes, medios de cobro y desempeño por sucursal.</p>
+            <h3>Reportes completos</h3>
+            <p>Visibilidad sobre ingresos, gastos, pendientes, medios de pago y desempeño operativo.</p>
           </article>
         </div>
       </section>
 
       <section class="section">
-        <h2>Beneficios para la clínica</h2>
+        <h2>Como impacta en la clinica</h2>
+        <p class="section-intro">
+          Mas que sumar pantallas, la propuesta busca ordenar el funcionamiento cotidiano de la clinica y mejorar la
+          experiencia del equipo y del paciente.
+        </p>
+
         <div class="features">
           <article class="feature">
-            <h3>Menos dependencia de planillas</h3>
-            <p>La información deja de estar dispersa y pasa a estar ordenada, visible y más fácil de auditar.</p>
+            <h3>Recepcion mas ordenada</h3>
+            <p>La agenda, los pacientes, los cobros y las reservas se gestionan desde un mismo entorno de trabajo.</p>
           </article>
           <article class="feature">
-            <h3>Mejor seguimiento del paciente</h3>
-            <p>El equipo puede entender rápidamente qué se hizo, qué falta y cómo evolucionó cada caso.</p>
+            <h3>Mejor continuidad clinica</h3>
+            <p>El historial del paciente queda disponible para retomar casos y seguir tratamientos con mas claridad.</p>
           </article>
           <article class="feature">
-            <h3>Más profesionalismo comercial</h3>
-            <p>Presupuestos y comprobantes mejor presentados transmiten seriedad y confianza.</p>
+            <h3>Mas control administrativo</h3>
+            <p>Los pagos, gastos y reportes permiten entender mejor la operacion real de la clinica.</p>
           </article>
           <article class="feature">
-            <h3>Más control de gestión</h3>
-            <p>La dirección puede tomar decisiones con datos y no solo con percepción o memoria operativa.</p>
+            <h3>Base preparada para crecer</h3>
+            <p>La estructura por sucursales y el plan premium acompañan clinicas con mayor escala o proyeccion.</p>
           </article>
         </div>
       </section>
@@ -365,56 +342,58 @@
       <section class="section">
         <h2>Planes sugeridos</h2>
         <p class="section-intro">
-          La propuesta puede adaptarse al tamaño y al momento de cada clínica, priorizando una entrada simple o una
-          implementación con más capacidad comercial y operativa.
+          La propuesta puede ajustarse al tamaño de la clinica y a su volumen operativo, manteniendo una base solida en
+          ambos casos.
         </p>
 
         <div class="plans">
           <article class="plan">
             <span class="plan-tag">Plan base</span>
-            <h3>Clínicas que buscan orden operativo</h3>
-            <p>Ideal para empezar a centralizar pacientes, agenda, consultas, tratamientos y pagos.</p>
+            <h3>Clinicas que buscan gestion completa y orden profesional</h3>
+            <p>Una solucion completa para centralizar la operacion clinica y administrativa en una sola plataforma.</p>
             <ul>
-              <li>Historia clínica odontológica</li>
+              <li>Historia clinica odontologica completa</li>
               <li>Odontograma y tratamientos</li>
-              <li>Agenda y pagos</li>
-              <li>Reportes básicos</li>
+              <li>Agenda, pagos y comprobantes</li>
+              <li>Reportes completos</li>
+              <li>Soporte en horario comercial</li>
+              <li>Hasta 2 sucursales gestionadas</li>
             </ul>
           </article>
 
           <article class="plan highlight">
             <span class="plan-tag">Plan premium</span>
-            <h3>Clínicas que buscan crecer y automatizar</h3>
-            <p>Recomendado para sedes que quieren mejorar la captación, reservas online y control administrativo.</p>
+            <h3>Clinicas mas grandes o con foco en crecimiento</h3>
+            <p>Preparado para estructuras con mayor escala, mas sucursales y necesidad de automatizar captacion.</p>
             <ul>
-              <li>Todo lo del plan base</li>
-              <li>Link público de reservas por sucursal</li>
-              <li>Mayor flexibilidad comercial</li>
-              <li>Mejor experiencia para pacientes</li>
+              <li>Todo lo incluido en el plan base</li>
+              <li>Mas de 2 sucursales</li>
+              <li>Soporte 24 horas</li>
+              <li>Autotoma de turnos desde link publico por sucursal</li>
             </ul>
           </article>
         </div>
       </section>
 
       <section class="section">
-        <div class="cta">
-          <h2>Una plataforma preparada para acompañar el crecimiento de la clínica</h2>
+        <h2>Servicios complementarios</h2>
+        <article class="automation">
+          <h3>Automatizaciones y comunicacion con pacientes</h3>
           <p>
-            AppSistemasPymes permite empezar con una operación más ordenada hoy y construir una base sólida para escalar
-            mañana, con procesos más claros, mejor atención y más control sobre la gestión.
+            Tambien se puede evaluar una capa adicional de automatizaciones para acompañar la operacion comercial y la
+            experiencia del paciente.
           </p>
           <ul>
-            <li>Implementación enfocada en odontología</li>
-            <li>Experiencia adaptable a una o varias sucursales</li>
-            <li>Presentación profesional frente al paciente final</li>
+            <li>Recordatorios automaticos de turnos</li>
+            <li>Mensajes por WhatsApp</li>
+            <li>Confirmaciones y seguimientos automaticos</li>
+            <li>Flujos especiales segun necesidad de la clinica</li>
           </ul>
-        </div>
+          <p style="margin-top: 12px;">
+            Estas funcionalidades pueden cotizarse como un servicio adicional segun el alcance requerido.
+          </p>
+        </article>
       </section>
-
-      <div class="footer-note">
-        Documento comercial base para presentación a clínicas odontológicas. Marca, planes, precios y condiciones
-        pueden personalizarse según el cliente objetivo.
-      </div>
     </main>
   </body>
 </html>

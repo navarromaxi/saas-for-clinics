@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>AppSistemasPymes | Manual corto odontología</title>
+    <title>AppSistemasPymes | Manual odontología</title>
     <style>
       :root {
         --bg: #f4f7fb;
@@ -17,6 +17,11 @@
       }
 
       * { box-sizing: border-box; }
+
+      @page {
+        size: A4;
+        margin: 14mm;
+      }
 
       body {
         margin: 0;
@@ -74,6 +79,11 @@
         font-size: 18px;
       }
 
+      h4 {
+        margin: 0 0 6px;
+        font-size: 15px;
+      }
+
       p, li {
         margin: 0;
         color: var(--muted);
@@ -81,7 +91,7 @@
       }
 
       .lead {
-        max-width: 740px;
+        max-width: 760px;
         font-size: 18px;
       }
 
@@ -94,7 +104,7 @@
       }
 
       .intro {
-        max-width: 760px;
+        max-width: 780px;
         margin-bottom: 22px;
       }
 
@@ -107,30 +117,34 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
 
-      .card {
+      .card, .module, .summary {
         padding: 20px;
         border: 1px solid var(--line);
         border-radius: 18px;
         background: #fff;
       }
 
-      .step {
+      .summary {
+        background: linear-gradient(180deg, #fbfffe 0%, #f6fbfb 100%);
+      }
+
+      .module {
         display: grid;
-        grid-template-columns: 56px 1fr;
+        grid-template-columns: 60px 1fr;
         gap: 16px;
         align-items: start;
       }
 
-      .step-badge {
+      .module-badge {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 56px;
-        height: 56px;
+        width: 60px;
+        height: 60px;
         border-radius: 16px;
         background: var(--soft);
         color: var(--brand);
-        font-size: 20px;
+        font-size: 22px;
         font-weight: 800;
       }
 
@@ -139,11 +153,17 @@
         padding-left: 18px;
       }
 
-      .note {
-        padding: 18px 20px;
-        border: 1px dashed #b9d7d1;
-        border-radius: 18px;
-        background: #f8fffd;
+      .mini-list {
+        display: grid;
+        gap: 12px;
+        margin-top: 14px;
+      }
+
+      .mini-item {
+        padding: 14px 16px;
+        border: 1px solid #e3e9f1;
+        border-radius: 14px;
+        background: #fbfdff;
       }
 
       .footer {
@@ -172,12 +192,12 @@
           grid-template-columns: 1fr;
         }
 
-        h1 {
-          font-size: 34px;
+        .module {
+          grid-template-columns: 1fr;
         }
 
-        .step {
-          grid-template-columns: 1fr;
+        h1 {
+          font-size: 34px;
         }
       }
     </style>
@@ -185,186 +205,352 @@
   <body>
     <main class="sheet">
       <section class="hero">
-        <span class="eyebrow">Manual corto / demo</span>
-        <h1>Cómo funciona AppSistemasPymes para odontología</h1>
+        <span class="eyebrow">Manual funcional</span>
+        <h1>Manual de uso general para clínicas odontológicas</h1>
         <p class="lead">
-          Este documento resume el recorrido operativo principal de una clínica odontológica dentro del sistema,
-          para facilitar demos comerciales, onboarding inicial y presentaciones con clientes.
+          AppSistemasPymes es una plataforma de gestión clínica y administrativa orientada a odontología. Su objetivo es
+          centralizar la información del paciente, ordenar la operación diaria de la clínica y conectar agenda,
+          consultas, odontograma, tratamientos, pagos, gastos y reportes en un solo sistema.
         </p>
       </section>
 
       <section class="section">
-        <h2>Vista general</h2>
+        <h2>Resumen general del sistema</h2>
         <p class="intro">
-          El sistema está pensado para acompañar el trabajo real de recepción, administración y equipo clínico.
-          La información del paciente se conecta con agenda, consultas, odontograma, tratamientos, cobros y reportes.
+          El sistema está pensado para acompañar el trabajo real de recepción, administración y equipo clínico. Cada
+          módulo cumple una función concreta, pero todos comparten la misma base de datos, permitiendo que lo que se
+          registra en una parte impacte naturalmente en las demás.
         </p>
         <div class="grid two">
-          <article class="card">
-            <h3>Recepción y gestión diaria</h3>
-            <p>Agenda, pacientes, pagos, reservas online y seguimiento rápido de pendientes.</p>
+          <article class="summary">
+            <h3>Enfoque clínico</h3>
+            <p>
+              La información odontológica del paciente se organiza mediante consultas, odontograma, tratamientos y
+              observaciones clínicas, con seguimiento del caso y registro histórico.
+            </p>
           </article>
-          <article class="card">
-            <h3>Trabajo clínico odontológico</h3>
-            <p>Consultas, odontograma, tratamientos por pieza o general, notas y evolución del caso.</p>
-          </article>
-        </div>
-      </section>
-
-      <section class="section">
-        <h2>Flujo principal</h2>
-        <div class="grid">
-          <article class="card step">
-            <div class="step-badge">1</div>
-            <div>
-              <h3>Alta del paciente</h3>
-              <p>Se registra la ficha del paciente con datos personales, antecedentes y observaciones relevantes.</p>
-              <ul>
-                <li>Datos de contacto y documento</li>
-                <li>Historia clínica base</li>
-                <li>Adjuntos e informes cuando corresponde</li>
-              </ul>
-            </div>
-          </article>
-
-          <article class="card step">
-            <div class="step-badge">2</div>
-            <div>
-              <h3>Agenda y reserva</h3>
-              <p>El turno puede cargarse manualmente desde recepción o solicitarse desde un link público premium.</p>
-              <ul>
-                <li>Vista semanal o mensual</li>
-                <li>Control por sucursal</li>
-                <li>Reservas online con seña y comprobante</li>
-              </ul>
-            </div>
-          </article>
-
-          <article class="card step">
-            <div class="step-badge">3</div>
-            <div>
-              <h3>Consulta odontológica</h3>
-              <p>Se registra el motivo de consulta, hallazgos, procedimientos realizados, recomendaciones y notas clínicas.</p>
-              <ul>
-                <li>Formulario clínico orientado a odontología</li>
-                <li>Vinculación con sucursal y paciente</li>
-                <li>Edición y seguimiento del historial</li>
-              </ul>
-            </div>
-          </article>
-
-          <article class="card step">
-            <div class="step-badge">4</div>
-            <div>
-              <h3>Odontograma y piezas dentales</h3>
-              <p>Desde la consulta o desde la ficha del paciente se actualiza el estado de piezas, superficies y notas.</p>
-              <ul>
-                <li>Odontograma visual</li>
-                <li>Notas históricas por pieza</li>
-                <li>Seguimiento de cambios clínicos</li>
-              </ul>
-            </div>
-          </article>
-
-          <article class="card step">
-            <div class="step-badge">5</div>
-            <div>
-              <h3>Tratamientos y presupuesto</h3>
-              <p>Se planifican tratamientos desde un catálogo reutilizable o de forma manual, con monto y estado.</p>
-              <ul>
-                <li>Tratamientos por pieza o generales</li>
-                <li>Propuesta exportable en PDF</li>
-                <li>Vinculación con pagos y seguimiento</li>
-              </ul>
-            </div>
-          </article>
-
-          <article class="card step">
-            <div class="step-badge">6</div>
-            <div>
-              <h3>Cobro y control administrativo</h3>
-              <p>Los pagos pueden registrarse al momento de la consulta o más tarde, con distintos medios de pago.</p>
-              <ul>
-                <li>Efectivo, transferencia, tarjeta o seguro</li>
-                <li>Comprobantes y adjuntos</li>
-                <li>Pagos pendientes, parciales o asociados a tratamientos</li>
-              </ul>
-            </div>
+          <article class="summary">
+            <h3>Enfoque administrativo</h3>
+            <p>
+              La clínica puede gestionar agenda, sucursales, cobros, gastos, reportes y reservas online desde el mismo
+              entorno, evitando la dispersión de datos en planillas o sistemas separados.
+            </p>
           </article>
         </div>
       </section>
 
       <section class="section">
-        <h2>Pantallas clave para una demo</h2>
-        <div class="grid two">
-          <article class="card">
-            <h3>Dashboard</h3>
-            <p>Ideal para mostrar una visión rápida de agenda, pacientes recientes y actividad general.</p>
-          </article>
-          <article class="card">
-            <h3>Pacientes</h3>
-            <p>Permite entrar en profundidad en la ficha clínica y mostrar el valor diferencial odontológico.</p>
-          </article>
-          <article class="card">
-            <h3>Sesiones / Consultas</h3>
-            <p>Acá se ve el flujo completo de consulta odontológica con su lógica clínica y administrativa.</p>
-          </article>
-          <article class="card">
-            <h3>Pagos</h3>
-            <p>Muy útil para mostrar medios de cobro, comprobantes, tratamiento asociado y control financiero.</p>
-          </article>
-          <article class="card">
-            <h3>Reportes</h3>
-            <p>Sirve para cerrar la demo mostrando visibilidad de negocio y control por período.</p>
-          </article>
-          <article class="card">
-            <h3>Reservas online</h3>
-            <p>Especialmente importante para el plan premium y para clínicas orientadas a crecimiento.</p>
-          </article>
-        </div>
+        <h2>Configuración</h2>
+        <p class="intro">
+          La configuración es uno de los primeros módulos a revisar porque define la estructura de trabajo de la clínica.
+          Desde aquí se ajustan datos generales, sucursales, horarios y opciones ligadas al plan contratado.
+        </p>
+        <article class="module">
+          <div class="module-badge">1</div>
+          <div>
+            <h3>Qué se configura</h3>
+            <p>
+              En esta sección se editan los datos generales de la clínica y se definen las sucursales desde las cuales
+              se organizará la operación.
+            </p>
+            <ul>
+              <li>Datos principales de la clínica</li>
+              <li>Sucursales activas y su identificación</li>
+              <li>Horarios de atención por sede</li>
+              <li>Funciones premium como la autotoma de turnos</li>
+            </ul>
+            <div class="mini-list">
+              <div class="mini-item">
+                <h4>Sucursales</h4>
+                <p>Según el plan contratado se pueden crear hasta cierta cantidad de sucursales o ampliar ese límite.</p>
+              </div>
+              <div class="mini-item">
+                <h4>Horarios</h4>
+                <p>Los horarios configurados por sucursal sirven como base para la disponibilidad y la agenda diaria.</p>
+              </div>
+              <div class="mini-item">
+                <h4>Reservas online premium</h4>
+                <p>
+                  Si la clínica tiene plan premium, desde aquí se habilita el link público para autotoma de turnos por
+                  sucursal.
+                </p>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="section">
+        <h2>Dashboard</h2>
+        <p class="intro">
+          El dashboard funciona como una vista general rápida. Resume actividad reciente, agenda, indicadores y accesos
+          útiles para el trabajo diario.
+        </p>
+        <article class="module">
+          <div class="module-badge">2</div>
+          <div>
+            <h3>Para qué sirve</h3>
+            <p>
+              Permite abrir la jornada con una visión rápida del estado operativo de la clínica sin tener que entrar a
+              cada módulo por separado.
+            </p>
+            <ul>
+              <li>Turnos próximos y actividad del día</li>
+              <li>Indicadores generales</li>
+              <li>Accesos rápidos a pacientes y agenda</li>
+              <li>Resumen visual de la operación reciente</li>
+            </ul>
+          </div>
+        </article>
+      </section>
+
+      <section class="section">
+        <h2>Agenda</h2>
+        <p class="intro">
+          La agenda organiza los turnos por sucursal y permite revisar disponibilidad, buscar pacientes y navegar entre
+          vistas semanales o mensuales.
+        </p>
+        <article class="module">
+          <div class="module-badge">3</div>
+          <div>
+            <h3>Qué permite hacer</h3>
+            <p>
+              Desde aquí se pueden revisar turnos cargados manualmente por recepción o solicitudes realizadas desde un
+              link público de reservas disponible únicamente en el plan premium.
+            </p>
+            <ul>
+              <li>Vista semanal y mensual</li>
+              <li>Organización por sucursal</li>
+              <li>Búsqueda por paciente, teléfono o profesional</li>
+              <li>Gestión de solicitudes tomadas desde link público premium</li>
+            </ul>
+            <div class="mini-list">
+              <div class="mini-item">
+                <h4>Reservas online</h4>
+                <p>
+                  En plan premium, la clínica puede habilitar un link público por sucursal para que el paciente solicite
+                  un turno desde Internet.
+                </p>
+              </div>
+              <div class="mini-item">
+                <h4>Seña y comprobante</h4>
+                <p>
+                  La autotoma de turnos puede incluir seña previa y carga de comprobante, según la configuración definida
+                  por la clínica.
+                </p>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="section">
+        <h2>Pacientes</h2>
+        <p class="intro">
+          El módulo de pacientes es el eje del sistema. Reúne la información personal, la historia clínica y el acceso a
+          todos los módulos vinculados al caso.
+        </p>
+        <article class="module">
+          <div class="module-badge">4</div>
+          <div>
+            <h3>Información disponible</h3>
+            <p>
+              Cada paciente cuenta con una ficha integral desde la cual se puede revisar la evolución clínica y
+              administrativa.
+            </p>
+            <ul>
+              <li>Datos personales y de contacto</li>
+              <li>Antecedentes y observaciones generales</li>
+              <li>Consultas odontológicas</li>
+              <li>Odontograma y tratamientos</li>
+              <li>Pagos, informes y adjuntos</li>
+            </ul>
+          </div>
+        </article>
+      </section>
+
+      <section class="section">
+        <h2>Sesiones / Consultas odontológicas</h2>
+        <p class="intro">
+          En clínicas odontológicas, este módulo funciona como el espacio principal para registrar consultas clínicas y
+          dejar documentado el trabajo realizado con cada paciente.
+        </p>
+        <article class="module">
+          <div class="module-badge">5</div>
+          <div>
+            <h3>Qué se registra en una consulta</h3>
+            <p>
+              La consulta concentra la parte clínica del encuentro y puede además vincularse a tratamientos, pagos e
+              insumos.
+            </p>
+            <ul>
+              <li>Motivo de consulta</li>
+              <li>Hallazgos clínicos</li>
+              <li>Procedimientos realizados</li>
+              <li>Recomendaciones y notas</li>
+              <li>Sucursal, fecha y paciente asociado</li>
+            </ul>
+          </div>
+        </article>
+      </section>
+
+      <section class="section">
+        <h2>Odontograma</h2>
+        <p class="intro">
+          El odontograma permite representar visualmente el estado de las piezas dentales y documentar cambios o
+          antecedentes relevantes a lo largo del tiempo.
+        </p>
+        <article class="module">
+          <div class="module-badge">6</div>
+          <div>
+            <h3>Utilidad clínica</h3>
+            <p>
+              Facilita el seguimiento del paciente y mejora la interpretación rápida del caso por parte del equipo.
+            </p>
+            <ul>
+              <li>Estado actual por pieza</li>
+              <li>Notas clínicas vinculadas</li>
+              <li>Historial visual por pieza</li>
+              <li>Seguimiento dentro de la ficha del paciente</li>
+            </ul>
+          </div>
+        </article>
+      </section>
+
+      <section class="section">
+        <h2>Tratamientos</h2>
+        <p class="intro">
+          Este módulo permite planificar y presupuestar tratamientos odontológicos, ya sea por pieza o de forma general,
+          según el tipo de intervención.
+        </p>
+        <article class="module">
+          <div class="module-badge">7</div>
+          <div>
+            <h3>Qué incluye</h3>
+            <p>
+              Los tratamientos pueden cargarse desde un catálogo reutilizable o de forma manual, con monto, notas y
+              estado de seguimiento.
+            </p>
+            <ul>
+              <li>Catálogo de tratamientos reutilizables</li>
+              <li>Presupuesto por paciente</li>
+              <li>Tratamientos por pieza o generales</li>
+              <li>Propuesta exportable en PDF</li>
+              <li>Vinculación con pagos</li>
+            </ul>
+          </div>
+        </article>
+      </section>
+
+      <section class="section">
+        <h2>Pagos</h2>
+        <p class="intro">
+          El módulo de pagos centraliza la parte administrativa del cobro, permitiendo dejar trazabilidad de lo abonado,
+          lo pendiente y los comprobantes asociados.
+        </p>
+        <article class="module">
+          <div class="module-badge">8</div>
+          <div>
+            <h3>Qué permite gestionar</h3>
+            <p>
+              Los pagos pueden estar asociados a consultas, tratamientos o registros manuales, según la dinámica de cada
+              clínica.
+            </p>
+            <ul>
+              <li>Cobros en efectivo, transferencia, tarjeta o seguro</li>
+              <li>Pagos pendientes o parciales</li>
+              <li>Adjuntos y comprobantes</li>
+              <li>Seguimiento administrativo desde la ficha del paciente</li>
+            </ul>
+          </div>
+        </article>
+      </section>
+
+      <section class="section">
+        <h2>Gastos</h2>
+        <p class="intro">
+          La sección de gastos permite registrar egresos de la clínica para tener una visión más completa del resultado
+          económico del período.
+        </p>
+        <article class="module">
+          <div class="module-badge">9</div>
+          <div>
+            <h3>Qué tipo de información organiza</h3>
+            <p>
+              Los gastos pueden cargarse por sucursal y por categoría, ayudando a construir reportes más realistas.
+            </p>
+            <ul>
+              <li>Alquiler, servicios, marketing, insumos y otros</li>
+              <li>Asignación por sucursal</li>
+              <li>Notas descriptivas</li>
+              <li>Impacto directo en reportes financieros</li>
+            </ul>
+          </div>
+        </article>
+      </section>
+
+      <section class="section">
+        <h2>Reportes</h2>
+        <p class="intro">
+          Los reportes ofrecen una visión global de la clínica desde el punto de vista operativo y financiero.
+        </p>
+        <article class="module">
+          <div class="module-badge">10</div>
+          <div>
+            <h3>Qué información muestran</h3>
+            <p>
+              Ayudan a tomar decisiones con base en datos del sistema y no solo en percepción operativa.
+            </p>
+            <ul>
+              <li>Ingresos, gastos y resultado neto</li>
+              <li>Pagos pendientes</li>
+              <li>Ingresos por medio de pago</li>
+              <li>Desempeño por sucursal</li>
+              <li>Tendencias y actividad del período</li>
+            </ul>
+          </div>
+        </article>
+      </section>
+
+      <section class="section">
+        <h2>Reservas online premium</h2>
+        <p class="intro">
+          Cuando la clínica trabaja con plan premium, puede habilitar un link público por sucursal para que el paciente
+          realice la autotoma de turnos desde Internet.
+        </p>
+        <article class="module">
+          <div class="module-badge">11</div>
+          <div>
+            <h3>Cómo funciona</h3>
+            <p>
+              La configuración se realiza desde el módulo de configuración y puede incluir condiciones especiales según
+              la política comercial de la clínica.
+            </p>
+            <ul>
+              <li>Link público personalizado por sucursal</li>
+              <li>Seña configurable</li>
+              <li>Carga de comprobante</li>
+              <li>Aceptación de condiciones de reserva</li>
+              <li>Ingreso de la solicitud en la agenda de la clínica</li>
+            </ul>
+          </div>
+        </article>
       </section>
 
       <section class="section">
         <h2>Qué destacar ante un cliente</h2>
-        <div class="note">
-          <ul>
-            <li>No es un sistema genérico: está adaptado a la lógica de odontología.</li>
-            <li>Integra la parte clínica y la parte administrativa en una sola plataforma.</li>
-            <li>Permite proyectar una imagen más profesional frente al paciente.</li>
-            <li>Ayuda a ordenar procesos incluso en clínicas que hoy trabajan con herramientas dispersas.</li>
-          </ul>
-        </div>
-      </section>
-
-      <section class="section">
-        <h2>Escenario sugerido de demo</h2>
-        <div class="grid two">
-          <article class="card">
-            <h3>Demo corta de 10 minutos</h3>
-            <ul>
-              <li>Dashboard</li>
-              <li>Pacientes</li>
-              <li>Odontograma</li>
-              <li>Tratamientos</li>
-              <li>Pagos</li>
-            </ul>
-          </article>
-          <article class="card">
-            <h3>Demo completa de 20 a 30 minutos</h3>
-            <ul>
-              <li>Configuración básica</li>
-              <li>Agenda</li>
-              <li>Consulta odontológica</li>
-              <li>Planificación y presupuesto</li>
-              <li>Reservas online premium</li>
-              <li>Reportes</li>
-            </ul>
-          </article>
+        <div class="card">
+          <p>
+            AppSistemasPymes no se presenta como una herramienta genérica, sino como una solución pensada para ordenar el
+            flujo clínico y administrativo de una clínica odontológica real. Su valor está en conectar la atención del
+            paciente con la gestión cotidiana, permitiendo trabajar con más claridad, más seguimiento y una base más
+            profesional para crecer.
+          </p>
         </div>
       </section>
 
       <div class="footer">
-        Documento base para presentación funcional y demos comerciales de AppSistemasPymes en clínicas odontológicas.
+        Documento funcional base para presentar y explicar AppSistemasPymes en clínicas odontológicas.
       </div>
     </main>
   </body>
