@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AppSistemasPymes | Brochure comercial fisioterapia</title>
+    <style>
+      :root {
+        --bg: #f6f8fb;
+        --paper: #ffffff;
+        --ink: #172033;
+        --muted: #58657d;
+        --line: #d9e0ea;
+        --brand: #0f766e;
+        --brand-soft: #dff6f3;
+        --accent: #0f4c81;
+        --shadow: 0 20px 60px rgba(15, 35, 55, 0.08);
+      }
+
+      * { box-sizing: border-box; }
+
+      @page {
+        size: A4;
+        margin: 14mm;
+      }
+
+      body {
+        margin: 0;
+        background: linear-gradient(180deg, #eef6f5 0%, var(--bg) 28%, #f8fafc 100%);
+        color: var(--ink);
+        font-family: "Segoe UI", Arial, sans-serif;
+      }
+
+      .sheet {
+        width: min(960px, calc(100vw - 32px));
+        margin: 24px auto 40px;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 24px;
+        overflow: hidden;
+        box-shadow: var(--shadow);
+      }
+
+      .hero,
+      .section {
+        padding: 56px 56px 42px;
+      }
+
+      .hero {
+        background:
+          radial-gradient(circle at top right, rgba(15, 118, 110, 0.16), transparent 34%),
+          radial-gradient(circle at left 20%, rgba(15, 76, 129, 0.11), transparent 26%),
+          linear-gradient(135deg, #f8fffe 0%, #f4fbfb 100%);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .section {
+        border-bottom: 1px solid var(--line);
+      }
+
+      .section:last-child {
+        border-bottom: 0;
+      }
+
+      .eyebrow {
+        display: inline-flex;
+        padding: 8px 12px;
+        border-radius: 999px;
+        background: var(--brand-soft);
+        color: var(--brand);
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      h1 {
+        margin: 18px 0 14px;
+        font-size: 42px;
+        line-height: 1.08;
+      }
+
+      h2 {
+        margin: 0 0 10px;
+        font-size: 28px;
+      }
+
+      h3 {
+        margin: 0 0 8px;
+        font-size: 18px;
+      }
+
+      p, li {
+        margin: 0;
+        color: var(--muted);
+        line-height: 1.62;
+      }
+
+      .lead {
+        max-width: 720px;
+        font-size: 18px;
+      }
+
+      .section-intro {
+        max-width: 740px;
+        margin-bottom: 24px;
+      }
+
+      .hero-grid,
+      .metrics,
+      .features,
+      .plans {
+        display: grid;
+        gap: 16px;
+      }
+
+      .hero-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        margin-top: 32px;
+      }
+
+      .metrics {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .features,
+      .plans {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .hero-card,
+      .metric,
+      .feature,
+      .plan,
+      .automation {
+        padding: 20px;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: #fff;
+      }
+
+      .hero-card strong,
+      .metric strong {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 15px;
+        color: var(--ink);
+      }
+
+      .metric .value {
+        display: block;
+        margin-bottom: 8px;
+        color: var(--accent);
+        font-size: 30px;
+        font-weight: 800;
+      }
+
+      ul {
+        margin: 12px 0 0;
+        padding-left: 18px;
+      }
+
+      .plan.highlight {
+        border-color: #b9e6df;
+        background: linear-gradient(180deg, #fbfffe 0%, #f4fbfa 100%);
+      }
+
+      .plan-tag {
+        display: inline-block;
+        margin-bottom: 10px;
+        padding: 6px 10px;
+        border-radius: 999px;
+        background: var(--brand-soft);
+        color: var(--brand);
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .automation {
+        background: linear-gradient(180deg, #fbfffe 0%, #f5fbfa 100%);
+        border-color: #cde9e3;
+      }
+
+      @media print {
+        body {
+          background: #fff;
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+
+        .sheet {
+          width: 100%;
+          margin: 0;
+          border: 0;
+          border-radius: 0;
+          box-shadow: none;
+        }
+      }
+
+      @media (max-width: 860px) {
+        .hero,
+        .section {
+          padding-left: 24px;
+          padding-right: 24px;
+        }
+
+        .hero-grid,
+        .metrics,
+        .features,
+        .plans {
+          grid-template-columns: 1fr;
+        }
+
+        h1 {
+          font-size: 34px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="sheet">
+      <section class="hero">
+        <span class="eyebrow">Brochure comercial fisioterapia</span>
+        <h1>AppSistemasPymes para clinicas de fisioterapia</h1>
+        <p class="lead">
+          Una plataforma pensada para ordenar la gestion del centro, acompañar el seguimiento terapeutico del paciente y
+          profesionalizar la operacion diaria de consultorios y clinicas de fisioterapia.
+        </p>
+
+        <div class="hero-grid">
+          <article class="hero-card">
+            <strong>Seguimiento terapeutico claro</strong>
+            <p>Pacientes, sesiones, mediciones, evolucion y rutinas integrados en una sola plataforma.</p>
+          </article>
+          <article class="hero-card">
+            <strong>Gestion administrativa conectada</strong>
+            <p>Agenda, cobros, comprobantes, reportes y reservas online desde el mismo sistema.</p>
+          </article>
+          <article class="hero-card">
+            <strong>Estructura para crecer</strong>
+            <p>Preparado para clinicas de una o varias sucursales, con procesos mas ordenados y medibles.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>Que resuelve</h2>
+        <p class="section-intro">
+          Centraliza la operacion de la clinica y reemplaza la dependencia de planillas, notas sueltas y mensajes
+          dispersos por una base de trabajo mas clara, profesional y facil de seguir.
+        </p>
+
+        <div class="metrics">
+          <article class="metric">
+            <span class="value">1</span>
+            <strong>Seguimiento de pacientes</strong>
+            <p>Historial, evolucion, mediciones y sesiones siempre visibles para el equipo.</p>
+          </article>
+          <article class="metric">
+            <span class="value">2</span>
+            <strong>Operacion diaria ordenada</strong>
+            <p>Agenda, pagos, rutinas y reportes conectados en un solo entorno.</p>
+          </article>
+          <article class="metric">
+            <span class="value">3</span>
+            <strong>Control de negocio</strong>
+            <p>Mayor visibilidad sobre ingresos, pendientes, sucursales y desempeño general.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>Modulos principales</h2>
+        <p class="section-intro">
+          El sistema para fisioterapia prioriza el seguimiento funcional del paciente y el orden operativo del centro.
+        </p>
+
+        <div class="features">
+          <article class="feature">
+            <h3>Pacientes y ficha clinica</h3>
+            <p>Datos personales, antecedentes, diagnostico, contraindicaciones y observaciones generales.</p>
+          </article>
+          <article class="feature">
+            <h3>Sesiones terapeuticas</h3>
+            <p>Registro de objetivos, tecnicas, evolucion, notas y mediciones por paciente.</p>
+          </article>
+          <article class="feature">
+            <h3>Mediciones y progreso</h3>
+            <p>Seguimiento funcional para comparar evolucion entre sesiones.</p>
+          </article>
+          <article class="feature">
+            <h3>Ejercicios y rutinas</h3>
+            <p>Organizacion de categorias, subcategorias y contenido terapeutico reutilizable.</p>
+          </article>
+          <article class="feature">
+            <h3>Pagos y comprobantes</h3>
+            <p>Gestion de cobros, cuponeras, adjuntos y comprobantes imprimibles.</p>
+          </article>
+          <article class="feature">
+            <h3>Agenda por sucursal</h3>
+            <p>Vista semanal y mensual con gestion de turnos y disponibilidad por sede.</p>
+          </article>
+          <article class="feature">
+            <h3>Reservas online con plan premium</h3>
+            <p>Link publico por sucursal para autotoma de turnos con seña y aceptacion de condiciones.</p>
+          </article>
+          <article class="feature">
+            <h3>Reportes completos</h3>
+            <p>Visibilidad sobre ingresos, gastos, actividad y desempeño por sucursal.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>Como impacta en la clinica</h2>
+        <p class="section-intro">
+          La propuesta busca ordenar la experiencia del equipo y del paciente, mejorando el seguimiento terapeutico y la
+          gestion del centro.
+        </p>
+
+        <div class="features">
+          <article class="feature">
+            <h3>Recepcion mas organizada</h3>
+            <p>La agenda, los pacientes, los cobros y las reservas se coordinan desde un solo lugar.</p>
+          </article>
+          <article class="feature">
+            <h3>Mejor seguimiento de evolucion</h3>
+            <p>Las sesiones y mediciones permiten ver con mas claridad el progreso del paciente.</p>
+          </article>
+          <article class="feature">
+            <h3>Mas control administrativo</h3>
+            <p>Pagos, gastos y reportes ayudan a entender mejor el funcionamiento economico del centro.</p>
+          </article>
+          <article class="feature">
+            <h3>Base preparada para crecer</h3>
+            <p>La estructura por sucursales y el plan premium acompañan centros con mayor escala.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>Planes sugeridos</h2>
+        <p class="section-intro">
+          La propuesta puede ajustarse al tamaño del centro y a su volumen operativo, manteniendo una base fuerte en
+          ambos casos.
+        </p>
+
+        <div class="plans">
+          <article class="plan">
+            <span class="plan-tag">Plan base</span>
+            <h3>Centros que buscan gestion completa y orden profesional</h3>
+            <p>Una solucion completa para centralizar la operacion clinica y administrativa en una sola plataforma.</p>
+            <ul>
+              <li>Pacientes, sesiones y evolucion</li>
+              <li>Mediciones, ejercicios y rutinas</li>
+              <li>Agenda, pagos y comprobantes</li>
+              <li>Reportes completos</li>
+              <li>Soporte en horario comercial</li>
+              <li>Hasta 2 sucursales gestionadas</li>
+            </ul>
+          </article>
+
+          <article class="plan highlight">
+            <span class="plan-tag">Plan premium</span>
+            <h3>Clinicas mas grandes o con foco en crecimiento</h3>
+            <p>Preparado para estructuras con mayor escala, mas sucursales y necesidad de automatizar captacion.</p>
+            <ul>
+              <li>Todo lo incluido en el plan base</li>
+              <li>Mas de 2 sucursales</li>
+              <li>Soporte 24 horas</li>
+              <li>Autotoma de turnos desde link publico por sucursal</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>Servicios complementarios</h2>
+        <article class="automation">
+          <h3>Automatizaciones y comunicacion con pacientes</h3>
+          <p>
+            Tambien se puede evaluar una capa adicional de automatizaciones para acompañar la operacion comercial y la
+            experiencia del paciente.
+          </p>
+          <ul>
+            <li>Recordatorios automaticos de turnos</li>
+            <li>Mensajes por WhatsApp</li>
+            <li>Confirmaciones y seguimientos automaticos</li>
+            <li>Flujos especiales segun necesidad de la clinica</li>
+          </ul>
+          <p style="margin-top: 12px;">
+            Estas funcionalidades pueden cotizarse como un servicio adicional segun el alcance requerido.
+          </p>
+        </article>
+      </section>
+    </main>
+  </body>
+</html>

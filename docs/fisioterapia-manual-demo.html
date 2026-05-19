@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AppSistemasPymes | Manual fisioterapia</title>
+    <style>
+      :root {
+        --bg: #f4f7fb;
+        --paper: #ffffff;
+        --ink: #162132;
+        --muted: #607086;
+        --line: #dbe3ec;
+        --brand: #0f766e;
+        --soft: #e7f8f5;
+      }
+
+      * { box-sizing: border-box; }
+
+      @page {
+        size: A4;
+        margin: 14mm;
+      }
+
+      body {
+        margin: 0;
+        background: linear-gradient(180deg, #edf7f6 0%, var(--bg) 34%, #f7f9fc 100%);
+        color: var(--ink);
+        font-family: "Segoe UI", Arial, sans-serif;
+      }
+
+      .sheet {
+        width: min(980px, calc(100vw - 32px));
+        margin: 24px auto 40px;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 24px;
+        overflow: hidden;
+        box-shadow: 0 20px 60px rgba(15, 35, 55, 0.08);
+      }
+
+      .hero, .section, .footer {
+        padding: 40px 52px;
+      }
+
+      .hero {
+        background:
+          radial-gradient(circle at top right, rgba(15, 118, 110, 0.15), transparent 35%),
+          linear-gradient(135deg, #f9fffe 0%, #f5fbfb 100%);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .eyebrow {
+        display: inline-block;
+        padding: 8px 12px;
+        border-radius: 999px;
+        background: var(--soft);
+        color: var(--brand);
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+
+      h1 {
+        margin: 16px 0 12px;
+        font-size: 40px;
+        line-height: 1.08;
+      }
+
+      h2 {
+        margin: 0 0 10px;
+        font-size: 28px;
+      }
+
+      h3 {
+        margin: 0 0 8px;
+        font-size: 18px;
+      }
+
+      h4 {
+        margin: 0 0 6px;
+        font-size: 15px;
+      }
+
+      p, li {
+        margin: 0;
+        color: var(--muted);
+        line-height: 1.65;
+      }
+
+      .lead {
+        max-width: 760px;
+        font-size: 18px;
+      }
+
+      .section {
+        border-bottom: 1px solid var(--line);
+      }
+
+      .section:last-of-type {
+        border-bottom: 0;
+      }
+
+      .intro {
+        max-width: 780px;
+        margin-bottom: 22px;
+      }
+
+      .grid {
+        display: grid;
+        gap: 16px;
+      }
+
+      .grid.two {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .card, .module, .summary {
+        padding: 20px;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: #fff;
+      }
+
+      .summary {
+        background: linear-gradient(180deg, #fbfffe 0%, #f6fbfb 100%);
+      }
+
+      .module {
+        display: grid;
+        grid-template-columns: 60px 1fr;
+        gap: 16px;
+        align-items: start;
+      }
+
+      .module-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 60px;
+        height: 60px;
+        border-radius: 16px;
+        background: var(--soft);
+        color: var(--brand);
+        font-size: 22px;
+        font-weight: 800;
+      }
+
+      ul {
+        margin: 12px 0 0;
+        padding-left: 18px;
+      }
+
+      .mini-list {
+        display: grid;
+        gap: 12px;
+        margin-top: 14px;
+      }
+
+      .mini-item {
+        padding: 14px 16px;
+        border: 1px solid #e3e9f1;
+        border-radius: 14px;
+        background: #fbfdff;
+      }
+
+      .footer {
+        color: #73819a;
+        font-size: 13px;
+      }
+
+      @media print {
+        body { background: #fff; }
+        .sheet {
+          width: 100%;
+          margin: 0;
+          border: 0;
+          border-radius: 0;
+          box-shadow: none;
+        }
+      }
+
+      @media (max-width: 860px) {
+        .hero, .section, .footer {
+          padding-left: 24px;
+          padding-right: 24px;
+        }
+
+        .grid.two {
+          grid-template-columns: 1fr;
+        }
+
+        .module {
+          grid-template-columns: 1fr;
+        }
+
+        h1 {
+          font-size: 34px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="sheet">
+      <section class="hero">
+        <span class="eyebrow">Manual funcional</span>
+        <h1>Manual de uso general para clinicas de fisioterapia</h1>
+        <p class="lead">
+          AppSistemasPymes es una plataforma de gestion clinica y administrativa orientada a fisioterapia. Su objetivo es
+          centralizar la informacion del paciente, ordenar la operacion diaria del centro y conectar agenda, sesiones,
+          mediciones, rutinas, pagos, gastos y reportes en un solo sistema.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>Resumen general del sistema</h2>
+        <p class="intro">
+          El sistema acompaña el trabajo real de recepcion, administracion y equipo terapeutico. Cada modulo cumple una
+          funcion concreta, pero todos comparten la misma base de informacion para dar continuidad al seguimiento del
+          paciente y al control administrativo.
+        </p>
+        <div class="grid two">
+          <article class="summary">
+            <h3>Enfoque clinico</h3>
+            <p>La ficha del paciente se vincula con sesiones, mediciones, ejercicios y evolucion terapeutica.</p>
+          </article>
+          <article class="summary">
+            <h3>Enfoque administrativo</h3>
+            <p>La agenda, los pagos, las cuponeras, los gastos y los reportes se gestionan desde el mismo entorno.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>Configuracion</h2>
+        <p class="intro">
+          La configuracion define la base de trabajo de la clinica y organiza su estructura operativa desde el inicio.
+        </p>
+        <article class="module">
+          <div class="module-badge">1</div>
+          <div>
+            <h3>Que se configura</h3>
+            <p>Desde esta seccion se ajustan los datos generales de la clinica y la estructura de sucursales.</p>
+            <ul>
+              <li>Datos principales de la clinica</li>
+              <li>Sucursales activas y horarios</li>
+              <li>Taxonomias de ejercicios</li>
+              <li>Tipos y plantillas de sesion</li>
+              <li>Funciones premium como la autotoma de turnos</li>
+            </ul>
+            <div class="mini-list">
+              <div class="mini-item">
+                <h4>Sucursales</h4>
+                <p>Segun el plan contratado se puede trabajar hasta cierto limite o ampliar la estructura.</p>
+              </div>
+              <div class="mini-item">
+                <h4>Horarios</h4>
+                <p>Los horarios por sucursal sirven de base para la agenda y la disponibilidad.</p>
+              </div>
+              <div class="mini-item">
+                <h4>Reservas online premium</h4>
+                <p>Si la clinica tiene plan premium, desde aqui se habilita el link publico de autotoma de turnos.</p>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="section">
+        <h2>Dashboard</h2>
+        <p class="intro">El dashboard resume la actividad diaria y permite abrir la jornada con una vista rapida del centro.</p>
+        <article class="module">
+          <div class="module-badge">2</div>
+          <div>
+            <h3>Para que sirve</h3>
+            <p>Ofrece una vista general de agenda, pacientes recientes, actividad y accesos rapidos.</p>
+            <ul>
+              <li>Turnos del dia</li>
+              <li>Actividad reciente</li>
+              <li>Indicadores generales</li>
+              <li>Accesos a modulos operativos</li>
+            </ul>
+          </div>
+        </article>
+      </section>
+
+      <section class="section">
+        <h2>Agenda</h2>
+        <p class="intro">La agenda organiza turnos por sucursal y permite revisar disponibilidad en vistas semanales o mensuales.</p>
+        <article class="module">
+          <div class="module-badge">3</div>
+          <div>
+            <h3>Que permite hacer</h3>
+            <p>
+              Desde aqui se gestionan turnos manuales o solicitudes tomadas desde un link publico disponible en el plan premium.
+            </p>
+            <ul>
+              <li>Vista semanal y mensual</li>
+              <li>Busqueda por paciente, telefono o profesional</li>
+              <li>Organizacion por sucursal</li>
+              <li>Gestion de solicitudes desde link publico premium</li>
+            </ul>
+            <div class="mini-list">
+              <div class="mini-item">
+                <h4>Reservas online</h4>
+                <p>El paciente puede solicitar un turno desde un link publico cuando la clinica tiene plan premium.</p>
+              </div>
+              <div class="mini-item">
+                <h4>Seña y comprobante</h4>
+                <p>La autotoma de turnos puede incluir seña previa y carga de comprobante segun configuracion.</p>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="section">
+        <h2>Pacientes</h2>
+        <p class="intro">El modulo de pacientes reune la informacion personal, clinica y administrativa de cada caso.</p>
+        <article class="module">
+          <div class="module-badge">4</div>
+          <div>
+            <h3>Informacion disponible</h3>
+            <p>Desde la ficha del paciente se accede a todo el recorrido terapeutico.</p>
+            <ul>
+              <li>Datos personales y contacto</li>
+              <li>Historia clinica y diagnostico</li>
+              <li>Sesiones y mediciones</li>
+              <li>Pagos e informes</li>
+              <li>Adjuntos y observaciones</li>
+            </ul>
+          </div>
+        </article>
+      </section>
+
+      <section class="section">
+        <h2>Sesiones</h2>
+        <p class="intro">Las sesiones son el nucleo clinico del sistema para fisioterapia y reflejan el trabajo terapeutico real.</p>
+        <article class="module">
+          <div class="module-badge">5</div>
+          <div>
+            <h3>Que se registra en una sesion</h3>
+            <p>Se documenta el desarrollo de la atencion y la evolucion del paciente.</p>
+            <ul>
+              <li>Objetivos terapeuticos</li>
+              <li>Tecnicas aplicadas</li>
+              <li>Evolucion</li>
+              <li>Notas clinicas</li>
+              <li>Mediciones y adjuntos</li>
+            </ul>
+          </div>
+        </article>
+      </section>
+
+      <section class="section">
+        <h2>Ejercicios y rutinas</h2>
+        <p class="intro">Este modulo organiza el contenido terapeutico reutilizable para el trabajo diario del equipo.</p>
+        <article class="module">
+          <div class="module-badge">6</div>
+          <div>
+            <h3>Que incluye</h3>
+            <p>Permite estructurar ejercicios, categorias, subcategorias y rutinas de apoyo al tratamiento.</p>
+            <ul>
+              <li>Biblioteca de ejercicios</li>
+              <li>Categorias y subcategorias</li>
+              <li>Rutas de trabajo repetibles</li>
+              <li>Base util para estandarizar la atencion</li>
+            </ul>
+          </div>
+        </article>
+      </section>
+
+      <section class="section">
+        <h2>Pagos</h2>
+        <p class="intro">El modulo de pagos centraliza la gestion administrativa de cobros y seguimiento financiero.</p>
+        <article class="module">
+          <div class="module-badge">7</div>
+          <div>
+            <h3>Que permite gestionar</h3>
+            <p>Los pagos pueden estar asociados a sesiones individuales o a cuponeras, segun la dinamica del centro.</p>
+            <ul>
+              <li>Cobros individuales</li>
+              <li>Cuponeras</li>
+              <li>Adjuntos y comprobantes</li>
+              <li>Pagos pendientes o anulados</li>
+            </ul>
+          </div>
+        </article>
+      </section>
+
+      <section class="section">
+        <h2>Gastos</h2>
+        <p class="intro">La seccion de gastos ayuda a reflejar los egresos del centro y construir reportes mas completos.</p>
+        <article class="module">
+          <div class="module-badge">8</div>
+          <div>
+            <h3>Que tipo de informacion organiza</h3>
+            <p>Los gastos pueden registrarse por categoria y por sucursal para entender mejor el resultado economico.</p>
+            <ul>
+              <li>Alquiler, servicios, marketing, insumos y otros</li>
+              <li>Asignacion por sucursal</li>
+              <li>Notas descriptivas</li>
+              <li>Impacto directo en reportes</li>
+            </ul>
+          </div>
+        </article>
+      </section>
+
+      <section class="section">
+        <h2>Reportes</h2>
+        <p class="intro">Los reportes permiten revisar la performance operativa y financiera del centro por periodo.</p>
+        <article class="module">
+          <div class="module-badge">9</div>
+          <div>
+            <h3>Que informacion muestran</h3>
+            <p>Ayudan a tomar decisiones con datos concretos del sistema.</p>
+            <ul>
+              <li>Ingresos, gastos y resultado neto</li>
+              <li>Pagos pendientes</li>
+              <li>Ingresos por medio de pago</li>
+              <li>Actividad y desempeño por sucursal</li>
+              <li>Tendencias del periodo</li>
+            </ul>
+          </div>
+        </article>
+      </section>
+
+      <section class="section">
+        <h2>Reservas online premium</h2>
+        <p class="intro">Con plan premium la clinica puede habilitar un link publico por sucursal para autotoma de turnos.</p>
+        <article class="module">
+          <div class="module-badge">10</div>
+          <div>
+            <h3>Como funciona</h3>
+            <p>La configuracion se realiza desde configuracion y puede responder a la politica comercial del centro.</p>
+            <ul>
+              <li>Link publico personalizado por sucursal</li>
+              <li>Seña configurable</li>
+              <li>Carga de comprobante</li>
+              <li>Aceptacion de condiciones de reserva</li>
+              <li>Ingreso de la solicitud en agenda</li>
+            </ul>
+          </div>
+        </article>
+      </section>
+
+      <section class="section">
+        <h2>Que destacar ante un cliente</h2>
+        <div class="card">
+          <p>
+            AppSistemasPymes para fisioterapia conecta seguimiento terapeutico, agenda y gestion administrativa en una sola
+            plataforma. Su valor esta en ordenar procesos y dar visibilidad tanto al equipo como a la direccion del centro.
+          </p>
+        </div>
+      </section>
+
+      <div class="footer">
+        Documento funcional base para presentar y explicar AppSistemasPymes en clinicas de fisioterapia.
+      </div>
+    </main>
+  </body>
+</html>
