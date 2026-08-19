@@ -140,3 +140,9 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* El constructor terapéutico necesita el ancho de una mesa de trabajo, no el de un diálogo breve. */
+[data-slot="dialog-content"]:has(input[placeholder="Ej.: Lumbalgia · semana 1"]) {
+  width: min(1180px, calc(100vw - 2rem)) !important;
+  max-width: min(1180px, calc(100vw - 2rem)) !important;
+}

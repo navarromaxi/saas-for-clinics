@@ -1,6 +1,6 @@
 "use client"
 
-import { Search } from "lucide-react"
+import { Search, X } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { useEffect, useState } from "react"
 
@@ -30,8 +30,9 @@ export function SearchInput({ placeholder = "Buscar...", value: controlledValue,
         onChange={(e) => {
           if (!isControlled) setInternalValue(e.target.value)
         }}
-        className="pl-9"
+        className="h-10 rounded-xl border-border/80 bg-background/80 pl-9 pr-9 shadow-sm focus-visible:ring-primary/25"
       />
+      {value ? <button type="button" onClick={() => { if (!isControlled) setInternalValue(""); onSearch("") }} className="absolute right-2 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Limpiar búsqueda"><X className="h-3.5 w-3.5" /></button> : null}
     </div>
   )
 }

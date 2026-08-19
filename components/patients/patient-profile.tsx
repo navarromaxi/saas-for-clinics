@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Phone, Mail, MapPin, Calendar, Paperclip, FileImage, FileText, FileDown, FilePlus2, Eye } from "lucide-react"
+import { ArrowLeft, Phone, Mail, MapPin, Calendar, Paperclip, FileImage, FileText, FileDown, FilePlus2, Eye, Link2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -27,6 +27,7 @@ import { DentalRecordSummary } from "./dental-record-summary"
 import { DentalOdontogramEditor } from "./dental-odontogram-editor"
 import { DentalTreatmentPlanner } from "./dental-treatment-planner"
 import { getDentalToothStatusDisplayLabel } from "@/lib/dental-odontogram"
+import { createPatientPortalLinkInSupabase } from "@/lib/supabase/patient-portal-links"
 
 interface PatientProfileProps {
   patient: Patient
@@ -54,6 +55,7 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
   const [activeTab, setActiveTab] = useState<PatientTab>(initialTab)
   const [selectedSession, setSelectedSession] = useState<Session | null>(null)
   const [reportDialogOpen, setReportDialogOpen] = useState(false)
+  const [creatingPortalLink, setCreatingPortalLink] = useState(false)
 
   const sessions = getPatientSessions(patient.id)
   const dentalConsultations = getPatientDentalConsultations(patient.id)
@@ -104,6 +106,21 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
     })
     toast.success("Paciente actualizado correctamente")
     setActiveTab("historia")
+  }
+
+  const handleCreatePortalLink = async () => {
+    setCreatingPortalLink(true)
+    try {
+      const token = crypto.randomUUID()
+      await createPatientPortalLinkInSupabase({ clinicId: clinic.id, patientId: patient.id, token })
+      const link = `${window.location.origin}/portal/${token}`
+      await navigator.clipboard.writeText(link)
+      toast.success("Enlace privado copiado. Vence en 6 meses y se reemplaza al generar uno nuevo.")
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo crear el enlace del portal.")
+    } finally {
+      setCreatingPortalLink(false)
+    }
   }
 
   const escapeHtml = (value: string) =>
@@ -552,6 +569,7 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
           </div>
         </div>
         <div className="flex gap-2">
+          {!isDentalClinic ? <Button variant="outline" onClick={handleCreatePortalLink} disabled={creatingPortalLink}><Link2 className="mr-2 h-4 w-4" />{creatingPortalLink ? "Generando..." : "Copiar portal"}</Button> : null}
           {isDentalClinic ? (
             <Button asChild>
               <Link href={`/sesiones?patientId=${patient.id}`}>Nueva consulta</Link>

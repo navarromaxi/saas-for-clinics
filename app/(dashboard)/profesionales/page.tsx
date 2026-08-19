@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Pencil, Plus, Stethoscope, ToggleLeft, ToggleRight, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/shared/page-header"
@@ -11,6 +11,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
+import { SearchInput } from "@/components/shared/search-input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useClinic } from "@/lib/store"
 import { getProfessionalDisplayName } from "@/lib/professionals"
 import type { Professional } from "@/lib/types"
@@ -44,6 +46,8 @@ export default function ProfesionalesPage() {
   const [editingProfessional, setEditingProfessional] = useState<Professional | null>(null)
   const [draft, setDraft] = useState<DraftProfessional>(emptyDraft)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+  const [search, setSearch] = useState("")
+  const [statusFilter, setStatusFilter] = useState("todos")
 
   const sortedProfessionals = useMemo(
     () =>
@@ -52,7 +56,16 @@ export default function ProfesionalesPage() {
       ),
     [professionals],
   )
-  const visibleProfessionals = sortedProfessionals.slice(0, visibleCount)
+  const filteredProfessionals = useMemo(() => {
+    const normalized = search.trim().toLocaleLowerCase("es-UY")
+    return sortedProfessionals.filter((professional) => {
+      const matchesSearch = !normalized || `${professional.firstName} ${professional.lastName} ${professional.role} ${professional.specialty ?? ""}`.toLocaleLowerCase("es-UY").includes(normalized)
+      const matchesStatus = statusFilter === "todos" || (statusFilter === "activos" ? professional.isActive : !professional.isActive)
+      return matchesSearch && matchesStatus
+    })
+  }, [search, sortedProfessionals, statusFilter])
+  const visibleProfessionals = filteredProfessionals.slice(0, visibleCount)
+  useEffect(() => setVisibleCount(PAGE_SIZE), [search, statusFilter])
 
   const openCreate = () => {
     setEditingProfessional(null)
@@ -106,7 +119,13 @@ export default function ProfesionalesPage() {
         </Button>
       </PageHeader>
 
-      <Card>
+      <div className="flex flex-col gap-3 rounded-2xl border bg-muted/20 p-3 sm:flex-row sm:items-center">
+        <SearchInput placeholder="Buscar por nombre, cargo o especialidad..." onSearch={setSearch} className="sm:max-w-sm" />
+        <Select value={statusFilter} onValueChange={setStatusFilter}><SelectTrigger className="w-full rounded-xl bg-background sm:w-[180px]"><SelectValue placeholder="Estado" /></SelectTrigger><SelectContent><SelectItem value="todos">Todos los estados</SelectItem><SelectItem value="activos">Activos</SelectItem><SelectItem value="inactivos">Inactivos</SelectItem></SelectContent></Select>
+        <span className="text-sm text-muted-foreground sm:ml-auto">{filteredProfessionals.length} profesional{filteredProfessionals.length === 1 ? "" : "es"}</span>
+      </div>
+
+      <Card className="overflow-hidden border-border/70 shadow-sm">
         <CardHeader>
           <CardTitle>Equipo clínico</CardTitle>
           <CardDescription>
@@ -114,13 +133,13 @@ export default function ProfesionalesPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {sortedProfessionals.length === 0 ? (
+          {filteredProfessionals.length === 0 ? (
             <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
               Todavía no hay profesionales cargados.
             </div>
           ) : (
             visibleProfessionals.map((professional) => (
-              <div key={professional.id} className="flex items-start justify-between rounded-lg border p-4">
+              <div key={professional.id} className="flex items-start justify-between rounded-xl border border-border/70 p-4 transition-colors hover:bg-muted/30">
                 <div className="flex items-start gap-3">
                   <div className="rounded-full bg-primary/10 p-2 text-primary">
                     <Stethoscope className="h-4 w-4" />
@@ -170,7 +189,7 @@ export default function ProfesionalesPage() {
               </div>
             ))
           )}
-          {sortedProfessionals.length > visibleProfessionals.length ? (
+          {filteredProfessionals.length > visibleProfessionals.length ? (
             <div className="flex justify-center pt-2">
               <Button variant="outline" onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}>
                 Cargar 10 más

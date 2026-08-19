@@ -16,6 +16,10 @@ import {
   BarChart3,
   Clock,
   Dumbbell,
+  Monitor,
+  ScanLine,
+  ClipboardCheck,
+  UsersRound,
   Settings,
   LogOut,
   Activity,
@@ -50,6 +54,10 @@ const navItems: Array<{ moduleId: ClinicModuleId; title: string; url: string; ic
   { moduleId: "expenses", title: "Gastos", url: "/gastos", icon: Wallet },
   { moduleId: "waiting-list", title: "Lista de espera", url: "/lista-espera", icon: Clock },
   { moduleId: "exercises", title: "Ejercicios", url: "/ejercicios", icon: Dumbbell },
+  { moduleId: "room", title: "Sala de rehabilitación", url: "/sala", icon: Monitor },
+  { moduleId: "reception", title: "Recepción", url: "/recepcion", icon: ScanLine },
+  { moduleId: "attendance", title: "Asistencias", url: "/asistencias", icon: ClipboardCheck },
+  { moduleId: "groups", title: "Clases grupales", url: "/grupos", icon: UsersRound },
   { moduleId: "reports", title: "Reportes", url: "/reportes", icon: BarChart3 },
 ]
 

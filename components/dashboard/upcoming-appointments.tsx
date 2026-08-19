@@ -16,9 +16,9 @@ export function UpcomingAppointments() {
     .sort((a, b) => a.startTime.localeCompare(b.startTime))
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between pb-3">
-        <CardTitle className="text-base font-semibold">
+    <Card className="overflow-hidden border-border/70 shadow-sm">
+      <CardHeader className="flex flex-row items-center justify-between border-b bg-muted/30 pb-4">
+        <CardTitle className="text-base font-bold">
           {clinic.clinicType === "dental" ? "Agenda dental de hoy" : "Turnos de hoy"}
         </CardTitle>
         <Link href="/agenda" className="text-sm text-primary hover:underline">
@@ -32,8 +32,8 @@ export function UpcomingAppointments() {
           todayAppointments.map((apt) => {
             const patient = patients.find((p) => p.id === apt.patientId)
             return (
-              <div key={apt.id} className="flex items-center gap-3 rounded-lg border p-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-muted">
+              <div key={apt.id} className="flex items-center gap-3 rounded-xl border border-border/70 p-3 transition-colors hover:bg-muted/40">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10">
                   <Clock className="h-4 w-4 text-muted-foreground" />
                 </div>
                 <div className="flex-1 min-w-0">

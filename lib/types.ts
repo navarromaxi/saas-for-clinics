@@ -353,6 +353,8 @@ export interface RoutineExerciseItem {
   order: number
   prescription?: string
   videoUrl?: string
+  sectionId?: string
+  sectionTitle?: string
 }
 
 export interface Routine {

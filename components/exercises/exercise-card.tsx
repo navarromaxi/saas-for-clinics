@@ -1,6 +1,6 @@
 "use client"
 
-import { Dumbbell, Download, Eye, Pencil, PlayCircle } from "lucide-react"
+import { Dumbbell, Download, Eye, Pencil, PlayCircle, Trash2 } from "lucide-react"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -12,9 +12,10 @@ interface ExerciseCardProps {
   onView: (exercise: Exercise) => void
   onDownload: (exercise: Exercise) => void
   onEdit: (exercise: Exercise) => void
+  onDelete: (exercise: Exercise) => void
 }
 
-export function ExerciseCard({ exercise, onView, onDownload, onEdit }: ExerciseCardProps) {
+export function ExerciseCard({ exercise, onView, onDownload, onEdit, onDelete }: ExerciseCardProps) {
   return (
     <Card className="flex flex-col hover:shadow-md transition-shadow">
       <CardContent className="flex-1 p-5">
@@ -59,6 +60,10 @@ export function ExerciseCard({ exercise, onView, onDownload, onEdit }: ExerciseC
         <Button variant="ghost" size="sm" className="flex-1" onClick={() => onDownload(exercise)}>
           <Download className="mr-1.5 h-3.5 w-3.5" />
           Descargar
+        </Button>
+        <Button variant="ghost" size="sm" className="flex-1 text-destructive hover:text-destructive" onClick={() => onDelete(exercise)}>
+          <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+          Eliminar
         </Button>
         {exercise.videoUrl && (
           <Button asChild variant="ghost" size="sm" className="flex-1">

@@ -14,8 +14,8 @@ export function AlertsPanel() {
     .sort((a, b) => a.startTime.localeCompare(b.startTime))
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center gap-2 pb-3">
+    <Card className="overflow-hidden border-border/70 shadow-sm">
+      <CardHeader className="flex flex-row items-center gap-2 border-b bg-muted/30 pb-4">
         <AlertTriangle className="h-4 w-4 text-warning" />
         <CardTitle className="text-base font-semibold">
           {clinic.clinicType === "dental" ? "Alertas - Agenda de manana" : "Alertas - Turnos de manana"}
@@ -32,7 +32,7 @@ export function AlertsPanel() {
             {tomorrowAppointments.map((apt) => {
               const patient = patients.find((p) => p.id === apt.patientId)
               return (
-                <div key={apt.id} className="flex items-center gap-3 rounded-md bg-accent/50 p-2.5">
+                <div key={apt.id} className="flex items-center gap-3 rounded-xl border border-amber-100 bg-amber-50/60 p-3">
                   <Calendar className="h-4 w-4 text-primary" />
                   <div className="flex-1 min-w-0">
                     <span className="text-sm font-medium">

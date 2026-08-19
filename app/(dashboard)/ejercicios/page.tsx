@@ -35,7 +35,7 @@ import { downloadExcelWorkbook } from "@/lib/excel"
 import { getClinicSpecialtyConfig } from "@/lib/clinic-specialties"
 
 export default function EjerciciosPage() {
-  const PAGE_SIZE = 10
+  const PAGE_SIZE = 12
   const {
     clinic,
     exercises,
@@ -43,6 +43,7 @@ export default function EjerciciosPage() {
     routines,
     addExercise,
     updateExercise,
+    deleteExercise,
     addRoutine,
     updateRoutine,
     deleteRoutine,
@@ -223,6 +224,12 @@ export default function EjerciciosPage() {
     toast.success("Ejercicio exportado a Excel")
   }
 
+  const handleDeleteExercise = (exercise: Exercise) => {
+    if (!window.confirm(`¿Eliminar el ejercicio "${exercise.name}"? Esta acción no se puede deshacer.`)) return
+    deleteExercise(exercise.id)
+    toast.success("Ejercicio eliminado correctamente")
+  }
+
   const handleDeleteRoutine = (routine: Routine) => {
     const confirmed = window.confirm(`Eliminar rutina "${routine.name}"?`)
     if (!confirmed) return
@@ -325,16 +332,16 @@ export default function EjerciciosPage() {
                 setEditingExercise(exercise)
                 setExerciseFormOpen(true)
               }}
+              onDelete={handleDeleteExercise}
             />
           ))}
         </div>
       )}
 
-      {activeTab === "exercises" && filtered.length > visibleExercises.length && (
-        <div className="flex justify-center">
-          <Button variant="outline" onClick={() => setVisibleExerciseCount((prev) => prev + PAGE_SIZE)}>
-            Cargar 10 mas
-          </Button>
+      {activeTab === "exercises" && (filtered.length > visibleExercises.length || visibleExerciseCount > PAGE_SIZE) && (
+        <div className="flex justify-center gap-2">
+          {visibleExerciseCount > PAGE_SIZE && <Button variant="outline" onClick={() => setVisibleExerciseCount((prev) => Math.max(PAGE_SIZE, prev - PAGE_SIZE))}>Mostrar 12 menos</Button>}
+          {filtered.length > visibleExercises.length && <Button variant="outline" onClick={() => setVisibleExerciseCount((prev) => prev + PAGE_SIZE)}>Cargar 12 más</Button>}
         </div>
       )}
 
@@ -365,11 +372,10 @@ export default function EjerciciosPage() {
         </div>
       )}
 
-      {activeTab === "routines" && filteredRoutines.length > visibleRoutines.length && (
-        <div className="flex justify-center">
-          <Button variant="outline" onClick={() => setVisibleRoutineCount((prev) => prev + PAGE_SIZE)}>
-            Cargar 10 mas
-          </Button>
+      {activeTab === "routines" && (filteredRoutines.length > visibleRoutines.length || visibleRoutineCount > PAGE_SIZE) && (
+        <div className="flex justify-center gap-2">
+          {visibleRoutineCount > PAGE_SIZE && <Button variant="outline" onClick={() => setVisibleRoutineCount((prev) => Math.max(PAGE_SIZE, prev - PAGE_SIZE))}>Mostrar 12 menos</Button>}
+          {filteredRoutines.length > visibleRoutines.length && <Button variant="outline" onClick={() => setVisibleRoutineCount((prev) => prev + PAGE_SIZE)}>Cargar 12 más</Button>}
         </div>
       )}
 

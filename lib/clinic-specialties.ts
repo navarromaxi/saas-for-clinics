@@ -13,6 +13,10 @@ export type ClinicModuleId =
   | "expenses"
   | "waiting-list"
   | "exercises"
+  | "room"
+  | "reception"
+  | "attendance"
+  | "groups"
   | "reports"
   | "settings"
 
@@ -46,6 +50,10 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
       "expenses",
       "waiting-list",
       "exercises",
+      "room",
+      "reception",
+      "attendance",
+      "groups",
       "reports",
       "settings",
     ],
@@ -62,6 +70,10 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
       expenses: "Gastos",
       "waiting-list": "Lista de espera",
       exercises: "Ejercicios",
+      room: "Sala de rehabilitación",
+      reception: "Recepción",
+      attendance: "Asistencias",
+      groups: "Clases grupales",
       reports: "Reportes",
       settings: "Configuración",
     },
@@ -84,6 +96,10 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
       "professionals",
       "waiting-list",
       "supplies",
+      "room",
+      "reception",
+      "attendance",
+      "groups",
       "reports",
       "settings",
     ],
@@ -100,6 +116,10 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
       expenses: "Gastos",
       "waiting-list": "Lista de espera",
       exercises: "Ejercicios",
+      room: "Sala de atención",
+      reception: "Recepción",
+      attendance: "Asistencias",
+      groups: "Clases grupales",
       reports: "Reportes",
       settings: "Configuración",
     },

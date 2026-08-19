@@ -10,6 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { toast } from "sonner"
+import { SectionedRoutineForm } from "@/components/exercises/sectioned-routine-form"
+import { ModernRoutineForm } from "@/components/exercises/modern-routine-form"
 
 type RoutineCreateData = Omit<Routine, "id" | "clinicId" | "createdAt" | "updatedAt">
 
@@ -22,6 +24,7 @@ interface RoutineFormProps {
 }
 
 export function RoutineForm({ open, onOpenChange, exercises, initialRoutine, onSubmit }: RoutineFormProps) {
+  return <ModernRoutineForm open={open} onOpenChange={onOpenChange} exercises={exercises} initialRoutine={initialRoutine} onSubmit={onSubmit} />
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
   const [goal, setGoal] = useState("")

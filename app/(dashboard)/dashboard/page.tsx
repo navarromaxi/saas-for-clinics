@@ -1,6 +1,6 @@
 "use client"
 
-import { PageHeader } from "@/components/shared/page-header"
+import { DashboardHero } from "@/components/dashboard/dashboard-hero"
 import { StatsCards } from "@/components/dashboard/stats-cards"
 import { UpcomingAppointments } from "@/components/dashboard/upcoming-appointments"
 import { AlertsPanel } from "@/components/dashboard/alerts-panel"
@@ -15,7 +15,7 @@ export default function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Dashboard" />
+      <DashboardHero />
       <StatsCards />
       <div className="grid gap-6 lg:grid-cols-2">
         <UpcomingAppointments />

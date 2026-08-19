@@ -98,14 +98,14 @@ export function StatsCards() {
       )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {stats.map((stat) => (
-        <Card key={stat.label}>
+        <Card key={stat.label} className="group overflow-hidden border-border/70 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <CardContent className="flex items-center gap-4 p-5">
-            <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${stat.color}`}>
+            <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${stat.color}`}>
               <stat.icon className="h-5 w-5" />
             </div>
             <div>
               <p className="text-sm text-muted-foreground">{stat.label}</p>
-              <p className="text-2xl font-bold text-foreground">{stat.value}</p>
+              <p className="text-3xl font-black tracking-tight text-foreground">{stat.value}</p>
               <p className="text-xs text-muted-foreground">{branchLabel}</p>
             </div>
           </CardContent>
