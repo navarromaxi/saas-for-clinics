@@ -18,6 +18,7 @@ export type ClinicModuleId =
   | "attendance"
   | "groups"
   | "reports"
+  | "administration"
   | "settings"
 
 type ClinicSpecialtyConfig = {
@@ -55,6 +56,7 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
       "attendance",
       "groups",
       "reports",
+      "administration",
       "settings",
     ],
     moduleLabels: {
@@ -75,6 +77,7 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
       attendance: "Asistencias",
       groups: "Clases grupales",
       reports: "Reportes",
+      administration: "Administración",
       settings: "Configuración",
     },
   },
@@ -101,6 +104,7 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
       "attendance",
       "groups",
       "reports",
+      "administration",
       "settings",
     ],
     moduleLabels: {
@@ -121,6 +125,7 @@ export const clinicSpecialtyConfig: Record<ClinicType, ClinicSpecialtyConfig> = 
       attendance: "Asistencias",
       groups: "Clases grupales",
       reports: "Reportes",
+      administration: "Administración",
       settings: "Configuración",
     },
   },

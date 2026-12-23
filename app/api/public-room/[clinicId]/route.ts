@@ -20,7 +20,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (routineError || !routine) throw new Error("no-routine")
     const ids = (routine.exercise_items ?? []).map((item: { exerciseId?: string }) => item.exerciseId).filter(Boolean)
     const { data: exercises } = ids.length ? await supabase.from("exercises").select("id, name, description, instructions, video_url").in("id", ids) : { data: [] }
-    const byId = new Map((exercises ?? []).map((item: any) => [item.id, item]))
+    const byId = new Map<string, { id: string; name: string; description?: string; instructions?: string; repetitions?: string; video_url?: string }>((exercises ?? []).map((item: { id: string; name: string; description?: string; instructions?: string; repetitions?: string; video_url?: string }) => [item.id, item]))
     return NextResponse.json({ routine: { name: routine.name, description: routine.description ?? "", goal: routine.goal ?? "", notes: assignment.notes ?? "", exercises: (routine.exercise_items ?? []).map((item: any) => ({ name: byId.get(item.exerciseId)?.name ?? "Ejercicio", description: byId.get(item.exerciseId)?.description ?? "", instructions: item.instructions ?? byId.get(item.exerciseId)?.instructions ?? "", sets: item.sets ?? "", repetitions: item.repetitions ?? "", videoUrl: byId.get(item.exerciseId)?.video_url ?? "" })) } })
   } catch {
     return NextResponse.json({ error: "No encontramos una rutina disponible. Consultá al profesional." }, { status: 200 })

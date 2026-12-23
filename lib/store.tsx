@@ -177,6 +177,7 @@ interface ClinicState {
 }
 
 interface ClinicActions {
+  refreshAdministrationData: () => Promise<void>
   // Auth
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>
   logout: () => Promise<void>
@@ -1535,12 +1536,20 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     }
   }, [supabaseEnabled])
 
+  const refreshAdministrationData = useCallback(async () => {
+    if (!supabaseEnabled) return
+    const [nextPatients, nextPayments] = await Promise.all([
+      fetchPatientsFromSupabase(clinic.id), fetchPaymentsFromSupabase(clinic.id),
+    ])
+    setPatients(nextPatients)
+    setPayments(nextPayments)
+  }, [clinic.id, supabaseEnabled])
   const value: ClinicContextType = {
     clinic, branches, professionals, supplies, supplyMovements, patients, patientReports, sessions, dentalConsultations, appointments, payments, expenses, billingPlans, waitingList, exercises, exerciseCategories, exerciseSubcategories, routines, templates, sessionTypes,
     authReady,
     dataReady,
     isAuthenticated, currentUser,
-    login, logout,
+    login, logout, refreshAdministrationData,
     addPatient, updatePatient, deletePatient, getPatient, searchPatients, addPatientReport, getPatientReports,
     addSession, updateSession, deleteSession, getPatientSessions, addSessionType, updateSessionType, deleteSessionType,
     addDentalConsultation, updateDentalConsultation, deleteDentalConsultation, getPatientDentalConsultations,

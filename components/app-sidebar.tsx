@@ -62,6 +62,7 @@ const navItems: Array<{ moduleId: ClinicModuleId; title: string; url: string; ic
 ]
 
 const settingsItems: Array<{ moduleId: ClinicModuleId; title: string; url: string; icon: React.ComponentType }> = [
+  { moduleId: "administration", title: "Administración", url: "/administracion", icon: ClipboardCheck },
   { moduleId: "settings", title: "Configuración", url: "/configuracion", icon: Settings },
 ]
 

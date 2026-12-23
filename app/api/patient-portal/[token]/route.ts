@@ -22,7 +22,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
       ? await supabase.from("exercises").select("id, name, instructions, repetitions, video_url").in("id", exerciseIds)
       : { data: [], error: null }
     if (exercisesError) throw exercisesError
-    const exercisesById = new Map((exercises ?? []).map((item: any) => [item.id, item]))
+    const exercisesById = new Map<string, { id: string; name: string; description?: string; instructions?: string; repetitions?: string; video_url?: string }>((exercises ?? []).map((item: { id: string; name: string; description?: string; instructions?: string; repetitions?: string; video_url?: string }) => [item.id, item]))
     return NextResponse.json({ routine: { name: routine.name, description: routine.description ?? "", goal: routine.goal ?? "", notes: assignment.notes ?? "", exercises: (routine.exercise_items ?? []).sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0)).map((item: any) => { const exercise = exercisesById.get(item.exerciseId); return { name: exercise?.name ?? "Ejercicio", prescription: item.prescription ?? "", repetitions: exercise?.repetitions ?? "", instructions: exercise?.instructions ?? "", videoUrl: item.videoUrl ?? exercise?.video_url ?? "" } }) } })
   } catch {
     return NextResponse.json({ error: "No se pudo abrir el portal." }, { status: 400 })
