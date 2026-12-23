@@ -33,6 +33,35 @@ test('server access rejects missing sessions, foreign memberships and suspended 
   await assert.rejects(loadServerHelper({ active: false }).requireClinicAdmin(request, clinic), e => e.status === 403)
   assert.equal((await loadServerHelper().requireClinicAdmin(request, clinic)).userId, 'user')
 })
+test('initial QR defaults are usable and never overwrite saved clinic preferences', async () => {
+  const { initializeClinicQrSettings } = loadServerHelper()
+  let saved = null
+  const filters = []
+  const db = { from(table) {
+    const query = {
+      select() { return query },
+      eq(column, value) { filters.push([table, column, value]); return query },
+      order() { return query },
+      async range() { return { data: [{ id: 'single', plan_type: 'sesion_individual' }, { id: 'package', plan_type: 'cuponera', session_count: 10 }, { id: 'invalid', plan_type: 'cuponera', session_count: 1 }], error: null } },
+      async upsert(value, options) { assert.equal(options.onConflict, 'clinic_id'); assert.equal(options.ignoreDuplicates, true); if (!saved) saved = value; return { error: null } },
+      async single() { return { data: saved, error: null } },
+    }
+    return query
+  } }
+  const defaults = await initializeClinicQrSettings(db, 'clinic-a')
+  assert.equal(defaults.enrollment_enabled, true)
+  assert.equal(defaults.payments_enabled, true)
+  assert.equal(defaults.transfer_instructions, '')
+  assert.deepEqual(Array.from(defaults.plan_ids), ['single', 'package'])
+  assert.ok(filters.some(([table, column, value]) => table === 'billing_plans' && column === 'clinic_id' && value === 'clinic-a'))
+  assert.ok(filters.some(([table, column, value]) => table === 'billing_plans' && column === 'is_active' && value === true))
+  saved = { ...defaults, enrollment_enabled: false, payments_enabled: false, transfer_instructions: 'Datos de la clínica', plan_ids: ['single'] }
+  const preserved = await initializeClinicQrSettings(db, 'clinic-a')
+  assert.equal(preserved.enrollment_enabled, false)
+  assert.equal(preserved.payments_enabled, false)
+  assert.equal(preserved.transfer_instructions, 'Datos de la clínica')
+  assert.deepEqual(preserved.plan_ids, ['single'])
+})
 test('uploads are bounded and validated by signature, and malformed birth dates fail', async () => {
   const { boundedBody, receiptType, qrPayloadSchema } = loadServerHelper()
   assert.equal(receiptType(Buffer.from('%PDF-1.4')).mime, 'application/pdf')

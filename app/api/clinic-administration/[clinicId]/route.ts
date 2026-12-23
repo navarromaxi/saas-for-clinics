@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 import { createHash } from "node:crypto"
-import { AdminError, adminFailure, boundedBody, requireClinicAdmin } from "@/lib/clinic-administration-server"
+import { AdminError, adminFailure, boundedBody, initializeClinicQrSettings, requireClinicAdmin } from "@/lib/clinic-administration-server"
 import { buildClinicAlerts, clinicDate } from "@/lib/clinic-administration"
 import type { Appointment, Patient, Payment } from "@/lib/types"
 
@@ -52,7 +52,8 @@ export async function GET(request: NextRequest, context: Context) {
       db.from("clinic_qr_requests").select("*", { count: "exact" }).eq("clinic_id", clinicId).eq("status", status).order("created_at", { ascending: false }).order("id").range(offset, offset + 24),
     ])
     if (settings.error || requests.error) throw settings.error ?? requests.error
-    return NextResponse.json({ settings: settings.data, requests: requests.data, total: requests.count }, { headers: { "Cache-Control": "no-store" } })
+    const currentSettings = settings.data ?? await initializeClinicQrSettings(db, clinicId)
+    return NextResponse.json({ settings: currentSettings, requests: requests.data, total: requests.count }, { headers: { "Cache-Control": "no-store" } })
   } catch (error) { return adminFailure(error) }
 }
 export async function POST(request: NextRequest, context: Context) {

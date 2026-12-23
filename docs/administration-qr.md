@@ -7,7 +7,7 @@ La renovación en este sistema es una nueva compra de cuponera. Los planes actua
 1. Instalar dependencias con `pnpm install`.
 2. Revisar y aplicar `supabase/migrations/20261222_clinic_administration.sql` una vez, primero en una base de ensayo. Requiere las tablas existentes y las ampliaciones de `docs/billing-plans.sql`, `docs/payment-packages.sql`, `docs/branches.sql`, `docs/payments-card-type.sql` y la columna `profiles.is_active`. **No ejecutar completo `docs/auth-operations.sql`: contiene ejemplos que cambian estados de usuarios.**
 3. Configurar `SUPABASE_SERVICE_ROLE_KEY` solamente en el servidor, además de las variables públicas de Supabase ya usadas. El servidor valida sesión, membresía de la clínica y perfil activo.
-4. Publicar, entrar en Administración → Formularios QR, seleccionar planes activos e instrucciones bancarias y habilitar los formularios deseados. Inicialmente están deshabilitados. Usan las sucursales activas existentes.
+4. Publicar y entrar en Administración. En clínicas sin configuración guardada se habilitan automáticamente ambos formularios y se seleccionan todos los planes activos utilizables (cuponeras de al menos dos sesiones). Usan las sucursales activas existentes. Los datos de transferencia quedan vacíos para completarlos luego en Formularios QR; no hace falta guardar para usar los valores iniciales. Las preferencias ya guardadas se respetan, incluso si deshabilitan los formularios. Los planes creados después se seleccionan desde Formularios QR.
 5. Descargar los QR desde el dominio publicado. Probar alta, renovación, transferencia, rechazo y doble aprobación antes de imprimirlos.
 
 No se aplica esta migración automáticamente ni se configura una base remota desde la aplicación.

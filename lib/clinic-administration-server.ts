@@ -3,6 +3,31 @@ import { z } from "zod"
 import { getServerSupabaseClient, getServiceRoleSupabaseClient } from "@/lib/supabase/server"
 
 export class AdminError extends Error { constructor(message: string, public status = 400) { super(message) } }
+export async function initializeClinicQrSettings(db: ReturnType<typeof getServiceRoleSupabaseClient>, clinicId: string) {
+  const planIds: string[] = []
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await db.from("billing_plans").select("id,plan_type,session_count")
+      .eq("clinic_id", clinicId).eq("is_active", true).order("id").range(offset, offset + 999)
+    if (error) throw error
+    for (const plan of data ?? []) {
+      if (plan.plan_type !== "cuponera" || (plan.session_count ?? 0) >= 2) planIds.push(plan.id)
+    }
+    if ((data?.length ?? 0) < 1000) break
+  }
+  const { error } = await db.from("clinic_admin_settings").upsert({
+    clinic_id: clinicId,
+    enrollment_enabled: true,
+    payments_enabled: true,
+    plan_ids: planIds,
+    transfer_instructions: "",
+    templates: {},
+  }, { onConflict: "clinic_id", ignoreDuplicates: true })
+  if (error) throw error
+  // Another administrator may have saved preferences while defaults were being prepared.
+  const saved = await db.from("clinic_admin_settings").select("*").eq("clinic_id", clinicId).single()
+  if (saved.error) throw saved.error
+  return saved.data
+}
 export function adminFailure(error: unknown) {
   if (error instanceof AdminError) return NextResponse.json({ error: error.message }, { status: error.status })
   if (error instanceof z.ZodError) return NextResponse.json({ error: error.issues[0]?.message ?? "Datos inválidos" }, { status: 400 })
