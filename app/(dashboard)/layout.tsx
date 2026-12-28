@@ -6,6 +6,7 @@ import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/app-sidebar"
 import { Header } from "@/components/header"
 import { ClinicProvider, useClinic } from "@/lib/store"
+import { ClinicAssistantWidget } from "@/components/assistant/clinic-assistant-widget"
 
 function DashboardShell({ children }: { children: React.ReactNode }) {
   const { authReady, dataReady, isAuthenticated } = useClinic()
@@ -41,6 +42,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         <main className="flex-1 overflow-auto p-4 md:p-6">
           {children}
         </main>
+        <ClinicAssistantWidget />
       </SidebarInset>
     </SidebarProvider>
   )
