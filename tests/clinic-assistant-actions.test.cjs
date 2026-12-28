@@ -129,3 +129,24 @@ test('marcar deuda pagada y cambiar estado de turno; no toca otras clínicas', a
   assert.equal(db.t.appointments[0].status, 'cancelado')
   assert.match((await proposeAction(makeDb(), 'c2', 'u1', 'propose_appointment_status', { appointmentId: AP1, status: 'cancelado' }, now)).error, /No encontré/)
 })
+
+test('turno y cambio de estado sincronizan con Google (crear/actualizar/borrar) y avisan; si falla, igual guarda', async () => {
+  const db = makeDb()
+  const calls = []
+  const hooks = { syncGoogle: async (id, action) => { calls.push([id, action]); return 'synced' } }
+  const a = { patientId: P1, date: '2026-12-30', startTime: '15:00', endTime: null, type: null, professional: null, branch: null, notes: null, allowOverlap: false }
+  const p = await proposeAction(db, 'c1', 'u1', 'propose_appointment', a, now)
+  const r = await executeAction(db, 'c1', 'u1', p.token, now, hooks)
+  assert.equal(r.ok, true); assert.equal(r.refresh, true)
+  assert.match(r.message, /Google Calendar/)
+  assert.deepEqual(calls[0][1], 'upsert')
+  const s = await proposeAction(db, 'c1', 'u1', 'propose_appointment_status', { appointmentId: AP1, status: 'cancelado' }, now)
+  await executeAction(db, 'c1', 'u1', s.token, now, { syncGoogle: async (id, action) => { calls.push([id, action]); return 'deleted' } })
+  assert.equal(calls[1][1], 'delete')
+  const db2 = makeDb()
+  const p2 = await proposeAction(db2, 'c1', 'u1', 'propose_appointment', a, now)
+  const r2 = await executeAction(db2, 'c1', 'u1', p2.token, now, { syncGoogle: async () => 'failed' })
+  assert.equal(r2.ok, true); assert.match(r2.message, /no pude sincronizarlo/)
+  const p3 = await proposeAction(makeDb(), 'c1', 'u1', 'propose_appointment', a, now)
+  assert.doesNotMatch((await executeAction(makeDb(), 'c1', 'u1', p3.token, now, { syncGoogle: async () => 'branch_not_connected' })).message, /Google/)
+})
