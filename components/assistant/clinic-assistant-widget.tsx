@@ -23,7 +23,7 @@ async function call(clinicId: string, init?: { messages: Turn[] } | { confirm: s
 
 /** Botón flotante (movible) con el chat del asistente virtual. Solo aparece si el equipo lo activó para esta clínica. */
 export function ClinicAssistantWidget() {
-  const { clinic } = useClinic()
+  const { clinic, refreshClinicData } = useClinic()
   const clinicId = clinic.id
   const [enabled, setEnabled] = useState(false)
   const [open, setOpen] = useState(false)
@@ -71,7 +71,8 @@ export function ClinicAssistantWidget() {
     setBusy(true)
     try {
       const r = await call(clinicId, { confirm: row.token })
-      add(r.ok ? "assistant" : "err", r.ok ? `${r.message}\nSi no lo ves en pantalla, actualizá la página (F5).` : r.message)
+      add(r.ok ? "assistant" : "err", r.message)
+      if (r.ok && r.refresh) void refreshClinicData().catch(() => add("hint", "Se guardó, pero no pude actualizar la pantalla: recargá la página (F5)."))
       setTurns((p) => [...p, { role: "user", text: "Confirmé la propuesta." }, { role: "assistant", text: r.message }])
     } catch (e: any) { add("err", e.message) }
     setBusy(false)

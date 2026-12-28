@@ -8,7 +8,7 @@ const source = fs.readFileSync(path.join(__dirname, '../lib/clinic-assistant.ts'
 const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
 const context = { exports: {}, Intl, Date, Set, Map, Promise, Math, Number, String, JSON, Array, Object, Error, AbortSignal, process, console, fetch: undefined }
 vm.runInNewContext(output, context)
-const { clinicReport, findPatient, TOOLS, instructions } = context.exports
+const { clinicReport, findPatient, patientClinical, TOOLS, CLINICAL_TOOL, instructions } = context.exports
 
 const tables = {
   patients: [
@@ -96,11 +96,19 @@ test('ficha de paciente: administrativa, con totales y sin datos clínicos', asy
   assert.equal((await findPatient(fake, 'c1', { query: '099333444' }, now)).matches[0].patient.name, 'Luis Gómez')
 })
 
-test('el asistente nunca pide columnas clínicas ni tiene herramientas de escritura', async () => {
+test('las consultas generales nunca piden columnas clínicas; lo clínico solo por patient_clinical', async () => {
   await findPatient(fake, 'c1', { query: 'ana perez' }, now)
   for (const r of ['clinic_info', 'appointments', 'income', 'payments', 'debts', 'cuponeras', 'waiting_list', 'patients_summary']) await clinicReport(fake, 'c1', { report: r }, now)
   assert.ok(selected.length > 10)
   assert.deepEqual(selected.filter((s) => CLINICAL.test(s.split(':')[1])), [])
   assert.equal(JSON.stringify(TOOLS.map((t) => t.name).sort()), JSON.stringify(['clinic_report', 'find_patient', 'reply']))
   assert.match(instructions('Demo', '', now), /NO tenés acceso a datos clínicos/)
+})
+
+test('datos clínicos: solo con la herramienta aparte, y las instrucciones cambian según el permiso', async () => {
+  assert.match(instructions('Demo', '', now, false), /NO tenés acceso a datos clínicos/)
+  assert.match(instructions('Demo', '', now, true), /patient_clinical/)
+  assert.equal(TOOLS.some((t) => t.name === 'patient_clinical'), false)
+  assert.equal(CLINICAL_TOOL.name, 'patient_clinical')
+  assert.equal((await patientClinical(fake, 'c1', { patientId: 'no-es-un-id' })).ok, false)
 })

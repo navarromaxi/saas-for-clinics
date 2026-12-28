@@ -178,7 +178,9 @@ export async function proposeAction(db: SupabaseClient, clinicId: string, userId
 }
 
 // ---------- Ejecución (solo con un token firmado y vigente, de este usuario y esta clínica) ----------
-export async function executeAction(db: SupabaseClient, clinicId: string, userId: string, token: unknown, now: number): Promise<{ ok: boolean; message: string }> {
+export type Hooks = { syncGoogle?: (appointmentId: string, action: "upsert" | "delete") => Promise<string> }
+const googleNote = (r: string) => (r === "synced" ? " También quedó en Google Calendar." : r === "failed" ? " Ojo: no pude sincronizarlo con Google Calendar." : "")
+export async function executeAction(db: SupabaseClient, clinicId: string, userId: string, token: unknown, now: number, hooks: Hooks = {}): Promise<{ ok: boolean; message: string; refresh?: boolean }> {
   const t = readToken(token)
   if (!t || t.c !== clinicId || t.u !== userId || typeof t.e !== "number" || typeof t.n !== "string" || !UUID.test(t.n)) return { ok: false, message: "Esa propuesta no es válida. Pedímela de nuevo." }
   if (now > t.e) return { ok: false, message: "La propuesta venció (15 minutos). Pedímela de nuevo." }
@@ -189,14 +191,15 @@ export async function executeAction(db: SupabaseClient, clinicId: string, userId
       if ((same ?? []).some((p: any) => digits(p.cedula) === digits(d.cedula))) return { ok: false, message: "Ya existe un paciente con esa cédula. No creé nada." }
       const { error } = await db.from("patients").insert({ id: t.n, clinic_id: clinicId, cedula: d.cedula, first_name: d.firstName, last_name: d.lastName, email: d.email ?? "", phone: d.phone, date_of_birth: d.dateOfBirth, gender: d.gender, address: "", occupation: "", emergency_contact_name: "", emergency_contact_phone: "", emergency_contact_relationship: "", medical_history: "", allergies: "", contraindications: "", current_medications: "", diagnosis: "", referred_by: "", notes: "", status: "activo" })
       if (error) return { ok: false, message: error.code === "23505" ? "Esa propuesta ya se había confirmado." : "No pude crear el paciente." }
-      return { ok: true, message: `Listo: creé al paciente ${d.firstName} ${d.lastName}.` }
+      return { ok: true, refresh: true, message: `Listo: creé al paciente ${d.firstName} ${d.lastName}.` }
     }
     if (t.a === "appointment") {
       const p = await getPatient(db, clinicId, d.patientId)
       if (!p) return { ok: false, message: "El paciente ya no existe. No agendé nada." }
       const { error } = await db.from("appointments").insert({ id: t.n, clinic_id: clinicId, branch_id: d.branchId ?? null, patient_id: p.id, professional_name: d.professional ?? null, booking_source: "manual", reservation_accepted_terms: false, date: d.date, start_time: d.start, end_time: d.end, status: "programado", type: d.type, notes: d.notes ?? "" })
       if (error) return { ok: false, message: error.code === "23505" ? "Esa propuesta ya se había confirmado." : "No pude agendar el turno." }
-      return { ok: true, message: `Listo: agendé a ${pname(p)} el ${d.date} a las ${d.start}.` }
+      const g = hooks.syncGoogle ? await hooks.syncGoogle(t.n, "upsert") : ""
+      return { ok: true, refresh: true, message: `Listo: agendé a ${pname(p)} el ${d.date} a las ${d.start}.${googleNote(g)}` }
     }
     if (t.a === "payment") {
       const p = await getPatient(db, clinicId, d.patientId)
@@ -204,19 +207,20 @@ export async function executeAction(db: SupabaseClient, clinicId: string, userId
       const cup = d.kind === "cuponera"
       const { error } = await db.from("payments").insert({ id: t.n, clinic_id: clinicId, branch_id: d.branchId ?? null, patient_id: p.id, session_id: null, payment_kind: d.kind, account_name: cup ? pname(p) : null, package_sessions_total: cup ? d.sessions : null, linked_session_ids: [], dental_treatment_ids: [], amount: d.amount, method: d.method, card_type: d.method === "tarjeta" ? d.cardType : null, card_brand: d.method === "tarjeta" ? d.cardBrand : null, status: d.status, date: d.date, description: d.description ?? "", attachments: [] })
       if (error) return { ok: false, message: error.code === "23505" ? "Esa propuesta ya se había confirmado." : "No pude registrar el pago." }
-      return { ok: true, message: `Listo: registré ${d.status === "pagado" ? "el pago" : "la deuda"} de ${money(d.amount)} de ${pname(p)}.` }
+      return { ok: true, refresh: true, message: `Listo: registré ${d.status === "pagado" ? "el pago" : "la deuda"} de ${money(d.amount)} de ${pname(p)}.` }
     }
     if (t.a === "pay_pending") {
       const { data, error } = await db.from("payments").update({ status: "pagado", method: d.method, card_type: d.method === "tarjeta" ? d.cardType : null, card_brand: d.method === "tarjeta" ? d.cardBrand : null, date: d.date }).eq("clinic_id", clinicId).eq("id", d.paymentId).eq("status", "pendiente").select("id")
       if (error) return { ok: false, message: "No pude actualizar el pago." }
       if (!data?.length) return { ok: false, message: "Ese pago ya no estaba pendiente. No cambié nada." }
-      return { ok: true, message: "Listo: marqué el pago como pagado." }
+      return { ok: true, refresh: true, message: "Listo: marqué el pago como pagado." }
     }
     if (t.a === "appointment_status") {
       const { data, error } = await db.from("appointments").update({ status: d.status }).eq("clinic_id", clinicId).eq("id", d.appointmentId).select("id")
       if (error) return { ok: false, message: "No pude actualizar el turno." }
       if (!data?.length) return { ok: false, message: "No encontré ese turno." }
-      return { ok: true, message: "Listo: actualicé el estado del turno." }
+      const g = hooks.syncGoogle ? await hooks.syncGoogle(d.appointmentId, d.status === "cancelado" ? "delete" : "upsert") : ""
+      return { ok: true, refresh: true, message: `Listo: actualicé el estado del turno.${googleNote(g === "deleted" ? "synced" : g)}` }
     }
     return { ok: false, message: "Acción no disponible." }
   } catch { return { ok: false, message: "No pude completar la acción." } }

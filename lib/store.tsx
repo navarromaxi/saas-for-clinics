@@ -178,6 +178,7 @@ interface ClinicState {
 
 interface ClinicActions {
   refreshAdministrationData: () => Promise<void>
+  refreshClinicData: () => Promise<void>
   // Auth
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>
   logout: () => Promise<void>
@@ -1544,12 +1545,22 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     setPatients(nextPatients)
     setPayments(nextPayments)
   }, [clinic.id, supabaseEnabled])
+  // Vuelve a leer lo que el asistente puede haber cargado, para que se vea sin recargar la página.
+  const refreshClinicData = useCallback(async () => {
+    if (!supabaseEnabled) return
+    const [nextPatients, nextAppointments, nextPayments, nextSessions, nextReports, nextWaiting] = await Promise.all([
+      fetchPatientsFromSupabase(clinic.id), fetchAppointmentsFromSupabase(clinic.id), fetchPaymentsFromSupabase(clinic.id),
+      fetchSessionsFromSupabase(clinic.id), fetchPatientReportsFromSupabase(clinic.id), fetchWaitingListFromSupabase(clinic.id),
+    ])
+    setPatients(nextPatients); setAppointments(nextAppointments); setPayments(nextPayments)
+    setSessions(nextSessions); setPatientReports(nextReports); setWaitingList(nextWaiting)
+  }, [clinic.id, supabaseEnabled])
   const value: ClinicContextType = {
     clinic, branches, professionals, supplies, supplyMovements, patients, patientReports, sessions, dentalConsultations, appointments, payments, expenses, billingPlans, waitingList, exercises, exerciseCategories, exerciseSubcategories, routines, templates, sessionTypes,
     authReady,
     dataReady,
     isAuthenticated, currentUser,
-    login, logout, refreshAdministrationData,
+    login, logout, refreshAdministrationData, refreshClinicData,
     addPatient, updatePatient, deletePatient, getPatient, searchPatients, addPatientReport, getPatientReports,
     addSession, updateSession, deleteSession, getPatientSessions, addSessionType, updateSessionType, deleteSessionType,
     addDentalConsultation, updateDentalConsultation, deleteDentalConsultation, getPatientDentalConsultations,
