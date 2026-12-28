@@ -40,7 +40,9 @@ export async function syncAppointmentToGoogle(db: SupabaseClient, appointmentId:
     await db.from("appointments").update({ google_calendar_id: calendarId, google_event_id: created.id }).eq("id", appointmentId)
     return "synced"
   } catch (e: any) {
-    console.error("clinic_assistant_google_sync", String(e?.message ?? "error").slice(0, 80))
-    return "failed"
+    // Causa corta y sin datos de pacientes (se corta antes del detalle de la petición).
+    const cause = String(e?.message ?? "error").split(" | ")[0].replace(/\s+/g, " ").slice(0, 140)
+    console.error("clinic_assistant_google_sync", cause)
+    return `failed: ${cause}`
   }
 }

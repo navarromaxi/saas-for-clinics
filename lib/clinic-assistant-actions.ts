@@ -179,7 +179,7 @@ export async function proposeAction(db: SupabaseClient, clinicId: string, userId
 
 // ---------- Ejecución (solo con un token firmado y vigente, de este usuario y esta clínica) ----------
 export type Hooks = { syncGoogle?: (appointmentId: string, action: "upsert" | "delete") => Promise<string> }
-const googleNote = (r: string) => (r === "synced" ? " También quedó en Google Calendar." : r === "failed" ? " Ojo: no pude sincronizarlo con Google Calendar." : "")
+const googleNote = (r: string) => (r === "synced" ? " También quedó en Google Calendar." : r.startsWith("failed") ? ` Ojo: no pude sincronizarlo con Google Calendar${r.length > 7 ? " (" + r.slice(7) + ")" : ""}.` : "")
 export async function executeAction(db: SupabaseClient, clinicId: string, userId: string, token: unknown, now: number, hooks: Hooks = {}): Promise<{ ok: boolean; message: string; refresh?: boolean }> {
   const t = readToken(token)
   if (!t || t.c !== clinicId || t.u !== userId || typeof t.e !== "number" || typeof t.n !== "string" || !UUID.test(t.n)) return { ok: false, message: "Esa propuesta no es válida. Pedímela de nuevo." }
