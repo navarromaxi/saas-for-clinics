@@ -29,10 +29,11 @@ function makeDb(extra = {}) {
       let rows = t[name] ??= []
       let op = null, patch = null, ins = null
       const filters = []
-      const apply = () => rows.filter((r) => filters.every(([k, v]) => r[k] === v))
+      const apply = () => rows.filter((r) => filters.every(([k, v, neg]) => (neg ? r[k] !== v : r[k] === v)))
       const q = {
         select: () => q, limit: () => q, order: () => q,
         eq: (k, v) => { filters.push([k, v]); return q },
+        neq: (k, v) => { filters.push([k, v, true]); return q },
         insert: (row) => { op = 'insert'; ins = row; return q },
         update: (p) => { op = 'update'; patch = p; return q },
         maybeSingle: () => Promise.resolve({ data: apply()[0] ?? null, error: null }),
@@ -172,7 +173,7 @@ test('mover turno: no mueve al pasado ni a un horario ocupado, ignora su propio 
   const ok = await proposeAction(db, 'c1', 'u1', 'propose_move_appointment', { appointmentId: AP1, date: '2026-12-31', startTime: '11:00', endTime: null, allowOverlap: false }, now)
   assert.match(ok.summary, /2026-12-31 de 11:00 a 12:00/)
   const r = await executeAction(db, 'c1', 'u1', ok.token, now, { syncGoogle: async (id, a) => { calls.push(a); return 'synced' } })
-  assert.equal(r.ok, true); assert.deepEqual(calls, ['upsert'])
+  assert.equal(r.ok, true); assert.equal(JSON.stringify(calls), JSON.stringify(['upsert']))
   assert.equal(db.t.appointments[0].date, '2026-12-31'); assert.equal(db.t.appointments[0].start_time, '11:00')
 })
 
@@ -198,4 +199,54 @@ test('datos clínicos y sesiones: solo con clinical_access; por defecto se suma 
   assert.equal(row.duration, 45); assert.equal(row.date, '2026-12-28'); assert.equal(row.evolution, 'mejora el dolor'); assert.equal(row.clinic_id, 'c1')
   const revoked = makeDb({ patients: [{ ...pat }], clinic_ai_assistant: [{ clinic_id: 'c1', clinical_access: false }] })
   assert.match((await executeAction(revoked, 'c1', 'u1', p.token, now)).message, /no están activados/)
+})
+
+test('reservas online: aprobar sincroniza con Google, rechazar libera el horario; solo si están pendientes', async () => {
+  const R = '66666666-6666-4666-8666-666666666666'
+  const mk = () => makeDb({ appointments: [{ id: R, clinic_id: 'c1', patient_id: null, requester_first_name: 'Marta', requester_last_name: 'Silva', requester_phone: '098', date: '2026-12-30', start_time: '12:00:00', end_time: '13:00:00', status: 'pendiente_confirmacion' }, { id: AP1, clinic_id: 'c1', status: 'programado', date: '2026-12-30', start_time: '10:00:00', end_time: '11:00:00' }] })
+  const db = mk(), calls = []
+  const ok = await proposeAction(db, 'c1', 'u1', 'propose_reservation', { appointmentId: R, decision: 'approve' }, now)
+  assert.match(ok.summary, /Aprobar la reserva online de Marta Silva/)
+  assert.equal((await executeAction(db, 'c1', 'u1', ok.token, now, { syncGoogle: async (id, a) => { calls.push(a); return 'synced' } })).ok, true)
+  assert.equal(db.t.appointments[0].status, 'programado'); assert.equal(JSON.stringify(calls), JSON.stringify(['upsert']))
+  assert.match((await proposeAction(db, 'c1', 'u1', 'propose_reservation', { appointmentId: R, decision: 'reject' }, now)).error, /ya no está pendiente/)
+  const db2 = mk()
+  const no = await proposeAction(db2, 'c1', 'u1', 'propose_reservation', { appointmentId: R, decision: 'reject' }, now)
+  assert.equal((await executeAction(db2, 'c1', 'u1', no.token, now)).ok, true)
+  assert.equal(db2.t.appointments[0].status, 'cancelado')
+  assert.match((await proposeAction(db2, 'c1', 'u1', 'propose_reservation', { appointmentId: AP1, decision: 'approve' }, now)).error, /ya no está pendiente/)
+})
+
+test('cuponera: descuenta una sesión del paciente, sin repetir ni pasarse', async () => {
+  const S1 = '77777777-7777-4777-8777-777777777777', S2 = '88888888-8888-4888-8888-888888888888', S3 = '99999999-9999-4999-8999-999999999999'
+  const db = makeDb({ payments: [{ id: PAY1, clinic_id: 'c1', patient_id: P1, status: 'pagado', payment_kind: 'cuponera', package_sessions_total: 2, linked_session_ids: [S1] }], sessions: [{ id: S1, clinic_id: 'c1', patient_id: P1, date: '2026-12-01' }, { id: S2, clinic_id: 'c1', patient_id: P1, date: '2026-12-08' }, { id: S3, clinic_id: 'c1', patient_id: 'otro', date: '2026-12-09' }] })
+  assert.match((await proposeAction(db, 'c1', 'u1', 'propose_use_cuponera', { paymentId: PAY1, sessionId: S1 }, now)).error, /ya está descontada/)
+  assert.match((await proposeAction(db, 'c1', 'u1', 'propose_use_cuponera', { paymentId: PAY1, sessionId: S3 }, now)).error, /no es de ese paciente/)
+  const p = await proposeAction(db, 'c1', 'u1', 'propose_use_cuponera', { paymentId: PAY1, sessionId: S2 }, now)
+  assert.match(p.summary, /Le quedarían 0 de 2/)
+  assert.equal((await executeAction(db, 'c1', 'u1', p.token, now)).ok, true)
+  assert.equal(JSON.stringify(db.t.payments[0].linked_session_ids), JSON.stringify([S1, S2]))
+  assert.match((await proposeAction(db, 'c1', 'u1', 'propose_use_cuponera', { paymentId: PAY1, sessionId: S2 }, now)).error, /ya no le quedan/)
+})
+
+test('lista de espera, gasto y anular pago', async () => {
+  const W = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const db = makeDb({ waiting_list_entries: [{ id: W, clinic_id: 'c1', contact_name: 'Rosa', patient_id: null, status: 'esperando' }] })
+  assert.match((await proposeAction(db, 'c1', 'u1', 'propose_waiting_add', { patientId: null, contactName: 'Juan', contactPhone: '12', reason: 'rodilla', priority: 'alta', preferredDays: ['lunes'], preferredTime: null, notes: null }, now)).error, /nombre y el teléfono/)
+  assert.match((await proposeAction(db, 'c1', 'u1', 'propose_waiting_add', { patientId: P1, contactName: null, contactPhone: null, reason: 'rodilla', priority: 'alta', preferredDays: [], preferredTime: null, notes: null }, now)).error, /qué días/)
+  const w = await proposeAction(db, 'c1', 'u1', 'propose_waiting_add', { patientId: P1, contactName: null, contactPhone: null, reason: 'rodilla', priority: 'alta', preferredDays: ['Miércoles', 'viernes'], preferredTime: 'tarde', notes: null }, now)
+  assert.equal((await executeAction(db, 'c1', 'u1', w.token, now)).ok, true)
+  assert.equal(JSON.stringify(db.t.waiting_list_entries.at(-1).preferred_days), JSON.stringify(['miércoles', 'viernes']))
+  const u = await proposeAction(db, 'c1', 'u1', 'propose_waiting_update', { entryId: W, status: 'agendado' }, now)
+  assert.equal((await executeAction(db, 'c1', 'u1', u.token, now)).ok, true)
+  assert.equal(db.t.waiting_list_entries[0].status, 'agendado')
+  assert.match((await proposeAction(db, 'c1', 'u1', 'propose_expense', { amount: 5000, category: 'comida', description: 'x', date: null, notes: null, branch: null }, now)).error, /categoría/)
+  const e = await proposeAction(db, 'c1', 'u1', 'propose_expense', { amount: 5000, category: 'insumos', description: 'Gel conductor', date: null, notes: null, branch: null }, now)
+  assert.equal((await executeAction(db, 'c1', 'u1', e.token, now)).ok, true)
+  assert.equal(db.t.expenses[0].amount, 5000); assert.equal(db.t.expenses[0].date, '2026-12-28'); assert.equal(db.t.expenses[0].clinic_id, 'c1')
+  const v = await proposeAction(db, 'c1', 'u1', 'propose_void_payment', { paymentId: PAY1 }, now)
+  assert.match(v.summary, /no se borra/)
+  assert.equal((await executeAction(db, 'c1', 'u1', v.token, now)).ok, true)
+  assert.equal(db.t.payments[0].status, 'anulado')
+  assert.match((await proposeAction(db, 'c1', 'u1', 'propose_void_payment', { paymentId: PAY1 }, now)).error, /ya está anulado/)
 })

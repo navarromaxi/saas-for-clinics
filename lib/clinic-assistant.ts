@@ -67,37 +67,37 @@ export async function clinicReport(db: SupabaseClient, clinicId: string, a: any,
     }
     if (report === "income" || report === "payments") {
       const start = from ?? (report === "income" ? today.slice(0, 8) + "01" : today), end = to ?? today
-      const rows = await fetchAll(() => db.from("payments").select("patient_id, amount, date, method, status, payment_kind, description").eq("clinic_id", clinicId).eq("status", "pagado").gte("date", start).lte("date", end).order("date", { ascending: false }))
+      const rows = await fetchAll(() => db.from("payments").select("id, patient_id, amount, date, method, status, payment_kind, description").eq("clinic_id", clinicId).eq("status", "pagado").gte("date", start).lte("date", end).order("date", { ascending: false }))
       const total = rows.reduce((t, r) => t + (Number(r.amount) || 0), 0)
       if (report === "income") return { ok: true, from: start, to: end, count: rows.length, totalAmount: total, byMethod: sumBy(rows, (r) => r.method), byKind: sumBy(rows, (r) => r.payment_kind) }
       const pats = await fetchAll(() => db.from("patients").select("id, first_name, last_name").eq("clinic_id", clinicId))
       const names = new Map(pats.map((p) => [p.id, pname(p)]))
-      return { ok: true, from: start, to: end, totalAmount: total, payments: list(rows.map((r) => ({ date: r.date, patient: names.get(r.patient_id) ?? "paciente", amount: Number(r.amount), method: r.method, kind: r.payment_kind, description: r.description }))) }
+      return { ok: true, from: start, to: end, totalAmount: total, payments: list(rows.map((r) => ({ id: r.id, date: r.date, patient: names.get(r.patient_id) ?? "paciente", amount: Number(r.amount), method: r.method, kind: r.payment_kind, description: r.description }))) }
     }
     if (report === "debts") {
       const [rows, pats] = await Promise.all([
-        fetchAll(() => db.from("payments").select("patient_id, amount, date, description, payment_kind").eq("clinic_id", clinicId).eq("status", "pendiente").order("date")),
+        fetchAll(() => db.from("payments").select("id, patient_id, amount, date, description, payment_kind").eq("clinic_id", clinicId).eq("status", "pendiente").order("date")),
         fetchAll(() => db.from("patients").select("id, first_name, last_name, phone").eq("clinic_id", clinicId)),
       ])
       const by = new Map(pats.map((p) => [p.id, p]))
-      return { ok: true, today, totalOwed: rows.reduce((t, r) => t + Number(r.amount), 0), pendingPayments: list(rows.map((r) => ({ patient: pname(by.get(r.patient_id) ?? {}) || "paciente", phone: by.get(r.patient_id)?.phone, amount: Number(r.amount), date: r.date, description: r.description }))) }
+      return { ok: true, today, totalOwed: rows.reduce((t, r) => t + Number(r.amount), 0), pendingPayments: list(rows.map((r) => ({ id: r.id, patient: pname(by.get(r.patient_id) ?? {}) || "paciente", phone: by.get(r.patient_id)?.phone, amount: Number(r.amount), date: r.date, description: r.description }))) }
     }
     if (report === "cuponeras") {
       const [rows, pats] = await Promise.all([
-        fetchAll(() => db.from("payments").select("patient_id, date, package_sessions_total, linked_session_ids, description").eq("clinic_id", clinicId).eq("status", "pagado").eq("payment_kind", "cuponera")),
+        fetchAll(() => db.from("payments").select("id, patient_id, date, package_sessions_total, linked_session_ids, description").eq("clinic_id", clinicId).eq("status", "pagado").eq("payment_kind", "cuponera")),
         fetchAll(() => db.from("patients").select("id, first_name, last_name, phone").eq("clinic_id", clinicId)),
       ])
       const by = new Map(pats.map((p) => [p.id, p]))
       const open = rows.filter((r) => remaining(r) > 0).sort((x, y) => remaining(x) - remaining(y))
-      return { ok: true, today, note: "sessionsLeft = sesiones de la cuponera que aún no se usaron", cuponeras: list(open.map((r) => ({ patient: pname(by.get(r.patient_id) ?? {}) || "paciente", phone: by.get(r.patient_id)?.phone, boughtOn: r.date, total: r.package_sessions_total, sessionsLeft: remaining(r) }))) }
+      return { ok: true, today, note: "sessionsLeft = sesiones de la cuponera que aún no se usaron", cuponeras: list(open.map((r) => ({ id: r.id, patient: pname(by.get(r.patient_id) ?? {}) || "paciente", phone: by.get(r.patient_id)?.phone, boughtOn: r.date, total: r.package_sessions_total, sessionsLeft: remaining(r) }))) }
     }
     if (report === "waiting_list") {
       const [rows, pats] = await Promise.all([
-        fetchAll(() => db.from("waiting_list_entries").select("patient_id, contact_name, contact_phone, priority, preferred_days, preferred_time, added_at, status").eq("clinic_id", clinicId).neq("status", "agendado").order("added_at")),
+        fetchAll(() => db.from("waiting_list_entries").select("id, patient_id, contact_name, contact_phone, priority, preferred_days, preferred_time, added_at, status").eq("clinic_id", clinicId).neq("status", "agendado").order("added_at")),
         fetchAll(() => db.from("patients").select("id, first_name, last_name, phone").eq("clinic_id", clinicId)),
       ])
       const by = new Map(pats.map((p) => [p.id, p]))
-      return { ok: true, today, waiting: list(rows.map((r) => ({ name: r.patient_id ? pname(by.get(r.patient_id) ?? {}) : r.contact_name, phone: r.patient_id ? by.get(r.patient_id)?.phone : r.contact_phone, priority: r.priority, preferredDays: r.preferred_days, preferredTime: r.preferred_time, since: String(r.added_at).slice(0, 10), status: r.status }))) }
+      return { ok: true, today, waiting: list(rows.map((r) => ({ id: r.id, name: r.patient_id ? pname(by.get(r.patient_id) ?? {}) : r.contact_name, phone: r.patient_id ? by.get(r.patient_id)?.phone : r.contact_phone, priority: r.priority, preferredDays: r.preferred_days, preferredTime: r.preferred_time, since: String(r.added_at).slice(0, 10), status: r.status }))) }
     }
     if (report === "patients_summary") {
       const rows = await fetchAll(() => db.from("patients").select("status, created_at").eq("clinic_id", clinicId))
@@ -124,21 +124,21 @@ export async function findPatient(db: SupabaseClient, clinicId: string, a: any, 
     const [appts, pays, sessions] = await Promise.all([
       fetchAll(() => db.from("appointments").select("id, date, start_time, status, type, professional_name").eq("clinic_id", clinicId).eq("patient_id", p.id).order("date", { ascending: false })),
       fetchAll(() => db.from("payments").select("id, amount, date, method, status, payment_kind, description, package_sessions_total, linked_session_ids").eq("clinic_id", clinicId).eq("patient_id", p.id).order("date", { ascending: false })),
-      fetchAll(() => db.from("sessions").select("date").eq("clinic_id", clinicId).eq("patient_id", p.id)),
+      fetchAll(() => db.from("sessions").select("id, date, type").eq("clinic_id", clinicId).eq("patient_id", p.id)),
     ])
     const paid = pays.filter((r) => r.status === "pagado"), pending = pays.filter((r) => r.status === "pendiente")
     const byYear: Record<string, { count: number; total: number }> = {}
     for (const r of paid) { const y = String(r.date ?? "").slice(0, 4) || "sin fecha"; (byYear[y] ??= { count: 0, total: 0 }); byYear[y].count++; byYear[y].total += Number(r.amount) || 0 }
     matches.push({
       patient: { id: p.id, name: pname(p), cedula: p.cedula, phone: p.phone, email: p.email, status: p.status, registered: String(p.created_at).slice(0, 10) },
-      sessionsDone: sessions.length, lastSession: sessions.map((s) => s.date).sort().at(-1) ?? null,
+      sessionsDone: sessions.length, recentSessions: [...sessions].sort((x, y) => String(y.date).localeCompare(String(x.date))).slice(0, 15).map((r) => ({ id: r.id, date: r.date, type: r.type, inCuponera: paid.some((c) => c.payment_kind === "cuponera" && Array.isArray(c.linked_session_ids) && c.linked_session_ids.includes(r.id)) })), lastSession: sessions.map((s) => s.date).sort().at(-1) ?? null,
       nextAppointments: appts.filter((r) => r.date >= today && !["cancelado", "no_asistio"].includes(r.status)).reverse().slice(0, 10).map((r) => ({ id: r.id, date: r.date, time: hhmm(r.start_time), status: r.status, type: r.type, professional: r.professional_name })),
       recentAppointments: appts.filter((r) => r.date < today).slice(0, 10).map((r) => ({ date: r.date, time: hhmm(r.start_time), status: r.status, type: r.type })),
       noShows: appts.filter((r) => r.status === "no_asistio").length,
       paymentStats: { totalPayments: paid.length, totalAmount: paid.reduce((t, r) => t + (Number(r.amount) || 0), 0), byYear },
       pendingPayments: pending.map((r) => ({ id: r.id, amount: Number(r.amount), date: r.date, description: r.description })), totalOwed: pending.reduce((t, r) => t + Number(r.amount), 0),
-      cuponeras: paid.filter((r) => r.payment_kind === "cuponera").map((r) => ({ boughtOn: r.date, total: r.package_sessions_total, sessionsLeft: remaining(r) })),
-      payments: paid.slice(0, 50).map((r) => ({ date: r.date, amount: Number(r.amount), method: r.method, kind: r.payment_kind, description: r.description })),
+      cuponeras: paid.filter((r) => r.payment_kind === "cuponera").map((r) => ({ id: r.id, boughtOn: r.date, total: r.package_sessions_total, sessionsLeft: remaining(r) })),
+      payments: paid.slice(0, 50).map((r) => ({ id: r.id, date: r.date, amount: Number(r.amount), method: r.method, kind: r.payment_kind, description: r.description })),
     })
   }
   return { ok: true, today, matches }
@@ -183,18 +183,26 @@ export const MOVE_TOOLS = [
   { type: "function", name: "propose_patient_update", strict: true, description: "Proponer editar datos de contacto de un paciente existente (id de find_patient): teléfono, email, dirección o estado (activo, inactivo, alta). Poné null en lo que no cambia. No se guarda hasta que la persona confirme.", parameters: obj({ patientId: { type: "string" }, phone: nul("string", "teléfono nuevo o null"), email: nul("string", "email nuevo o null"), address: nul("string", "dirección nueva o null"), status: nul("string", "activo, inactivo, alta o null") }) },
   { type: "function", name: "propose_move_appointment", strict: true, description: "Proponer mover un turno existente a otro día u hora (id del turno de find_patient o clinic_report). Poné null en lo que no cambia; si no das endTime se mantiene la duración. No se guarda hasta que la persona confirme.", parameters: obj({ appointmentId: { type: "string" }, date: nul("string", "nueva fecha YYYY-MM-DD o null"), startTime: nul("string", "nueva hora HH:MM o null"), endTime: nul("string", "hora de fin HH:MM o null"), allowOverlap: { type: "boolean", description: "true solo si la persona ya aceptó la superposición" } }) },
 ]
+export const MORE_TOOLS = [
+  { type: "function", name: "propose_reservation", strict: true, description: "Proponer aprobar o rechazar una reserva online pendiente (turno con estado pendiente_confirmacion; su id sale de clinic_report appointments). No se guarda hasta que la persona confirme.", parameters: obj({ appointmentId: { type: "string" }, decision: { type: "string", enum: ["approve", "reject"] } }) },
+  { type: "function", name: "propose_use_cuponera", strict: true, description: "Proponer descontar una sesión realizada de una cuponera pagada de un paciente (paymentId de cuponeras y sessionId de recentSessions, ambos de find_patient). No se guarda hasta que la persona confirme.", parameters: obj({ paymentId: { type: "string" }, sessionId: { type: "string" } }) },
+  { type: "function", name: "propose_waiting_add", strict: true, description: "Proponer anotar a alguien en la lista de espera: un paciente registrado (patientId) o un contacto nuevo (contactName y contactPhone, con patientId null). Hacen falta motivo y días preferidos. No se guarda hasta que la persona confirme.", parameters: obj({ patientId: nul("string", "id del paciente o null"), contactName: nul("string", "nombre si no es paciente o null"), contactPhone: nul("string", "teléfono si no es paciente o null"), reason: { type: "string" }, priority: { type: "string", enum: ["alta", "media", "baja"] }, preferredDays: { type: "array", items: { type: "string" }, description: "días de lunes a domingo" }, preferredTime: nul("string", "mañana, tarde u otro horario o null"), notes: nul("string", "nota o null") }) },
+  { type: "function", name: "propose_waiting_update", strict: true, description: "Proponer cambiar el estado de una entrada de la lista de espera (id de clinic_report waiting_list): esperando, contactado o agendado (agendado la saca de la lista). No se guarda hasta que la persona confirme.", parameters: obj({ entryId: { type: "string" }, status: { type: "string", enum: ["esperando", "contactado", "agendado"] } }) },
+  { type: "function", name: "propose_expense", strict: true, description: "Proponer registrar un gasto de la clínica. No se guarda hasta que la persona confirme.", parameters: obj({ amount: { type: "number" }, category: { type: "string", enum: ["alquiler", "sueldos", "insumos", "servicios", "equipamiento", "marketing", "otros"] }, description: { type: "string" }, date: nul("string", "YYYY-MM-DD o null = hoy"), notes: nul("string", "nota o null"), branch: nul("string", "sucursal o null") }) },
+  { type: "function", name: "propose_void_payment", strict: true, description: "Proponer ANULAR un pago (no se borra: queda como anulado). El id sale de find_patient o clinic_report payments/debts. No se guarda hasta que la persona confirme.", parameters: obj({ paymentId: { type: "string" } }) },
+]
 export const CLINICAL_WRITE_TOOLS = [
   { type: "function", name: "propose_patient_clinical_update", strict: true, description: "Proponer cargar o actualizar datos CLÍNICOS de un paciente existente (id de find_patient). mode add = se suma a lo que ya tiene con la fecha de hoy (usalo por defecto); replace = reemplaza el campo entero solo si la persona lo pidió. Poné null en lo que no cambia. No se guarda hasta que la persona confirme.", parameters: obj({ patientId: { type: "string" }, mode: { type: "string", enum: ["add", "replace"] }, medicalHistory: nul("string", "antecedentes o null"), allergies: nul("string", "alergias o null"), contraindications: nul("string", "contraindicaciones o null"), currentMedications: nul("string", "medicación actual o null"), diagnosis: nul("string", "diagnóstico o null"), notes: nul("string", "notas o null") }) },
   { type: "function", name: "propose_session", strict: true, description: "Proponer registrar una sesión YA REALIZADA de un paciente existente (id de find_patient), con lo que se hizo. Hace falta contar al menos objetivos, técnicas, evolución o notas. No se guarda hasta que la persona confirme.", parameters: obj({ patientId: { type: "string" }, date: nul("string", "YYYY-MM-DD o null = hoy"), duration: nul("integer", "minutos o null = 60"), type: nul("string", "tipo o null = Sesión"), professional: nul("string", "profesional o null"), branch: nul("string", "sucursal o null si hay una sola"), objectives: nul("string", "objetivos o null"), techniques: nul("string", "técnicas aplicadas o null"), evolution: nul("string", "evolución o null"), notes: nul("string", "notas o null") }) },
 ]
 export const CLINICAL_TOOL = { type: "function", name: "patient_clinical", strict: true, description: "Datos CLÍNICOS de un paciente (por id de find_patient): historia clínica, alergias, contraindicaciones, medicación, diagnóstico, notas, plan y observaciones odontológicas, evolución de las últimas sesiones e informes. Solo lectura. Usala solo cuando te pidan datos clínicos.", parameters: obj({ patientId: { type: "string" }, sessions: nul("integer", "cuántas sesiones recientes traer (por defecto 10, máximo 30) o null") }) }
-export const ALL_TOOLS = [...TOOLS, ...WRITE_TOOLS, ...MOVE_TOOLS]
+export const ALL_TOOLS = [...TOOLS, ...WRITE_TOOLS, ...MOVE_TOOLS, ...MORE_TOOLS]
 
 export function instructions(clinicName: string, extra: string, now: number, clinical = false) {
   const weekday = new Intl.DateTimeFormat("es-UY", { timeZone: TIMEZONE, weekday: "long" }).format(new Date(now))
   return `Sos el asistente virtual interno de ${clinicName}, una clínica. Hablás con el personal de la clínica (no con pacientes) para ayudarlos a consultar información de su sistema. Escribí corto, en español rioplatense, sin Markdown.
 Hoy es ${weekday} ${localToday(now)} (zona ${TIMEZONE}). Resolvé fechas relativas ("mañana", "esta semana", "el mes pasado") a fechas exactas YYYY-MM-DD.
-Consultás con clinic_report y find_patient. Para cargar usás las herramientas propose_*: crear paciente, editar sus datos de contacto o estado, agendar turno, mover un turno, registrar un pago o deuda, marcar una deuda como pagada y cambiar el estado de un turno${clinical ? "; y, por tener acceso clínico, cargar datos clínicos (por defecto sumándolos a lo que ya hay) y registrar sesiones realizadas" : ""}. Vos solo PROPONÉS: el sistema le muestra un resumen a la persona y recién guarda cuando aprieta Confirmar. No podés borrar nada ni modificar otros datos; si te lo piden, decí que lo haga desde las pantallas del sistema.
+Consultás con clinic_report y find_patient. Para cargar usás las herramientas propose_*: crear paciente, editar sus datos de contacto o estado, agendar turno, mover un turno, registrar un pago o deuda, marcar una deuda como pagada cambiar el estado de un turno, aprobar o rechazar reservas online, descontar una sesión de una cuponera, anotar o actualizar la lista de espera, registrar un gasto y anular un pago (no se borra nada)${clinical ? "; y, por tener acceso clínico, cargar datos clínicos (por defecto sumándolos a lo que ya hay) y registrar sesiones realizadas" : ""}. Vos solo PROPONÉS: el sistema le muestra un resumen a la persona y recién guarda cuando aprieta Confirmar. Si piden "anotar una nota en la ficha" usá, con acceso clínico, el campo notes de propose_patient_clinical_update. No podés borrar nada ni modificar otros datos; si te lo piden, decí que lo haga desde las pantallas del sistema.
 Antes de proponer: si falta un dato obligatorio, preguntalo (no lo inventes). Para turnos y pagos de un paciente existente primero buscalo con find_patient y usá su id; si hay varios que coinciden, preguntá cuál. Pedí UNA acción por vez. Si una propuesta devuelve un error, explicáselo a la persona con simpleza y proponé cómo seguir. Al proponer no escribas el resumen: el sistema lo muestra solo.
 ${clinical ? "Con patient_clinical podés leer los datos CLÍNICOS de un paciente (historia, alergias, medicación, diagnóstico, evolución de sesiones, informes). Quien te habla es personal autorizado de la clínica. Usala solo cuando pidan algo clínico y contá únicamente lo que devuelve; no des consejos médicos ni diagnósticos propios." : "NO tenés acceso a datos clínicos (historia clínica, diagnósticos, alergias, medicación, notas de sesión). Si te los piden, explicá que no están disponibles en el asistente y que los vean en la ficha del paciente."}
 Contá solo lo que devuelven las herramientas; nunca inventes números. Si una lista trae un total mayor al mostrado, decilo. Si hay varios pacientes que coinciden, preguntá cuál. Para contar o sumar pagos de un paciente usá paymentStats.
@@ -220,7 +228,7 @@ export async function chat(clinicId: string, clinicName: string, extra: string, 
     let args: any; try { args = JSON.parse(call.arguments) } catch { throw new Error("invalid_model_output") }
     if (call.name === "reply") { const message = clean(args.message, 3000); if (!message) throw new Error("invalid_model_output"); return { message } }
     if (call.name.startsWith("propose_")) {
-      if (!propose || ![...WRITE_TOOLS, ...MOVE_TOOLS, ...(clinical ? CLINICAL_WRITE_TOOLS : [])].some((x) => x.name === call.name)) throw new Error("invalid_model_output")
+      if (!propose || ![...WRITE_TOOLS, ...MOVE_TOOLS, ...MORE_TOOLS, ...(clinical ? CLINICAL_WRITE_TOOLS : [])].some((x) => x.name === call.name)) throw new Error("invalid_model_output")
       const p = await propose(call.name, args)
       if (p.ok) return { message: p.summary, pending: { token: p.token } }
       input.push(...data.output, { type: "function_call_output", call_id: call.call_id, output: JSON.stringify({ ok: false, error: p.error }) })
