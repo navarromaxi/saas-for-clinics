@@ -5,10 +5,10 @@ import { getSupabaseClient } from "@/lib/supabase/client"
 import { useClinic } from "@/lib/store"
 
 type Turn = { role: "user" | "assistant"; text: string }
-type Row = { id: number; kind: "user" | "assistant" | "err" | "hint"; text: string }
-const INTRO = "Preguntame lo que necesites del sistema. Por ejemplo: «¿qué turnos hay mañana?», «¿quién debe plata?», «¿cuánto cobramos este mes?» o «resumen de Ana Pérez». Por ahora solo consulto: no cargo ni modifico nada, y no veo datos clínicos."
+type Row = { id: number; kind: "user" | "assistant" | "err" | "hint"; text: string; token?: string; done?: boolean }
+const INTRO = "Preguntame lo que necesites del sistema. Por ejemplo: «¿qué turnos hay mañana?», «¿quién debe plata?», «¿cuánto cobramos este mes?» o «resumen de Ana Pérez». También puedo cargar: crear pacientes, agendar turnos y registrar pagos (siempre te muestro un resumen y guardo solo si apretás Confirmar). No veo datos clínicos."
 
-async function call(clinicId: string, init?: { messages: Turn[] }) {
+async function call(clinicId: string, init?: { messages: Turn[] } | { confirm: string }) {
   const { data } = await getSupabaseClient().auth.getSession()
   if (!data.session) throw new Error("Iniciá sesión para usar el asistente.")
   const response = await fetch(`/api/clinic-assistant/${clinicId}`, {
@@ -47,7 +47,8 @@ export function ClinicAssistantWidget() {
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }) }, [rows, open])
 
   if (!enabled) return null
-  const add = (kind: Row["kind"], t: string) => setRows((prev) => [...prev, { id: seq.current++, kind, text: t }])
+  const add = (kind: Row["kind"], t: string, token?: string) => setRows((prev) => [...prev, { id: seq.current++, kind, text: t, token }])
+  const settle = (id: number) => setRows((prev) => prev.map((r) => (r.id === id ? { ...r, done: true } : r)))
   const clamp = (r: number, b: number) => ({ r: Math.max(4, Math.min(window.innerWidth - 190, r)), b: Math.max(4, Math.min(window.innerHeight - 56, b)) })
 
   const send = async () => {
@@ -58,7 +59,20 @@ export function ClinicAssistantWidget() {
     setTurns(next); add("user", t)
     try {
       const r = await call(clinicId, { messages: next.slice(-20) })
-      setTurns([...next, { role: "assistant", text: r.message }]); add("assistant", r.message)
+      setTurns([...next, { role: "assistant", text: r.message }]); add("assistant", r.message, r.pending?.token)
+    } catch (e: any) { add("err", e.message) }
+    setBusy(false)
+  }
+
+  const confirm = async (row: Row, yes: boolean) => {
+    if (!row.token || row.done || busy) return
+    settle(row.id)
+    if (!yes) { add("hint", "Cancelado: no guardé nada."); setTurns((p) => [...p, { role: "user", text: "Cancelá esa propuesta." }, { role: "assistant", text: "Listo, no guardé nada." }]); return }
+    setBusy(true)
+    try {
+      const r = await call(clinicId, { confirm: row.token })
+      add(r.ok ? "assistant" : "err", r.ok ? `${r.message}\nSi no lo ves en pantalla, actualizá la página (F5).` : r.message)
+      setTurns((p) => [...p, { role: "user", text: "Confirmé la propuesta." }, { role: "assistant", text: r.message }])
     } catch (e: any) { add("err", e.message) }
     setBusy(false)
   }
@@ -85,7 +99,15 @@ export function ClinicAssistantWidget() {
             {rows.map((r) => (
               <div key={r.id} className={`max-w-[88%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm ${
                 r.kind === "user" ? "self-end bg-teal-600 text-white" : r.kind === "err" ? "self-start bg-red-50 text-red-800"
-                : r.kind === "hint" ? "self-center bg-transparent text-xs text-slate-500" : "self-start bg-slate-100 text-slate-900"}`}>{r.text}</div>
+                : r.kind === "hint" ? "self-center bg-transparent text-xs text-slate-500" : "self-start bg-slate-100 text-slate-900"}`}>
+                {r.text}
+                {r.token && !r.done && (
+                  <div className="mt-2 flex gap-2">
+                    <button type="button" disabled={busy} onClick={() => void confirm(r, true)} className="rounded-lg bg-teal-600 px-3 py-1 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50">Confirmar</button>
+                    <button type="button" disabled={busy} onClick={() => void confirm(r, false)} className="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cancelar</button>
+                  </div>
+                )}
+              </div>
             ))}
             {busy && <div className="self-center text-xs text-slate-500">Pensando…</div>}
             <div ref={end} />

@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "test:administration": "node --test tests/clinic-administration.test.cjs",
-    "test:assistant": "node --test tests/clinic-assistant.test.cjs"
+    "test:assistant": "node --test tests/clinic-assistant.test.cjs tests/clinic-assistant-actions.test.cjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",
