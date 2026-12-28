@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { AdminError, adminFailure, requireClinicAdmin } from "@/lib/clinic-administration-server"
 import { chat, validInput } from "@/lib/clinic-assistant"
+import { executeAction, proposeAction } from "@/lib/clinic-assistant-actions"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -25,18 +26,19 @@ export async function GET(request: NextRequest, context: Context) {
 export async function POST(request: NextRequest, context: Context) {
   try {
     const { clinicId } = await context.params
-    const { db } = await requireClinicAdmin(request, clinicId)
+    const { db, userId } = await requireClinicAdmin(request, clinicId)
     const s = await settings(db, clinicId)
     if (!s.enabled) throw new AdminError("El asistente virtual no está activado en esta clínica.", 403)
     const raw = await request.text()
     if (raw.length > 60000) throw new AdminError("El mensaje es demasiado largo.", 413)
     let body: any; try { body = JSON.parse(raw) } catch { throw new AdminError("Solicitud inválida.") }
+    if (typeof body?.confirm === "string") return json(200, await executeAction(db, clinicId, userId, body.confirm, Date.now()))
     if (!validInput(body?.messages)) throw new AdminError("Solicitud inválida.")
     const clinic = await db.from("clinics").select("name").eq("id", clinicId).maybeSingle()
-    try { return json(200, await chat(clinicId, clinic.data?.name ?? "la clínica", s.instructions, body.messages, db)) }
+    try { return json(200, await chat(clinicId, clinic.data?.name ?? "la clínica", s.instructions, body.messages, db, Date.now(), (name, args) => proposeAction(db, clinicId, userId, name, args, Date.now()))) }
     catch (e: any) {
       console.error("clinic_assistant_failure", String(e?.message ?? "error").slice(0, 60))
-      if (e?.message === "ai_not_configured") return json(503, { error: "El asistente todavía no está configurado en el servidor." })
+      if (e?.message === "ai_not_configured" || e?.message === "not_configured") return json(503, { error: "El asistente todavía no está configurado en el servidor." })
       return json(502, { error: "No pude responder ahora. Probá de nuevo en un momento." })
     }
   } catch (error) { return adminFailure(error) }
