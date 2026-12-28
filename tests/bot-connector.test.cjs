@@ -89,6 +89,8 @@ function route(db, secret = SECRET) {
   const exports = compile('app/api/integrations/bot/[clinicId]/route.ts', {
     'next/server': { NextResponse: { json: (body, options = {}) => ({ body, status: options.status ?? 200, headers: options.headers }) } },
     '@/lib/bot-connector': helper,
+    '@/lib/bot-booking': { botBooking: async () => { throw new Error('not used in read tests') } },
+    '@/lib/clinic-assistant-google': { syncAppointmentToGoogle: async () => '' },
     '@/lib/supabase/server': { getServiceRoleSupabaseClient: () => { connections++; return db } },
   }, { process: { env: { BOT_CONNECTOR_SECRET: secret } } })
   return { ...exports, connections: () => connections }
@@ -109,7 +111,10 @@ test('secret is mandatory, exact and compared using timingSafeEqual', async () =
   const endpoint = route(database(fixture()))
   assert.equal((await endpoint.GET(request('', 'wrong'), params())).status, 401)
   assert.equal(endpoint.connections(), 0)
-  assert.equal(endpoint.POST, undefined)
+  assert.equal(endpoint.PUT, undefined)
+  assert.equal(endpoint.DELETE, undefined)
+  assert.equal((await endpoint.POST(request('', 'wrong'), params())).status, 401, 'la agenda del bot también exige el secreto')
+  assert.equal(endpoint.connections(), 0)
 })
 
 test('disabled, absent or uninstalled settings return 403 before any other reads', async () => {

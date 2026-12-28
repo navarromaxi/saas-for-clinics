@@ -127,6 +127,9 @@ export async function readBotConnector(db: Database, clinicId: string, phone?: s
   if (!settings || settings.enabled !== true) throw new BotConnectorError(403, "connector_disabled")
   if (phone !== undefined) return findPatient(db, clinicId, phone, now)
 
+  // Agenda del bot: columnas opcionales (migración 20261229). Si no existen, queda desactivada.
+  const flags = await db.from("clinic_bot_settings").select("allow_booking,auto_confirm").eq("clinic_id", clinicId).maybeSingle()
+  const booking = { enabled: !flags.error && (flags.data as any)?.allow_booking === true, autoConfirm: !flags.error && (flags.data as any)?.auto_confirm === true }
   const [clinic, branches, plans, qr] = await Promise.all([
     db.from("clinics").select("id,name,subscription_plan").eq("id", clinicId).maybeSingle(),
     activeRows<BranchRow>(db, "clinic_branches", "id,name,schedule,online_booking_enabled", clinicId),
@@ -153,5 +156,6 @@ export async function readBotConnector(db: Database, clinicId: string, phone?: s
       return { id: p.id, name: p.name, price, sessionCount: p.session_count }
     }),
     links,
+    booking,
   }
 }
