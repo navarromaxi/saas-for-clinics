@@ -220,6 +220,75 @@ export async function proposeAction(db: SupabaseClient, clinicId: string, userId
       if (!objectives && !techniques && !evolution && !notes) return fail("Falta contar qué se hizo en la sesión (objetivos, técnicas, evolución o notas).")
       return build("session", { patientId: p.id, date, duration, type, professional: pro.name, branchId: branch.id, objectives, techniques, evolution, notes }, `Registrar sesión realizada:\n• Paciente: ${pname(p)}\n• ${date}, ${duration} min, ${type}${pro.name ? `\n• Profesional: ${pro.name}` : ""}${objectives ? `\n• Objetivos: ${short(objectives, 120)}` : ""}${techniques ? `\n• Técnicas: ${short(techniques, 120)}` : ""}${evolution ? `\n• Evolución: ${short(evolution, 160)}` : ""}${notes ? `\n• Notas: ${short(notes, 120)}` : ""}`)
     }
+    if (name === "propose_reservation") {
+      const id = a?.appointmentId, approve = a?.decision === "approve"
+      if (typeof id !== "string" || !UUID.test(id)) return fail("Falta indicar cuál es la reserva.")
+      const { data: ap } = await db.from("appointments").select("id, date, start_time, end_time, status, requester_first_name, requester_last_name, requester_phone").eq("clinic_id", clinicId).eq("id", id).maybeSingle()
+      const r: any = ap
+      if (!r || r.status !== "pendiente_confirmacion") return fail("Esa reserva no existe o ya no está pendiente.")
+      const who = `${r.requester_first_name ?? ""} ${r.requester_last_name ?? ""}`.trim() || "reserva online"
+      return build("reservation", { appointmentId: id, approve }, `${approve ? "Aprobar" : "Rechazar"} la reserva online de ${who}:\n• ${r.date} de ${String(r.start_time).slice(0, 5)} a ${String(r.end_time).slice(0, 5)}${r.requester_phone ? `\n• Teléfono: ${r.requester_phone}` : ""}\n• ${approve ? "Queda como turno programado." : "Se cancela y se libera el horario."}`)
+    }
+    if (name === "propose_use_cuponera") {
+      const pid = a?.paymentId, sid = a?.sessionId
+      if (typeof pid !== "string" || !UUID.test(pid) || typeof sid !== "string" || !UUID.test(sid)) return fail("Faltan indicar la cuponera y la sesión (ids de find_patient).")
+      const { data: pay } = await db.from("payments").select("id, patient_id, status, payment_kind, package_sessions_total, linked_session_ids").eq("clinic_id", clinicId).eq("id", pid).maybeSingle()
+      const c: any = pay
+      if (!c || c.payment_kind !== "cuponera" || c.status !== "pagado") return fail("Esa no es una cuponera pagada.")
+      const linked: string[] = Array.isArray(c.linked_session_ids) ? c.linked_session_ids : []
+      if (linked.length >= Number(c.package_sessions_total ?? 0)) return fail("A esa cuponera ya no le quedan sesiones.")
+      const { data: ses } = await db.from("sessions").select("id, patient_id, date").eq("clinic_id", clinicId).eq("id", sid).maybeSingle()
+      const x: any = ses
+      if (!x || x.patient_id !== c.patient_id) return fail("Esa sesión no es de ese paciente.")
+      if (linked.includes(sid)) return fail("Esa sesión ya está descontada de esta cuponera.")
+      const { data: all } = await db.from("payments").select("linked_session_ids").eq("clinic_id", clinicId).eq("patient_id", c.patient_id).eq("payment_kind", "cuponera")
+      if ((all ?? []).some((r: any) => Array.isArray(r.linked_session_ids) && r.linked_session_ids.includes(sid))) return fail("Esa sesión ya está descontada de otra cuponera.")
+      const p = await getPatient(db, clinicId, c.patient_id)
+      return build("use_cuponera", { paymentId: pid, sessionId: sid }, `Descontar una sesión de la cuponera:\n• Paciente: ${p ? pname(p) : "paciente"}\n• Sesión del ${x.date}\n• Le quedarían ${Number(c.package_sessions_total) - linked.length - 1} de ${c.package_sessions_total}`)
+    }
+    if (name === "propose_waiting_add") {
+      const reason = clean(a?.reason, 200)
+      if (!reason) return fail("Falta el motivo de la consulta.")
+      const priority = ["alta", "media", "baja"].includes(clean(a?.priority, 6)) ? clean(a.priority, 6) : "media"
+      const DAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+      const days = (Array.isArray(a?.preferredDays) ? a.preferredDays : []).map((d: unknown) => DAYS.find((x) => norm(x) === norm(d))).filter(Boolean) as string[]
+      if (!days.length) return fail("Falta indicar qué días prefiere (lunes a domingo).")
+      let patientId: string | null = null, contactName = "", contactPhone = "", label = ""
+      if (a?.patientId) { const p = await getPatient(db, clinicId, a.patientId); if (!p) return fail("No encontré a ese paciente."); patientId = p.id; label = pname(p) }
+      else { contactName = clean(a?.contactName, 80); contactPhone = clean(a?.contactPhone, 30); if (!contactName || digits(contactPhone).length < 6) return fail("Si no es un paciente registrado, hacen falta el nombre y el teléfono de contacto."); label = `${contactName} (${contactPhone})` }
+      const time = clean(a?.preferredTime, 40) || "cualquier horario", notes = clean(a?.notes, 300)
+      return build("waiting_add", { patientId, contactName, contactPhone, reason, priority, days, time, notes }, `Anotar en la lista de espera:\n• ${label}\n• Motivo: ${reason}\n• Prioridad: ${priority}\n• Días: ${days.join(", ")} · ${time}${notes ? `\n• Nota: ${notes}` : ""}`)
+    }
+    if (name === "propose_waiting_update") {
+      const id = a?.entryId, st = clean(a?.status, 12)
+      if (typeof id !== "string" || !UUID.test(id)) return fail("Falta indicar cuál es la entrada de la lista de espera.")
+      if (!["esperando", "contactado", "agendado"].includes(st)) return fail("El estado tiene que ser esperando, contactado o agendado (agendado la saca de la lista).")
+      const { data: e } = await db.from("waiting_list_entries").select("id, contact_name, patient_id, status").eq("clinic_id", clinicId).eq("id", id).maybeSingle()
+      if (!e) return fail("No encontré esa entrada de la lista de espera.")
+      const p = (e as any).patient_id ? await getPatient(db, clinicId, (e as any).patient_id) : null
+      return build("waiting_update", { entryId: id, status: st }, `Lista de espera: ${p ? pname(p) : (e as any).contact_name}\n• Estado: ${(e as any).status} → ${st}${st === "agendado" ? " (sale de la lista)" : ""}`)
+    }
+    if (name === "propose_expense") {
+      const amount = Number(a?.amount)
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 100_000_000) return fail("Falta el monto del gasto.")
+      const category = clean(a?.category, 20)
+      if (!["alquiler", "sueldos", "insumos", "servicios", "equipamiento", "marketing", "otros"].includes(category)) return fail("La categoría tiene que ser: alquiler, sueldos, insumos, servicios, equipamiento, marketing u otros.")
+      const description = clean(a?.description, 200)
+      if (!description) return fail("Falta la descripción del gasto.")
+      const date = validDay(a?.date) ? a.date : t, notes = clean(a?.notes, 300)
+      const branch = await resolveBranch(db, clinicId, a?.branch, false)
+      return build("expense", { amount, category, description, date, notes, branchId: "error" in branch ? null : branch.id }, `Registrar gasto:\n• ${description}\n• Categoría: ${category}\n• Monto: ${money(amount)}\n• Fecha: ${date}${notes ? `\n• Nota: ${notes}` : ""}`)
+    }
+    if (name === "propose_void_payment") {
+      const id = a?.paymentId
+      if (typeof id !== "string" || !UUID.test(id)) return fail("Falta indicar cuál es el pago.")
+      const { data: pay } = await db.from("payments").select("id, patient_id, amount, status, date, description, payment_kind, linked_session_ids").eq("clinic_id", clinicId).eq("id", id).maybeSingle()
+      const c: any = pay
+      if (!c || c.status === "anulado") return fail("Ese pago no existe o ya está anulado.")
+      const p = await getPatient(db, clinicId, c.patient_id)
+      const used = c.payment_kind === "cuponera" && Array.isArray(c.linked_session_ids) && c.linked_session_ids.length
+      return build("void_payment", { paymentId: id }, `Anular el pago (no se borra, queda como «anulado»):\n• Paciente: ${p ? pname(p) : "paciente"}\n• ${money(Number(c.amount))} del ${c.date}${c.description ? ` (${c.description})` : ""}${used ? `\n• Ojo: es una cuponera con ${c.linked_session_ids.length} sesión(es) ya descontadas.` : ""}`)
+    }
     if (name === "propose_move_appointment") {
       const id = a?.appointmentId
       if (typeof id !== "string" || !UUID.test(id)) return fail("Falta indicar cuál es el turno.")
@@ -309,6 +378,45 @@ export async function executeAction(db: SupabaseClient, clinicId: string, userId
       if (!data?.length) return { ok: false, message: "No encontré ese turno." }
       const g = hooks.syncGoogle ? await hooks.syncGoogle(d.appointmentId, "upsert") : ""
       return { ok: true, refresh: true, message: `Listo: moví el turno al ${d.date} a las ${d.start}.${googleNote(g)}` }
+    }
+    if (t.a === "reservation") {
+      const patch = d.approve ? { status: "programado", approved_at: new Date(now).toISOString() } : { status: "cancelado" }
+      const { data, error } = await db.from("appointments").update(patch).eq("clinic_id", clinicId).eq("id", d.appointmentId).eq("status", "pendiente_confirmacion").select("id")
+      if (error) return { ok: false, message: "No pude actualizar la reserva." }
+      if (!data?.length) return { ok: false, message: "Esa reserva ya no estaba pendiente. No cambié nada." }
+      const g = d.approve && hooks.syncGoogle ? await hooks.syncGoogle(d.appointmentId, "upsert") : ""
+      return { ok: true, refresh: true, message: `Listo: ${d.approve ? "aprobé" : "rechacé"} la reserva.${googleNote(g)}` }
+    }
+    if (t.a === "use_cuponera") {
+      const { data: c } = await db.from("payments").select("patient_id, status, payment_kind, package_sessions_total, linked_session_ids").eq("clinic_id", clinicId).eq("id", d.paymentId).maybeSingle()
+      const cc: any = c
+      const linked: string[] = Array.isArray(cc?.linked_session_ids) ? cc.linked_session_ids : []
+      if (!cc || cc.payment_kind !== "cuponera" || cc.status !== "pagado" || linked.length >= Number(cc.package_sessions_total ?? 0) || linked.includes(d.sessionId)) return { ok: false, message: "La cuponera cambió y ya no se puede descontar. No hice nada." }
+      const { error } = await db.from("payments").update({ linked_session_ids: [...linked, d.sessionId] }).eq("clinic_id", clinicId).eq("id", d.paymentId)
+      if (error) return { ok: false, message: "No pude descontar la sesión." }
+      return { ok: true, refresh: true, message: `Listo: descontué la sesión. Le quedan ${Number(cc.package_sessions_total) - linked.length - 1} a la cuponera.` }
+    }
+    if (t.a === "waiting_add") {
+      const { error } = await db.from("waiting_list_entries").insert({ id: t.n, clinic_id: clinicId, patient_id: d.patientId ?? null, contact_name: d.contactName || null, contact_phone: d.contactPhone || null, reason: d.reason, priority: d.priority, preferred_days: d.days, preferred_time: d.time, status: "esperando", notes: d.notes ?? "" })
+      if (error) return { ok: false, message: error.code === "23505" ? "Esa propuesta ya se había confirmado." : "No pude anotarlo en la lista de espera." }
+      return { ok: true, refresh: true, message: "Listo: lo anoté en la lista de espera." }
+    }
+    if (t.a === "waiting_update") {
+      const { data, error } = await db.from("waiting_list_entries").update({ status: d.status }).eq("clinic_id", clinicId).eq("id", d.entryId).select("id")
+      if (error) return { ok: false, message: "No pude actualizar la lista de espera." }
+      if (!data?.length) return { ok: false, message: "No encontré esa entrada." }
+      return { ok: true, refresh: true, message: "Listo: actualicé la lista de espera." }
+    }
+    if (t.a === "expense") {
+      const { error } = await db.from("expenses").insert({ id: t.n, clinic_id: clinicId, branch_id: d.branchId ?? null, date: d.date, category: d.category, amount: d.amount, description: d.description, notes: d.notes || null })
+      if (error) return { ok: false, message: error.code === "23505" ? "Esa propuesta ya se había confirmado." : "No pude registrar el gasto." }
+      return { ok: true, refresh: true, message: `Listo: registré el gasto de ${money(d.amount)}.` }
+    }
+    if (t.a === "void_payment") {
+      const { data, error } = await db.from("payments").update({ status: "anulado" }).eq("clinic_id", clinicId).eq("id", d.paymentId).neq("status", "anulado").select("id")
+      if (error) return { ok: false, message: "No pude anular el pago." }
+      if (!data?.length) return { ok: false, message: "Ese pago ya estaba anulado o no existe." }
+      return { ok: true, refresh: true, message: "Listo: anulé el pago (queda registrado como anulado)." }
     }
     if (t.a === "appointment_status") {
       const { data, error } = await db.from("appointments").update({ status: d.status }).eq("clinic_id", clinicId).eq("id", d.appointmentId).select("id")
