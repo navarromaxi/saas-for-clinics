@@ -6,7 +6,7 @@ import { useClinic } from "@/lib/store"
 
 type Turn = { role: "user" | "assistant"; text: string }
 type Row = { id: number; kind: "user" | "assistant" | "err" | "hint"; text: string; token?: string; done?: boolean }
-const INTRO = "Preguntame lo que necesites del sistema. Por ejemplo: «¿qué turnos hay mañana?», «¿quién debe plata?», «¿cuánto cobramos este mes?» o «resumen de Ana Pérez». También puedo cargar: crear pacientes, agendar turnos y registrar pagos (siempre te muestro un resumen y guardo solo si apretás Confirmar). No veo datos clínicos."
+const INTRO = "Preguntame lo que necesites del sistema. Por ejemplo: «¿qué turnos hay mañana?», «¿quién debe plata?», «¿cuánto cobramos este mes?» o «resumen de Ana Pérez». También puedo cargar: crear y editar pacientes, agendar y mover turnos, registrar pagos y sesiones (siempre te muestro un resumen y guardo solo si apretás Confirmar). No veo datos clínicos."
 
 async function call(clinicId: string, init?: { messages: Turn[] } | { confirm: string }) {
   const { data } = await getSupabaseClient().auth.getSession()

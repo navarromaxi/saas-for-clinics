@@ -75,9 +75,18 @@ async function resolveProfessional(db: SupabaseClient, clinicId: string, name: u
 }
 
 async function overlapping(db: SupabaseClient, clinicId: string, date: string, start: string, end: string, professional: string | null) {
-  const { data } = await db.from("appointments").select("start_time, end_time, status, professional_name").eq("clinic_id", clinicId).eq("date", date)
+  const { data } = await db.from("appointments").select("id, start_time, end_time, status, professional_name").eq("clinic_id", clinicId).eq("date", date)
   return (data ?? []).filter((r: any) => !["cancelado", "no_asistio"].includes(r.status) && r.professional_name && r.professional_name === professional && minutes(String(r.start_time)) < minutes(end) && minutes(String(r.end_time)) > minutes(start))
 }
+
+// Las acciones sobre datos clínicos exigen además el permiso clinical_access de la clínica (se vuelve a chequear al proponer y al ejecutar).
+async function clinicalAllowed(db: SupabaseClient, clinicId: string) {
+  const { data, error } = await db.from("clinic_ai_assistant").select("clinical_access").eq("clinic_id", clinicId).maybeSingle()
+  return !error && (data as any)?.clinical_access === true
+}
+const CLINICAL_FIELDS: Record<string, [string, string]> = { medicalHistory: ["medical_history", "Antecedentes"], allergies: ["allergies", "Alergias"], contraindications: ["contraindications", "Contraindicaciones"], currentMedications: ["current_medications", "Medicación actual"], diagnosis: ["diagnosis", "Diagnóstico"], notes: ["notes", "Notas"] }
+const short = (v: unknown, n = 80) => { const t = String(v ?? "").replace(/\s+/g, " ").trim(); return t ? (t.length > n ? t.slice(0, n) + "…" : t) : "(vacío)" }
+const stamp = (now: number) => { const [y, m, d] = today(now).split("-"); return `${d}/${m}/${y}` }
 
 async function isDental(db: SupabaseClient, clinicId: string) {
   const { data } = await db.from("clinics").select("clinic_type").eq("id", clinicId).maybeSingle()
@@ -170,6 +179,64 @@ export async function proposeAction(db: SupabaseClient, clinicId: string, userId
       const label: Record<string, string> = { programado: "programado", realizado: "realizado", cancelado: "cancelado", no_asistio: "no asistió" }
       return build("appointment_status", { appointmentId: id, status }, `Cambiar el turno de ${p ? pname(p) : "reserva online"} del ${(ap as any).date} ${String((ap as any).start_time).slice(0, 5)}:\n• De «${(ap as any).status}» a «${label[status]}»`)
     }
+    if (name === "propose_patient_update") {
+      const { data: p } = await db.from("patients").select("id, first_name, last_name, phone, email, address, status").eq("clinic_id", clinicId).eq("id", typeof a?.patientId === "string" && UUID.test(a.patientId) ? a.patientId : "00000000-0000-4000-8000-000000000000").maybeSingle()
+      if (!p) return fail("No encontré a ese paciente. Buscalo primero con find_patient.")
+      const ch: Record<string, string> = {}, lines: string[] = []
+      if (clean(a?.phone, 30)) { if (digits(a.phone).length < 6) return fail("El teléfono no es válido."); ch.phone = clean(a.phone, 30); lines.push(`• Teléfono: ${short((p as any).phone)} → ${ch.phone}`) }
+      if (clean(a?.email, 100)) { if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean(a.email, 100))) return fail("El email no es válido."); ch.email = clean(a.email, 100); lines.push(`• Email: ${short((p as any).email)} → ${ch.email}`) }
+      if (clean(a?.address, 150)) { ch.address = clean(a.address, 150); lines.push(`• Dirección: ${short((p as any).address)} → ${ch.address}`) }
+      if (clean(a?.status, 10)) { if (!["activo", "inactivo", "alta"].includes(clean(a.status, 10))) return fail("El estado tiene que ser activo, inactivo o alta."); ch.status = clean(a.status, 10); lines.push(`• Estado: ${(p as any).status} → ${ch.status}`) }
+      if (!lines.length) return fail("Falta qué dato cambiar (teléfono, email, dirección o estado).")
+      return build("patient_update", { patientId: (p as any).id, changes: ch }, `Actualizar datos de ${pname(p)}:\n${lines.join("\n")}`)
+    }
+    if (name === "propose_patient_clinical_update") {
+      if (!(await clinicalAllowed(db, clinicId))) return fail("Esta clínica no tiene activados los datos clínicos en el asistente.")
+      const { data: p } = await db.from("patients").select("*").eq("clinic_id", clinicId).eq("id", typeof a?.patientId === "string" && UUID.test(a.patientId) ? a.patientId : "00000000-0000-4000-8000-000000000000").maybeSingle()
+      if (!p) return fail("No encontré a ese paciente. Buscalo primero con find_patient.")
+      const replace = a?.mode === "replace"
+      const changes: Record<string, string> = {}, lines: string[] = []
+      for (const [k, [col, label]] of Object.entries(CLINICAL_FIELDS)) {
+        const text = clean(a?.[k], 1500)
+        if (!text) continue
+        const old = String((p as any)[col] ?? "").trim()
+        changes[col] = replace || !old ? text : `${old}\n${stamp(now)}: ${text}`
+        lines.push(`• ${label}: ${replace || !old ? short(old, 50) + " → " : "se agrega: "}${short(text, 120)}`)
+      }
+      if (!lines.length) return fail("Falta qué dato clínico cargar (antecedentes, alergias, contraindicaciones, medicación, diagnóstico o notas).")
+      return build("patient_clinical", { patientId: (p as any).id, changes }, `Actualizar datos clínicos de ${pname(p)} (${replace ? "reemplaza lo anterior" : "se suma a lo que ya tiene"}):\n${lines.join("\n")}`)
+    }
+    if (name === "propose_session") {
+      if (!(await clinicalAllowed(db, clinicId))) return fail("Esta clínica no tiene activados los datos clínicos en el asistente.")
+      const p = await getPatient(db, clinicId, a?.patientId)
+      if (!p) return fail("No encontré a ese paciente. Buscalo primero con find_patient.")
+      const date = validDay(a?.date) ? a.date : t
+      if (date > t) return fail("La sesión no puede ser de una fecha futura.")
+      const duration = Math.trunc(Number(a?.duration)) || 60
+      if (duration < 5 || duration > 480) return fail("La duración tiene que ser entre 5 y 480 minutos.")
+      const pro = await resolveProfessional(db, clinicId, a?.professional); if ("error" in pro) return fail(pro.error as string)
+      const branch = await resolveBranch(db, clinicId, a?.branch, true); if ("error" in branch) return fail(branch.error as string)
+      const type = clean(a?.type, 60) || "Sesión", objectives = clean(a?.objectives, 1500), techniques = clean(a?.techniques, 1500), evolution = clean(a?.evolution, 1500), notes = clean(a?.notes, 1500)
+      if (!objectives && !techniques && !evolution && !notes) return fail("Falta contar qué se hizo en la sesión (objetivos, técnicas, evolución o notas).")
+      return build("session", { patientId: p.id, date, duration, type, professional: pro.name, branchId: branch.id, objectives, techniques, evolution, notes }, `Registrar sesión realizada:\n• Paciente: ${pname(p)}\n• ${date}, ${duration} min, ${type}${pro.name ? `\n• Profesional: ${pro.name}` : ""}${objectives ? `\n• Objetivos: ${short(objectives, 120)}` : ""}${techniques ? `\n• Técnicas: ${short(techniques, 120)}` : ""}${evolution ? `\n• Evolución: ${short(evolution, 160)}` : ""}${notes ? `\n• Notas: ${short(notes, 120)}` : ""}`)
+    }
+    if (name === "propose_move_appointment") {
+      const id = a?.appointmentId
+      if (typeof id !== "string" || !UUID.test(id)) return fail("Falta indicar cuál es el turno.")
+      const { data: ap } = await db.from("appointments").select("id, patient_id, date, start_time, end_time, status, professional_name").eq("clinic_id", clinicId).eq("id", id).maybeSingle()
+      if (!ap) return fail("No encontré ese turno.")
+      const cur: any = ap
+      if (["cancelado", "no_asistio", "realizado"].includes(cur.status)) return fail(`Ese turno está ${cur.status}: no se puede mover.`)
+      const date = validDay(a?.date) ? a.date : cur.date, start = TIME.test(clean(a?.startTime, 5)) ? clean(a.startTime, 5) : String(cur.start_time).slice(0, 5)
+      if (date < t) return fail("La nueva fecha ya pasó.")
+      const span = minutes(String(cur.end_time)) - minutes(String(cur.start_time))
+      const endRaw = clean(a?.endTime, 5), end = TIME.test(endRaw) ? endRaw : hm(Math.min(minutes(start) + Math.max(span, 5), 23 * 60 + 59))
+      if (minutes(end) <= minutes(start)) return fail("La hora de fin tiene que ser posterior a la de inicio.")
+      const clash = cur.professional_name ? (await overlapping(db, clinicId, date, start, end, cur.professional_name)).filter((r: any) => r.id !== id) : []
+      if (clash.length && a?.allowOverlap !== true) return fail(`${cur.professional_name} ya tiene un turno que se superpone en ese horario. Si igual querés moverlo, avisame.`)
+      const p = cur.patient_id ? await getPatient(db, clinicId, cur.patient_id) : null
+      return build("move_appointment", { appointmentId: id, date, start, end }, `Mover turno de ${p ? pname(p) : "reserva online"}:\n• Antes: ${cur.date} ${String(cur.start_time).slice(0, 5)}\n• Ahora: ${date} de ${start} a ${end}${clash.length ? "\n• Aviso: se superpone con otro turno del profesional." : ""}`)
+    }
     return fail("Acción no disponible.")
   } catch (e: any) {
     if (e?.message === "not_configured") throw e
@@ -214,6 +281,34 @@ export async function executeAction(db: SupabaseClient, clinicId: string, userId
       if (error) return { ok: false, message: "No pude actualizar el pago." }
       if (!data?.length) return { ok: false, message: "Ese pago ya no estaba pendiente. No cambié nada." }
       return { ok: true, refresh: true, message: "Listo: marqué el pago como pagado." }
+    }
+    if (t.a === "patient_update") {
+      const { data, error } = await db.from("patients").update(d.changes).eq("clinic_id", clinicId).eq("id", d.patientId).select("id")
+      if (error) return { ok: false, message: "No pude actualizar al paciente." }
+      if (!data?.length) return { ok: false, message: "No encontré al paciente." }
+      return { ok: true, refresh: true, message: "Listo: actualicé los datos del paciente." }
+    }
+    if (t.a === "patient_clinical") {
+      if (!(await clinicalAllowed(db, clinicId))) return { ok: false, message: "Los datos clínicos no están activados en esta clínica." }
+      const { data, error } = await db.from("patients").update(d.changes).eq("clinic_id", clinicId).eq("id", d.patientId).select("id")
+      if (error) return { ok: false, message: "No pude actualizar los datos clínicos." }
+      if (!data?.length) return { ok: false, message: "No encontré al paciente." }
+      return { ok: true, refresh: true, message: "Listo: actualicé los datos clínicos del paciente." }
+    }
+    if (t.a === "session") {
+      if (!(await clinicalAllowed(db, clinicId))) return { ok: false, message: "Los datos clínicos no están activados en esta clínica." }
+      const p = await getPatient(db, clinicId, d.patientId)
+      if (!p) return { ok: false, message: "El paciente ya no existe. No registré nada." }
+      const { error } = await db.from("sessions").insert({ id: t.n, clinic_id: clinicId, branch_id: d.branchId ?? null, patient_id: p.id, professional_name: d.professional ?? null, date: d.date, duration: d.duration, type: d.type, notes: d.notes ?? "", template_used: null, objectives: d.objectives ?? "", techniques: d.techniques ?? "", evolution: d.evolution ?? "", measurements: [] })
+      if (error) return { ok: false, message: error.code === "23505" ? "Esa propuesta ya se había confirmado." : "No pude registrar la sesión." }
+      return { ok: true, refresh: true, message: `Listo: registré la sesión de ${pname(p)} del ${d.date}.` }
+    }
+    if (t.a === "move_appointment") {
+      const { data, error } = await db.from("appointments").update({ date: d.date, start_time: d.start, end_time: d.end }).eq("clinic_id", clinicId).eq("id", d.appointmentId).select("id")
+      if (error) return { ok: false, message: "No pude mover el turno." }
+      if (!data?.length) return { ok: false, message: "No encontré ese turno." }
+      const g = hooks.syncGoogle ? await hooks.syncGoogle(d.appointmentId, "upsert") : ""
+      return { ok: true, refresh: true, message: `Listo: moví el turno al ${d.date} a las ${d.start}.${googleNote(g)}` }
     }
     if (t.a === "appointment_status") {
       const { data, error } = await db.from("appointments").update({ status: d.status }).eq("clinic_id", clinicId).eq("id", d.appointmentId).select("id")
