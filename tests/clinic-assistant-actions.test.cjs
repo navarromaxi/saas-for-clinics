@@ -149,7 +149,7 @@ test('turno y cambio de estado sincronizan con Google (crear/actualizar/borrar) 
   const r2 = await executeAction(db2, 'c1', 'u1', p2.token, now, { syncGoogle: async () => 'failed' })
   assert.equal(r2.ok, true); assert.match(r2.message, /no pude sincronizarlo/)
   const p3 = await proposeAction(makeDb(), 'c1', 'u1', 'propose_appointment', a, now)
-  assert.doesNotMatch((await executeAction(makeDb(), 'c1', 'u1', p3.token, now, { syncGoogle: async () => 'branch_not_connected' })).message, /Google/)
+  assert.match((await executeAction(makeDb(), 'c1', 'u1', p3.token, now, { syncGoogle: async () => 'branch_not_connected' })).message, /no tiene Google Calendar conectado/)
 })
 
 test('editar datos del paciente: valida y muestra antes/después', async () => {
