@@ -4,6 +4,17 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { createGoogleCalendarEventFromRefreshToken, deleteGoogleCalendarEventFromRefreshToken, getRefreshTokenFromRecord, updateGoogleCalendarEventFromRefreshToken } from "@/lib/google-calendar-server"
 
 const TIMEZONE = "America/Montevideo"
+// Traduce la causa técnica a algo que el equipo de la clínica pueda resolver solo.
+export function explainGoogleCause(raw: string): string {
+  const c = raw.toLowerCase()
+  if (c.includes("invalid_grant") || c.includes("token has been expired") || c.includes("revoked")) return "la conexión con Google venció o fue revocada: reconectá la sucursal en Configuración"
+  if (c.includes("refresh token cifrado") || c.includes("unable to authenticate") || c.includes("unsupported state")) return "la conexión guardada de Google no se pudo leer: reconectá la sucursal en Configuración"
+  if (c.includes("faltan next_public_google") || c.includes("google_client_secret") || c.includes("google_connection_secret")) return "faltan variables de Google en el servidor (GOOGLE_CLIENT_SECRET / GOOGLE_CONNECTION_SECRET)"
+  if (c.includes("notfound") || c.includes("not found")) return "no se encontró el calendario elegido: volvé a elegirlo en Configuración"
+  if (c.includes("forbidden") || c.includes("insufficient") || c.includes("writer access") || c.includes("(google: 403")) return "la cuenta de Google conectada no tiene permiso de edición sobre ese calendario"
+  if (c.includes("ratelimit") || c.includes("quota")) return "Google limitó temporalmente las solicitudes: reintentá en unos minutos"
+  return raw
+}
 const at = (date: string, time: string) => `${date}T${String(time).slice(0, 5)}:00`
 
 export async function syncAppointmentToGoogle(db: SupabaseClient, appointmentId: string, action: "upsert" | "delete"): Promise<string> {
@@ -33,15 +44,23 @@ export async function syncAppointmentToGoogle(db: SupabaseClient, appointmentId:
     const details = [ap.professional_name ? `Profesional: ${ap.professional_name}` : "", branch?.name ? `Sucursal: ${branch.name}` : "", ap.status !== "programado" ? `Estado: ${ap.status}` : "", ap.notes ? `Notas: ${ap.notes}` : ""].filter(Boolean)
     const event = { summary: name ? `${name} - ${ap.type}` : String(ap.type), description: details.join("\n"), start: { dateTime: at(ap.date, ap.start_time), timeZone: TIMEZONE }, end: { dateTime: at(ap.date, ap.end_time), timeZone: TIMEZONE } }
     if (ap.google_calendar_id && ap.google_event_id) {
-      await updateGoogleCalendarEventFromRefreshToken(refreshToken, ap.google_calendar_id, ap.google_event_id, event)
-      return "synced"
+      try {
+        await updateGoogleCalendarEventFromRefreshToken(refreshToken, ap.google_calendar_id, ap.google_event_id, event)
+        return "synced"
+      } catch (e: any) {
+        // Si el evento fue borrado en Google, se vuelve a crear en lugar de fallar.
+        if (!/\(Google: (deleted|notFound)\)/.test(String(e?.message ?? ""))) throw e
+        const recreated = await createGoogleCalendarEventFromRefreshToken(refreshToken, ap.google_calendar_id, event)
+        await db.from("appointments").update({ google_event_id: recreated.id }).eq("id", appointmentId)
+        return "synced"
+      }
     }
     const created = await createGoogleCalendarEventFromRefreshToken(refreshToken, calendarId, event)
     await db.from("appointments").update({ google_calendar_id: calendarId, google_event_id: created.id }).eq("id", appointmentId)
     return "synced"
   } catch (e: any) {
     // Causa corta y sin datos de pacientes (se corta antes del detalle de la petición).
-    const cause = String(e?.message ?? "error").split(" | ")[0].replace(/\s+/g, " ").slice(0, 140)
+    const cause = explainGoogleCause(String(e?.message ?? "error").split(" | ")[0].replace(/\s+/g, " ")).slice(0, 200)
     console.error("clinic_assistant_google_sync", cause)
     return `failed: ${cause}`
   }
