@@ -94,7 +94,7 @@ export default function ReportesPage() {
   const trendTo = trendRange.to
   const query = useCallback(() => fetchReportData(clinic.id, { from, to }, { from: trendFrom, to: trendTo }), [clinic.id, from, to, trendFrom, trendTo])
   const remote = isSupabaseConfigured()
-  const report = useRemoteQuery([clinic.id, from, to, trendFrom, trendTo].join(":"), query, remote)
+  const report = useRemoteQuery([clinic.id, from, to, trendFrom, trendTo, store.dataRevision].join(":"), query, remote)
   const { patients, sessions, appointments, payments, expenses } = remote ? report.data ?? EMPTY_REPORT : store
   const matchesDateFilter = useCallback((value: string) => value.slice(0, 10) >= from && value.slice(0, 10) <= to, [from, to])
 

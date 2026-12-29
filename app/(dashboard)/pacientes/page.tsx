@@ -21,7 +21,7 @@ import { getClinicSpecialtyConfig } from "@/lib/clinic-specialties"
 export default function PacientesPage() {
   const PAGE_SIZE = 10
   const supabaseEnabled = isSupabaseConfigured()
-  const { clinic, authReady, isAuthenticated, searchPatients, patients, deletePatient } = useClinic()
+  const { clinic, authReady, isAuthenticated, searchPatients, patients, deletePatient, dataRevision } = useClinic()
   const specialty = getClinicSpecialtyConfig(clinic.clinicType)
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("todos")
@@ -33,7 +33,7 @@ export default function PacientesPage() {
   const query = useCallback(() => fetchPatientsPageFromSupabase({
     clinicId: clinic.id, from: 0, to: PAGE_SIZE - 1, search, status: statusFilter as Patient["status"] | "todos",
   }), [clinic.id, search, statusFilter])
-  const queryKey = JSON.stringify([clinic.id, search, statusFilter])
+  const queryKey = JSON.stringify([clinic.id, search, statusFilter, dataRevision])
   const page = useRemoteQuery(queryKey, query, supabaseEnabled && authReady && isAuthenticated)
   const firstPage = page.data
   const latestPage = useRef(firstPage)

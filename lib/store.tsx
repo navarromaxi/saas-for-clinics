@@ -181,6 +181,7 @@ interface ClinicState {
   bootstrapReady: boolean
   dataError: string | null
   appointmentRevision: number
+  dataRevision: number
   isAuthenticated: boolean
   currentUser: { name: string; email: string; role: string }
 }
@@ -188,6 +189,7 @@ interface ClinicState {
 interface ClinicActions {
   retryDataLoad: () => void
   refreshAdministrationData: () => Promise<void>
+  refreshClinicData: () => Promise<void>
   // Auth
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>
   logout: () => Promise<void>
@@ -370,6 +372,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0)
   const [appointmentRevision, setAppointmentRevision] = useState(0)
+  const [dataRevision, setDataRevision] = useState(0)
   const pendingSupplyMovements = useRef(new Map<string, string>())
   const pendingCreates = useRef(createRetryableCreates())
   const resources = useRef(createResourceLoader<ClinicResource>())
@@ -1287,12 +1290,25 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     setPatients(nextPatients)
     setPayments(nextPayments)
   }, [clinic.id, supabaseEnabled])
+  // Vuelve a leer lo que el asistente puede haber cargado, para que se vea sin recargar la página.
+  const refreshClinicData = useCallback(async () => {
+    if (!supabaseEnabled) return
+    const [nextPatients, nextAppointments, nextPayments, nextSessions, nextReports, nextWaiting, nextExpenses] = await Promise.all([
+      fetchPatientsFromSupabase(clinic.id), fetchAppointmentsFromSupabase(clinic.id), fetchPaymentsFromSupabase(clinic.id),
+      fetchSessionsFromSupabase(clinic.id), fetchPatientReportsFromSupabase(clinic.id), fetchWaitingListFromSupabase(clinic.id), fetchExpensesFromSupabase(clinic.id),
+    ])
+    setPatients(nextPatients); setAppointments(nextAppointments); setPayments(nextPayments)
+    setSessions(nextSessions); setPatientReports(nextReports); setWaitingList(nextWaiting); setExpenses(nextExpenses)
+    // Las pantallas con consultas propias (agenda, pacientes, reportes) vuelven a pedir sus datos.
+    setAppointmentRevision((value) => value + 1)
+    setDataRevision((value) => value + 1)
+  }, [clinic.id, supabaseEnabled])
   const value: ClinicContextType = {
     clinic, branches, professionals, supplies, supplyMovements, patients, patientReports, sessions, dentalConsultations, appointments, payments, expenses, billingPlans, waitingList, exercises, exerciseCategories, exerciseSubcategories, routines, templates, sessionTypes,
     authReady,
-    dataReady, bootstrapReady, dataError, retryDataLoad, appointmentRevision,
+    dataReady, bootstrapReady, dataError, retryDataLoad, appointmentRevision, dataRevision,
     isAuthenticated, currentUser,
-    login, logout, refreshAdministrationData,
+    login, logout, refreshAdministrationData, refreshClinicData,
     addPatient, updatePatient, deletePatient, getPatient, searchPatients, addPatientReport, getPatientReports,
     addSession, updateSession, deleteSession, getPatientSessions, addSessionType, updateSessionType, deleteSessionType,
     addDentalConsultation, updateDentalConsultation, deleteDentalConsultation, getPatientDentalConsultations,

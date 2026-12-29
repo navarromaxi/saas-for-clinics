@@ -7,6 +7,7 @@ import { AppSidebar } from "@/components/app-sidebar"
 import { Header } from "@/components/header"
 import { ClinicProvider, useClinic } from "@/lib/store"
 import { DataLoadState } from "@/components/shared/data-load-state"
+import { ClinicAssistantWidget } from "@/components/assistant/clinic-assistant-widget"
 
 function DashboardShell({ children }: { children: React.ReactNode }) {
   const { authReady, dataReady, bootstrapReady, dataError, retryDataLoad, isAuthenticated } = useClinic()
@@ -41,6 +42,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         <main className="flex-1 overflow-auto p-4 md:p-6">
           {dataReady ? children : <DataLoadState error={dataError} onRetry={retryDataLoad} />}
         </main>
+        <ClinicAssistantWidget />
       </SidebarInset>
     </SidebarProvider>
   )
