@@ -1,6 +1,7 @@
 import type { Appointment } from "@/lib/types"
 import { getSupabaseClient } from "./client"
 import { getSignedDocumentUrl, isStoragePath } from "./storage"
+import { readAllPages } from "./read-pages"
 
 type AppointmentRow = {
   id: string
@@ -131,18 +132,40 @@ function isMissingGoogleCalendarColumnError(error: any): boolean {
   )
 }
 
-export async function fetchAppointmentsFromSupabase(clinicId: string): Promise<Appointment[]> {
-  const supabase = getSupabaseClient() as any
-  const { data, error } = await supabase
-    .from("appointments")
-    .select("*")
-    .eq("clinic_id", clinicId)
-    .order("date", { ascending: true })
-    .order("start_time", { ascending: true })
+export type AppointmentQuery = { from?: string; to?: string; branchId?: string; status?: Appointment["status"] }
 
-  if (error) throw error
-  const mapped = (data ?? []).map((row: AppointmentRow) => mapAppointmentRow(row))
+export async function fetchAppointmentsFromSupabase(clinicId: string, filters: AppointmentQuery = {}): Promise<Appointment[]> {
+  const supabase = getSupabaseClient() as any
+  const data = await readAllPages<AppointmentRow>((from, to) => {
+    let query = supabase.from("appointments").select("*").eq("clinic_id", clinicId)
+    if (filters.from) query = query.gte("date", filters.from)
+    if (filters.to) query = query.lte("date", filters.to)
+    if (filters.branchId) query = query.eq("branch_id", filters.branchId)
+    if (filters.status) query = query.eq("status", filters.status)
+    return query.order("date").order("start_time").order("id").range(from, to)
+  })
+  const mapped = data.map(mapAppointmentRow)
   return Promise.all(mapped.map((appointment: Appointment) => hydrateReservationReceipt(appointment)))
+}
+
+export async function fetchTodayAppointmentNotices(clinicId: string, date: string) {
+  const supabase = getSupabaseClient() as any
+  const { data, error } = await supabase.from("appointments")
+    .select("id, patient_id, branch_id, requester_first_name, requester_last_name, start_time, end_time, type")
+    .eq("clinic_id", clinicId).eq("date", date).eq("status", "programado")
+    .order("start_time").order("id").limit(8)
+  if (error) throw error
+  const rows = (data ?? []) as Pick<AppointmentRow, "id" | "patient_id" | "branch_id" | "requester_first_name" | "requester_last_name" | "start_time" | "end_time" | "type">[]
+  const ids = [...new Set(rows.flatMap((row) => row.patient_id ? [row.patient_id] : []))]
+  const names = new Map<string, string>()
+  if (ids.length) {
+    const result = await supabase.from("patients").select("id, first_name, last_name").eq("clinic_id", clinicId).in("id", ids)
+    if (result.error) throw result.error
+    for (const patient of result.data ?? []) names.set(patient.id, `${patient.first_name} ${patient.last_name}`)
+  }
+  return rows.map((row) => ({ id: row.id, branchId: row.branch_id ?? undefined,
+    startTime: row.start_time, endTime: row.end_time, type: row.type,
+    patientName: names.get(row.patient_id ?? "") || [row.requester_first_name, row.requester_last_name].filter(Boolean).join(" ") || "Paciente" }))
 }
 
 export async function createAppointmentInSupabase(

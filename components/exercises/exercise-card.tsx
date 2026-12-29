@@ -2,7 +2,7 @@
 
 import { Dumbbell, Download, Eye, Pencil, PlayCircle, Trash2 } from "lucide-react"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Badge } from "@/components/ui/badge"
 import { StatusBadge } from "@/components/shared/status-badge"
 import type { Exercise } from "@/lib/types"
@@ -12,7 +12,7 @@ interface ExerciseCardProps {
   onView: (exercise: Exercise) => void
   onDownload: (exercise: Exercise) => void
   onEdit: (exercise: Exercise) => void
-  onDelete: (exercise: Exercise) => void
+  onDelete: (exercise: Exercise) => void | Promise<void>
 }
 
 export function ExerciseCard({ exercise, onView, onDownload, onEdit, onDelete }: ExerciseCardProps) {
@@ -61,7 +61,7 @@ export function ExerciseCard({ exercise, onView, onDownload, onEdit, onDelete }:
           <Download className="mr-1.5 h-3.5 w-3.5" />
           Descargar
         </Button>
-        <Button variant="ghost" size="sm" className="flex-1 text-destructive hover:text-destructive" onClick={() => onDelete(exercise)}>
+        <Button variant="ghost" size="sm" className="flex-1 text-destructive hover:text-destructive" onClick={async () => await onDelete(exercise)}>
           <Trash2 className="mr-1.5 h-3.5 w-3.5" />
           Eliminar
         </Button>

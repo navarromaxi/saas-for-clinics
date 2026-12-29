@@ -11,8 +11,8 @@ export default function NuevoPacientePage() {
   const router = useRouter()
   const { addPatient } = useClinic()
 
-  const handleSubmit = (data: PatientFormData) => {
-    addPatient({
+  const handleSubmit = async (data: PatientFormData) => {
+    await addPatient({
       ...data,
       emergencyContact: {
         name: data.emergencyContactName,

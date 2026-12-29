@@ -3,7 +3,7 @@
 import { useEffect, useState, type ChangeEvent } from "react"
 import { Paperclip, X } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -146,7 +146,7 @@ export function PatientReportDialog({ open, onOpenChange, initialDiagnosis = "",
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
               Cancelar
             </Button>
-            <Button type="button" onClick={() => void handleSave()} disabled={saving || uploading}>
+            <Button type="button" onClick={async () => void await handleSave()} disabled={saving || uploading}>
               {saving ? "Guardando..." : "Crear informe"}
             </Button>
           </div>

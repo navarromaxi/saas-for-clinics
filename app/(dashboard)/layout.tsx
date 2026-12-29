@@ -6,9 +6,10 @@ import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/app-sidebar"
 import { Header } from "@/components/header"
 import { ClinicProvider, useClinic } from "@/lib/store"
+import { DataLoadState } from "@/components/shared/data-load-state"
 
 function DashboardShell({ children }: { children: React.ReactNode }) {
-  const { authReady, dataReady, isAuthenticated } = useClinic()
+  const { authReady, dataReady, bootstrapReady, dataError, retryDataLoad, isAuthenticated } = useClinic()
   const router = useRouter()
 
   useEffect(() => {
@@ -21,13 +22,12 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
 
   if (authReady && !isAuthenticated) return null
 
-  if (!dataReady) {
+  if (!bootstrapReady) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[radial-gradient(circle_at_top,_rgba(13,148,136,0.12),_transparent_35%),linear-gradient(180deg,_#f8fafc_0%,_#eef2f7_100%)]">
         <div className="rounded-2xl border border-white/70 bg-white/80 px-8 py-10 text-center shadow-lg backdrop-blur">
           <div className="mx-auto mb-4 h-10 w-10 animate-pulse rounded-full bg-primary/15" />
-          <p className="text-lg font-semibold text-foreground">Cargando información</p>
-          <p className="mt-1 text-sm text-muted-foreground">Preparando la clínica y sus módulos.</p>
+          <DataLoadState error={dataError} onRetry={retryDataLoad} label="Preparando la clínica..." />
         </div>
       </div>
     )
@@ -39,7 +39,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       <SidebarInset>
         <Header />
         <main className="flex-1 overflow-auto p-4 md:p-6">
-          {children}
+          {dataReady ? children : <DataLoadState error={dataError} onRetry={retryDataLoad} />}
         </main>
       </SidebarInset>
     </SidebarProvider>

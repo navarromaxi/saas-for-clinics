@@ -1,13 +1,15 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useResettableState } from "@/hooks/use-resettable-state"
+
+import { useMemo, useState } from "react"
 import { format } from "date-fns"
 import { es } from "date-fns/locale"
 import { jsPDF } from "jspdf"
 import { FileDown, Plus, ReceiptText, Save, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -48,12 +50,10 @@ const emptyDraft: DraftTreatment = {
 
 export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps) {
   const { clinic, billingPlans, updatePatient, addPayment, payments, branches } = useClinic()
-  const [treatments, setTreatments] = useState(() => normalizeDentalTreatments(patient.dentalTreatments))
+  const [treatments, setTreatments] = useResettableState(JSON.stringify([patient.id, patient.dentalTreatments]), () => normalizeDentalTreatments(patient.dentalTreatments))
   const [draft, setDraft] = useState<DraftTreatment>(emptyDraft)
 
-  useEffect(() => {
-    setTreatments(normalizeDentalTreatments(patient.dentalTreatments))
-  }, [patient.dentalTreatments, patient.id])
+  
 
   const activeBranchId = useMemo(() => branches.find((branch) => branch.isActive)?.id, [branches])
   const treatmentCatalog = useMemo(
@@ -365,16 +365,16 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
     pdf.save(`propuesta-dental-${patientSlug || "paciente"}-${format(new Date(), "yyyyMMdd")}.pdf`)
   }
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const normalized = normalizeDentalTreatments(treatments)
-    updatePatient(patient.id, {
+    await updatePatient(patient.id, {
       clinicId: patient.clinicId,
       dentalTreatments: normalized,
     })
     toast.success("Plan de tratamientos actualizado")
   }
 
-  const handleCreatePayment = (treatmentId: string) => {
+  const handleCreatePayment = async (treatmentId: string) => {
     const treatment = treatments.find((item) => item.id === treatmentId)
     if (!treatment) return
 
@@ -389,7 +389,7 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
     }
 
     const patientName = `${patient.firstName} ${patient.lastName}`.trim()
-    addPayment({
+    await addPayment({
       patientId: patient.id,
       branchId: activeBranchId,
       paymentKind: "individual",
@@ -587,7 +587,7 @@ export function DentalTreatmentPlanner({ patient }: DentalTreatmentPlannerProps)
                     </div>
                     <div className="flex flex-wrap justify-end gap-2">
                       {!linkedPayment ? (
-                        <Button type="button" variant="outline" size="sm" onClick={() => handleCreatePayment(treatment.id)}>
+                        <Button type="button" variant="outline" size="sm" onClick={async () => await handleCreatePayment(treatment.id)}>
                           <ReceiptText className="mr-2 h-4 w-4" />
                           Crear pago pendiente
                         </Button>

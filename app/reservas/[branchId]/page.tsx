@@ -13,24 +13,9 @@ export default async function BranchBookingPage({
 }) {
   const { branchId } = await params
 
+  let branch: Awaited<ReturnType<typeof getPublicBookableBranch>>
   try {
-    const branch = await getPublicBookableBranch(branchId)
-    const publicSlug = getOnlineBookingSlug(branch)
-
-    if (publicSlug && branchId !== publicSlug) {
-      redirect(`/turnos/${publicSlug}`)
-    }
-
-    return (
-      <BranchBookingForm
-        branchId={branch.id}
-        branchName={branch.name}
-        clinicName={branch.clinicName}
-        publicPath={`/turnos/${publicSlug}`}
-        depositAmount={branch.onlineBookingDepositAmount ?? 500}
-        terms={branch.onlineBookingTerms ?? DEFAULT_TERMS}
-      />
-    )
+    branch = await getPublicBookableBranch(branchId)
   } catch (error) {
     return (
       <div className="mx-auto flex min-h-screen max-w-2xl items-center justify-center px-4 py-10">
@@ -43,4 +28,21 @@ export default async function BranchBookingPage({
       </div>
     )
   }
+
+  const publicSlug = getOnlineBookingSlug(branch)
+
+if (publicSlug && branchId !== publicSlug) {
+      redirect(`/turnos/${publicSlug}`)
+    }
+
+return (
+      <BranchBookingForm
+        branchId={branch.id}
+        branchName={branch.name}
+        clinicName={branch.clinicName}
+        publicPath={`/turnos/${publicSlug}`}
+        depositAmount={branch.onlineBookingDepositAmount ?? 500}
+        terms={branch.onlineBookingTerms ?? DEFAULT_TERMS}
+      />
+    )
 }

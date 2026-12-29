@@ -5,7 +5,7 @@ import { Pencil, Plus, Power, PowerOff, Search } from "lucide-react"
 import { toast } from "sonner"
 import { useClinic } from "@/lib/store"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -109,7 +109,7 @@ export function ExerciseTaxonomySettings() {
     setEditingSubcategoryId(null)
   }
 
-  const handleSaveCategory = () => {
+  const handleSaveCategory = async () => {
     const name = categoryForm.name.trim()
     if (!name) {
       toast.error("Ingresa un nombre para la categoria")
@@ -125,13 +125,13 @@ export function ExerciseTaxonomySettings() {
     }
 
     if (editingCategoryId) {
-      updateExerciseCategory(editingCategoryId, {
+      await updateExerciseCategory(editingCategoryId, {
         name,
         isActive: categoryForm.isActive,
       })
       toast.success("Categoria actualizada")
     } else {
-      addExerciseCategory({
+      await addExerciseCategory({
         name,
         isActive: true,
         sortOrder: sortedCategories.length + 1,
@@ -142,7 +142,7 @@ export function ExerciseTaxonomySettings() {
     resetCategoryForm()
   }
 
-  const handleSaveSubcategory = () => {
+  const handleSaveSubcategory = async () => {
     const name = subcategoryForm.name.trim()
     if (!subcategoryForm.categoryId) {
       toast.error("Selecciona una categoria")
@@ -165,7 +165,7 @@ export function ExerciseTaxonomySettings() {
     }
 
     if (editingSubcategoryId) {
-      updateExerciseSubcategory(editingSubcategoryId, {
+      await updateExerciseSubcategory(editingSubcategoryId, {
         categoryId: subcategoryForm.categoryId,
         name,
         isActive: subcategoryForm.isActive,
@@ -173,7 +173,7 @@ export function ExerciseTaxonomySettings() {
       toast.success("Subcategoria actualizada")
     } else {
       const siblings = sortedSubcategories.filter((subcategory) => subcategory.categoryId === subcategoryForm.categoryId)
-      addExerciseSubcategory({
+      await addExerciseSubcategory({
         categoryId: subcategoryForm.categoryId,
         name,
         isActive: true,
@@ -202,13 +202,13 @@ export function ExerciseTaxonomySettings() {
     })
   }
 
-  const toggleCategoryActive = (category: ExerciseCategory) => {
-    updateExerciseCategory(category.id, { isActive: !category.isActive })
+  const toggleCategoryActive = async (category: ExerciseCategory) => {
+    await updateExerciseCategory(category.id, { isActive: !category.isActive })
     toast.success(category.isActive ? "Categoria desactivada" : "Categoria reactivada")
   }
 
-  const toggleSubcategoryActive = (subcategory: ExerciseSubcategory) => {
-    updateExerciseSubcategory(subcategory.id, { isActive: !subcategory.isActive })
+  const toggleSubcategoryActive = async (subcategory: ExerciseSubcategory) => {
+    await updateExerciseSubcategory(subcategory.id, { isActive: !subcategory.isActive })
     toast.success(subcategory.isActive ? "Subcategoria desactivada" : "Subcategoria reactivada")
   }
 
@@ -268,7 +268,7 @@ export function ExerciseTaxonomySettings() {
                     <Pencil className="mr-1.5 h-3.5 w-3.5" />
                     Editar
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => toggleCategoryActive(category)}>
+                  <Button size="sm" variant="outline" onClick={async () => await toggleCategoryActive(category)}>
                     {category.isActive ? <PowerOff className="mr-1.5 h-3.5 w-3.5" /> : <Power className="mr-1.5 h-3.5 w-3.5" />}
                     {category.isActive ? "Desactivar" : "Activar"}
                   </Button>
@@ -363,7 +363,7 @@ export function ExerciseTaxonomySettings() {
                     <Pencil className="mr-1.5 h-3.5 w-3.5" />
                     Editar
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => toggleSubcategoryActive(subcategory)}>
+                  <Button size="sm" variant="outline" onClick={async () => await toggleSubcategoryActive(subcategory)}>
                     {subcategory.isActive ? <PowerOff className="mr-1.5 h-3.5 w-3.5" /> : <Power className="mr-1.5 h-3.5 w-3.5" />}
                     {subcategory.isActive ? "Desactivar" : "Activar"}
                   </Button>

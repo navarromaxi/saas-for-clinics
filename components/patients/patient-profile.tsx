@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowLeft, Phone, Mail, MapPin, Calendar, Paperclip, FileImage, FileText, FileDown, FilePlus2, Eye, Link2 } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Card, CardContent } from "@/components/ui/card"
@@ -95,8 +95,8 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
     return format(parsed, "d MMM yyyy", { locale: es })
   }
 
-  const handleEditSubmit = (data: PatientFormData) => {
-    updatePatient(patient.id, {
+  const handleEditSubmit = async (data: PatientFormData) => {
+    await updatePatient(patient.id, {
       ...data,
       emergencyContact: {
         name: data.emergencyContactName,

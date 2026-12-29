@@ -1,17 +1,18 @@
 "use client"
 
+import { AsyncForm } from "@/components/shared/async-form"
 import { useMemo, useState } from "react"
 import { format } from "date-fns"
 import { Boxes, PackagePlus, Pencil, ToggleLeft, ToggleRight, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { z } from "zod"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { useClinic } from "@/lib/store"
 import type { Supply, SupplyCategory, SupplyMovementType, SupplyUnit } from "@/lib/types"
 import { PageHeader } from "@/components/shared/page-header"
 import { SearchInput } from "@/components/shared/search-input"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -109,6 +110,7 @@ export default function InsumosPage() {
       isActive: true,
     },
   })
+  const watchedsupplyFormIsActive = useWatch({ control: supplyForm.control, name: "isActive" })
 
   const movementForm = useForm<MovementFormData>({
     resolver: zodResolver(movementSchema),
@@ -122,6 +124,7 @@ export default function InsumosPage() {
       date: format(new Date(), "yyyy-MM-dd"),
     },
   })
+  const watchedmovementFormType = useWatch({ control: movementForm.control, name: "type" })
 
   const sortedSupplies = useMemo(() => {
     let result = [...supplies]
@@ -204,7 +207,7 @@ export default function InsumosPage() {
     setMovementFormOpen(true)
   }
 
-  const handleSaveSupply = (data: SupplyFormData) => {
+  const handleSaveSupply = async (data: SupplyFormData) => {
     const normalized = {
       ...data,
       branchId: data.branchId === GENERAL_BRANCH_VALUE ? undefined : data.branchId,
@@ -214,10 +217,10 @@ export default function InsumosPage() {
     }
 
     if (editingSupply) {
-      updateSupply(editingSupply.id, normalized)
+      await updateSupply(editingSupply.id, normalized)
       toast.success("Insumo actualizado")
     } else {
-      addSupply(normalized)
+      await addSupply(normalized)
       toast.success("Insumo creado")
     }
 
@@ -392,7 +395,7 @@ export default function InsumosPage() {
                             <PackagePlus className="h-4 w-4" />
                             <span className="sr-only">Registrar movimiento</span>
                           </Button>
-                          <Button size="icon" variant="ghost" onClick={() => updateSupply(supply.id, { isActive: !supply.isActive })}>
+                          <Button size="icon" variant="ghost" onClick={async () => await updateSupply(supply.id, { isActive: !supply.isActive })}>
                             {supply.isActive ? <ToggleRight className="h-4 w-4" /> : <ToggleLeft className="h-4 w-4" />}
                             <span className="sr-only">Cambiar estado</span>
                           </Button>
@@ -404,8 +407,8 @@ export default function InsumosPage() {
                             size="icon"
                             variant="ghost"
                             className="text-destructive"
-                            onClick={() => {
-                              deleteSupply(supply.id)
+                            onClick={async () => {
+                              await deleteSupply(supply.id)
                               toast.success("Insumo eliminado")
                             }}
                           >
@@ -498,7 +501,7 @@ export default function InsumosPage() {
             <DialogTitle>{editingSupply ? "Editar insumo" : "Nuevo insumo"}</DialogTitle>
           </DialogHeader>
           <Form {...supplyForm}>
-            <form onSubmit={supplyForm.handleSubmit(handleSaveSupply)} className="grid gap-4">
+            <AsyncForm onSubmit={supplyForm.handleSubmit(handleSaveSupply)} className="grid gap-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormField
                   control={supplyForm.control}
@@ -657,7 +660,7 @@ export default function InsumosPage() {
                 <input
                   id="supply-active"
                   type="checkbox"
-                  checked={supplyForm.watch("isActive")}
+                  checked={watchedsupplyFormIsActive}
                   onChange={(event) => supplyForm.setValue("isActive", event.target.checked)}
                 />
               </div>
@@ -669,7 +672,7 @@ export default function InsumosPage() {
                   {editingSupply ? "Guardar cambios" : "Crear insumo"}
                 </Button>
               </div>
-            </form>
+            </AsyncForm>
           </Form>
         </DialogContent>
       </Dialog>
@@ -680,7 +683,7 @@ export default function InsumosPage() {
             <DialogTitle>{movementSupply ? `Movimiento: ${movementSupply.name}` : "Registrar movimiento"}</DialogTitle>
           </DialogHeader>
           <Form {...movementForm}>
-            <form onSubmit={movementForm.handleSubmit(handleSaveMovement)} className="grid gap-4">
+            <AsyncForm onSubmit={movementForm.handleSubmit(handleSaveMovement)} className="grid gap-4">
               <FormField
                 control={movementForm.control}
                 name="supplyId"
@@ -773,7 +776,7 @@ export default function InsumosPage() {
                   name="quantity"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>{movementForm.watch("type") === "ajuste" ? "Nuevo stock" : "Cantidad"}</FormLabel>
+                      <FormLabel>{watchedmovementFormType === "ajuste" ? "Nuevo stock" : "Cantidad"}</FormLabel>
                       <FormControl>
                         <Input type="number" min={0} step="0.01" {...field} />
                       </FormControl>
@@ -814,7 +817,7 @@ export default function InsumosPage() {
                 </Button>
                 <Button type="submit">Guardar movimiento</Button>
               </div>
-            </form>
+            </AsyncForm>
           </Form>
         </DialogContent>
       </Dialog>

@@ -1,5 +1,8 @@
 "use client"
 
+import { useRef, useState } from "react"
+import { toast } from "sonner"
+import { mutationErrorMessage } from "@/lib/mutation-feedback"
 import { format } from "date-fns"
 import { es } from "date-fns/locale"
 import { MoreHorizontal, Trash2, Phone, CalendarPlus } from "lucide-react"
@@ -11,7 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,13 +31,23 @@ import { Clock } from "lucide-react"
 
 interface WaitingListTableProps {
   entries: WaitingListEntry[]
-  onDelete: (id: string) => void
-  onContact: (id: string) => void
-  onAssign: (id: string) => void
+  onDelete: (id: string) => void | Promise<void>
+  onContact: (id: string) => void | Promise<void>
+  onAssign: (id: string) => void | Promise<void>
 }
 
 export function WaitingListTable({ entries, onDelete, onContact, onAssign }: WaitingListTableProps) {
   const { patients } = useClinic()
+  const busy = useRef(false)
+  const [pending, setPending] = useState(false)
+  const runAction = async (action: () => void | Promise<void>) => {
+    if (busy.current) return
+    busy.current = true
+    setPending(true)
+    try { await action() }
+    catch (error) { toast.error(mutationErrorMessage(error)) }
+    finally { busy.current = false; setPending(false) }
+  }
 
   if (entries.length === 0) {
     return (
@@ -109,18 +122,18 @@ export function WaitingListTable({ entries, onDelete, onContact, onAssign }: Wai
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => onContact(entry.id)}>
+                      <DropdownMenuItem disabled={pending} onClick={() => runAction(() => onContact(entry.id))}>
                         <Phone className="mr-2 h-4 w-4" />
                         Marcar contactado
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => onAssign(entry.id)}>
+                      <DropdownMenuItem disabled={pending} onClick={() => runAction(() => onAssign(entry.id))}>
                         <CalendarPlus className="mr-2 h-4 w-4" />
                         Asignar turno
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
                         className="text-destructive"
-                        onClick={() => onDelete(entry.id)}
+                        onClick={async () => await onDelete(entry.id)}
                       >
                         <Trash2 className="mr-2 h-4 w-4" />
                         Eliminar

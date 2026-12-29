@@ -1,12 +1,14 @@
 "use client"
 
+import { useResettableState } from "@/hooks/use-resettable-state"
+
 import { Globe, Link2, Lock } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { getOnlineBookingSlug, normalizeOnlineBookingSlug } from "@/lib/online-booking-slug"
 import { useClinic } from "@/lib/store"
 import { canUseOnlineBooking, getSubscriptionPlanLabel } from "@/lib/subscription"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -38,7 +40,7 @@ export function OnlineBookingSettings() {
   const onlineBookingAvailable = canUseOnlineBooking(clinic.subscriptionPlan)
   const activeBranches = useMemo(() => branches.filter((branch) => branch.isActive), [branches])
   const [selectedBranchId, setSelectedBranchId] = useState(activeBranches[0]?.id ?? "")
-  const [draft, setDraft] = useState<BookingDraft | null>(null)
+
   const publicSiteOrigin = typeof window !== "undefined" ? window.location.origin : "https://www.appsistemaspymes.com"
 
   const selectedBranch = useMemo(
@@ -46,33 +48,19 @@ export function OnlineBookingSettings() {
     [activeBranches, selectedBranchId],
   )
 
-  useEffect(() => {
-    if (!activeBranches.length) {
-      setSelectedBranchId("")
-      return
-    }
+  
 
-    const stillExists = activeBranches.some((branch) => branch.id === selectedBranchId)
-    if (!selectedBranchId || !stillExists) {
-      setSelectedBranchId(activeBranches[0].id)
-    }
-  }, [activeBranches, selectedBranchId])
+  
 
-  useEffect(() => {
-    if (!selectedBranch) {
-      setDraft(null)
-      return
-    }
-
-    setDraft({
-      onlineBookingEnabled: Boolean(selectedBranch.onlineBookingEnabled),
-      onlineBookingDepositAmount: selectedBranch.onlineBookingDepositAmount ?? 500,
-      onlineBookingSlotIntervalMinutes: selectedBranch.onlineBookingSlotIntervalMinutes ?? 30,
-      onlineBookingCapacity: selectedBranch.onlineBookingCapacity ?? 1,
-      onlineBookingTerms: selectedBranch.onlineBookingTerms ?? DEFAULT_TERMS,
-      onlineBookingSlug: selectedBranch.onlineBookingSlug ?? "",
-    })
-  }, [selectedBranch])
+  const initialDraft: BookingDraft | null = selectedBranch ? {
+    onlineBookingEnabled: Boolean(selectedBranch.onlineBookingEnabled),
+    onlineBookingDepositAmount: selectedBranch.onlineBookingDepositAmount ?? 500,
+    onlineBookingSlotIntervalMinutes: selectedBranch.onlineBookingSlotIntervalMinutes ?? 30,
+    onlineBookingCapacity: selectedBranch.onlineBookingCapacity ?? 1,
+    onlineBookingTerms: selectedBranch.onlineBookingTerms ?? DEFAULT_TERMS,
+    onlineBookingSlug: selectedBranch.onlineBookingSlug ?? "",
+  } : null
+  const [draft, setDraft] = useResettableState(JSON.stringify([selectedBranch?.id, initialDraft]), initialDraft)
 
   const normalizedDraftSlug = useMemo(
     () => normalizeOnlineBookingSlug(draft?.onlineBookingSlug ?? ""),
@@ -109,10 +97,10 @@ export function OnlineBookingSettings() {
     )
   }, [draft, normalizedDraftSlug, selectedBranch])
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!selectedBranch || !draft || !hasChanges || conflictingBranch) return
 
-    updateBranch(selectedBranch.id, {
+    await updateBranch(selectedBranch.id, {
       onlineBookingEnabled: draft.onlineBookingEnabled,
       onlineBookingDepositAmount: draft.onlineBookingDepositAmount,
       onlineBookingSlotIntervalMinutes: draft.onlineBookingSlotIntervalMinutes,

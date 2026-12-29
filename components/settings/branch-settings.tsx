@@ -6,7 +6,7 @@ import { toast } from "sonner"
 import { useClinic } from "@/lib/store"
 import { getBranchLimitForPlan, getSubscriptionPlanLabel } from "@/lib/subscription"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
@@ -48,7 +48,7 @@ export function BranchSettings() {
     setOpen(true)
   }
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const trimmedName = name.trim()
     if (!trimmedName) {
       toast.error("Ingresa un nombre para la sucursal")
@@ -56,11 +56,11 @@ export function BranchSettings() {
     }
 
     if (editingBranch) {
-      updateBranch(editingBranch.id, { name: trimmedName })
+      await updateBranch(editingBranch.id, { name: trimmedName })
       toast.success("Sucursal actualizada")
     } else {
       try {
-        addBranch({
+        await addBranch({
           name: trimmedName,
           schedule: clinic.schedule,
           isActive: true,
@@ -133,8 +133,8 @@ export function BranchSettings() {
                 <Button
                   size="icon"
                   variant="ghost"
-                  onClick={() => {
-                    updateBranch(branch.id, { isActive: !branch.isActive })
+                  onClick={async () => {
+                    await updateBranch(branch.id, { isActive: !branch.isActive })
                     toast.success(branch.isActive ? "Sucursal desactivada" : "Sucursal activada")
                   }}
                 >

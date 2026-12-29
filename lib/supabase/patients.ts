@@ -1,3 +1,4 @@
+import { replaceDocuments } from "./replace-documents"
 ﻿import type { Attachment, Patient } from "@/lib/types"
 import { getSupabaseClient } from "./client"
 import type { DentalTreatmentRecord } from "@/lib/types"
@@ -154,68 +155,10 @@ function mapPatientToInsert(
   }
 }
 
-function stripUnsupportedDentalFields(payload: Record<string, unknown>) {
-  delete payload.dental_chief_complaint
-  delete payload.dental_last_visit_date
-  delete payload.dental_hygiene_level
-  delete payload.dental_odontogram
-  delete payload.dental_treatments
-  delete payload.dental_odontogram_summary
-  delete payload.dental_treatment_plan
-  delete payload.dental_observations
-}
 
-async function replacePatientDocuments(clinicId: string, patientId: string, attachments: Attachment[] | undefined) {
-  const supabase = getSupabaseClient() as any
-  const { data: existingDocuments, error: existingError } = await supabase
-    .from("patient_documents")
-    .select("url")
-    .eq("clinic_id", clinicId)
-    .eq("patient_id", patientId)
 
-  if (existingError) throw existingError
-
-  const nextStoragePaths = new Set(
-    (attachments ?? [])
-      .map((att) => att.storagePath || (isStoragePath(att.url) ? att.url : null))
-      .filter((value): value is string => Boolean(value)),
-  )
-
-  const { error: deleteError } = await supabase
-    .from("patient_documents")
-    .delete()
-    .eq("clinic_id", clinicId)
-    .eq("patient_id", patientId)
-
-  if (deleteError) throw deleteError
-
-  if (attachments && attachments.length > 0) {
-    const payload = attachments.map((att) => ({
-      clinic_id: clinicId,
-      patient_id: patientId,
-      name: att.name,
-      type: att.type,
-      url: att.storagePath ?? att.url,
-      uploaded_at: att.uploadedAt || new Date().toISOString().slice(0, 10),
-    }))
-
-    const { error: insertError } = await supabase.from("patient_documents").insert(payload)
-    if (insertError) throw insertError
-  }
-
-  const removedPaths = (existingDocuments ?? [])
-    .map((doc: { url: string }) => doc.url)
-    .filter((path: string) => isStoragePath(path) && !nextStoragePaths.has(path))
-
-  await Promise.all(
-    removedPaths.map(async (path: string) => {
-      try {
-        await deleteDocumentFromStorage(path)
-      } catch (error) {
-        console.error("No se pudo eliminar archivo de Storage", error)
-      }
-    }),
-  )
+async function replacePatientDocuments(clinicId: string, ownerId: string, attachments: Attachment[] = []) {
+  await replaceDocuments("patient_documents", "patient_id", clinicId, ownerId, attachments)
 }
 
 export async function fetchPatientsFromSupabase(clinicId: string): Promise<Patient[]> {
@@ -260,6 +203,7 @@ export async function fetchPatientsPageFromSupabase({
 
   const { data, error, count } = await query
     .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .range(from, to)
 
   if (error) throw error
@@ -291,28 +235,15 @@ export async function fetchPatientByIdFromSupabase(clinicId: string, patientId: 
 export async function createPatientInSupabase(
   clinicId: string,
   patient: Omit<Patient, "id" | "clinicId" | "createdAt" | "updatedAt">,
+  requestId?: string,
 ): Promise<Patient> {
   const supabase = getSupabaseClient() as any
 
-  let { data, error } = await supabase
+  const { data, error } = await supabase
     .from("patients")
-    .insert(mapPatientToInsert(patient, clinicId))
+    .upsert({ ...mapPatientToInsert(patient, clinicId), ...(requestId ? { id: requestId } : {}) })
     .select("*")
     .single()
-
-  if (
-    error &&
-    (String(error.code) === "42703" ||
-      String(error.message ?? "").toLowerCase().includes("contraindications") ||
-      String(error.message ?? "").toLowerCase().includes("dental_"))
-  ) {
-    const fallbackPayload = mapPatientToInsert(patient, clinicId)
-    delete (fallbackPayload as any).contraindications
-    stripUnsupportedDentalFields(fallbackPayload as Record<string, unknown>)
-    const retry = await supabase.from("patients").insert(fallbackPayload).select("*").single()
-    data = retry.data
-    error = retry.error
-  }
 
   if (error || !data) throw error ?? new Error("No se pudo crear paciente")
 
@@ -363,18 +294,8 @@ export async function updatePatientInSupabase(id: string, data: Partial<Patient>
   }
 
   if (Object.keys(payload).length > 0) {
-    let { error } = await supabase.from("patients").update(payload).eq("id", id)
-    if (
-      error &&
-      (String(error.code) === "42703" ||
-        String(error.message ?? "").toLowerCase().includes("contraindications") ||
-        String(error.message ?? "").toLowerCase().includes("dental_"))
-    ) {
-      delete payload.contraindications
-      stripUnsupportedDentalFields(payload)
-      const retry = await supabase.from("patients").update(payload).eq("id", id)
-      error = retry.error
-    }
+    const { error } = await supabase.from("patients").update(payload).eq("id", id)
+
     if (error) throw error
   }
 

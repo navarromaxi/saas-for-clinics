@@ -1,6 +1,8 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useResettableState } from "@/hooks/use-resettable-state"
+
+import { useMemo, useState } from "react"
 import { ClipboardList, Save, Stethoscope } from "lucide-react"
 import { differenceInYears, format, parseISO } from "date-fns"
 import { es } from "date-fns/locale"
@@ -8,7 +10,7 @@ import { toast } from "sonner"
 import { DentalOdontogramField } from "@/components/dental/dental-odontogram-field"
 import { EmptyState } from "@/components/shared/empty-state"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   formatDentalToothRecord,
@@ -37,9 +39,10 @@ function formatSafeDate(value: string) {
 
 export function DentalOdontogramEditor({ patient }: DentalOdontogramEditorProps) {
   const { updatePatient, getPatientDentalConsultations, getPatientPayments } = useClinic()
-  const [records, setRecords] = useState<DentalToothRecord[]>(() => normalizeDentalOdontogram(patient.dentalOdontogram))
+  const recordKey = JSON.stringify([patient.id, patient.dentalOdontogram])
+  const [records, setRecords] = useResettableState<DentalToothRecord[]>(recordKey, () => normalizeDentalOdontogram(patient.dentalOdontogram))
   const [selectedTooth, setSelectedTooth] = useState(DEFAULT_SELECTED_TOOTH)
-  const [noteDraftsByTooth, setNoteDraftsByTooth] = useState<Record<string, string>>({})
+  const [noteDraftsByTooth, setNoteDraftsByTooth] = useResettableState<Record<string, string>>(recordKey, {})
   const patientAge = useMemo(() => {
     try {
       return differenceInYears(new Date(), parseISO(patient.dateOfBirth))
@@ -48,16 +51,11 @@ export function DentalOdontogramEditor({ patient }: DentalOdontogramEditorProps)
     }
   }, [patient.dateOfBirth])
   const supportsChildOdontogram = patientAge < 18
-  const [odontogramMode, setOdontogramMode] = useState<"adult" | "child">(patientAge < 12 ? "child" : "adult")
+  const [odontogramMode, setOdontogramMode] = useResettableState<"adult" | "child">(JSON.stringify([patient.id, patientAge]), patientAge < 12 ? "child" : "adult")
 
-  useEffect(() => {
-    setRecords(normalizeDentalOdontogram(patient.dentalOdontogram))
-    setNoteDraftsByTooth({})
-  }, [patient.dentalOdontogram, patient.id])
+  
 
-  useEffect(() => {
-    setOdontogramMode(patientAge < 12 ? "child" : "adult")
-  }, [patient.id, patientAge])
+  
 
   const originalSerialized = useMemo(
     () => JSON.stringify(normalizeDentalOdontogram(patient.dentalOdontogram)),
@@ -175,7 +173,7 @@ export function DentalOdontogramEditor({ patient }: DentalOdontogramEditorProps)
     [selectedTooth, toothConsultations],
   )
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const normalized = normalizeDentalOdontogram(records).map((record) => {
       const draft = noteDraftsByTooth[record.tooth]?.trim()
       if (!draft) return record
@@ -189,7 +187,7 @@ export function DentalOdontogramEditor({ patient }: DentalOdontogramEditorProps)
       }
     })
 
-    updatePatient(patient.id, {
+    await updatePatient(patient.id, {
       clinicId: patient.clinicId,
       dentalOdontogram: normalized,
       dentalOdontogramSummary: summarizeDentalOdontogram(normalized),

@@ -1,5 +1,6 @@
 "use client"
 
+import { AsyncForm } from "@/components/shared/async-form"
 import { useEffect, useMemo, useState, type ChangeEvent } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -28,7 +29,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Textarea } from "@/components/ui/textarea"
 import { Checkbox } from "@/components/ui/checkbox"
 import { useClinic } from "@/lib/store"
@@ -37,7 +38,7 @@ import { toast } from "sonner"
 import type { Attachment, Payment } from "@/lib/types"
 import { filesToAttachments } from "@/lib/attachments"
 import { isSupabaseConfigured } from "@/lib/supabase/client"
-import { deleteDocumentFromStorage, uploadFilesToStorage } from "@/lib/supabase/storage"
+import { uploadFilesToStorage } from "@/lib/supabase/storage"
 import { buildDentalPaymentDescription } from "@/lib/dental-treatment-payments"
 
 const cardBrandsFromGym = [
@@ -123,7 +124,7 @@ interface PaymentFormProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   paymentToEdit?: Payment | null
-  onSubmit: (data: PaymentFormSubmitData) => void
+  onSubmit: (data: PaymentFormSubmitData) => void | Promise<void>
 }
 
 function mapPaymentMethodToFormMethod(payment?: Payment): PaymentFormData["method"] {
@@ -233,7 +234,7 @@ export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: Pay
     ? sessions.filter((s) => s.patientId === selectedPatientId)
     : []
   const selectedPatient = patients.find((patient) => patient.id === selectedPatientId)
-  const dentalTreatments = selectedPatient?.dentalTreatments ?? []
+  const dentalTreatments = useMemo(() => selectedPatient?.dentalTreatments ?? [], [selectedPatient?.dentalTreatments])
   const existingTreatmentIds = useMemo(() => {
     const currentPaymentId = paymentToEdit?.id
     return new Set(
@@ -306,20 +307,11 @@ export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: Pay
     }
   }
 
-  const removeAttachment = async (id: string) => {
-    const target = attachments.find((attachment) => attachment.id === id)
-    setAttachments((prev) => prev.filter((attachment) => attachment.id !== id))
-
-    if (supabaseEnabled && target?.storagePath) {
-      try {
-        await deleteDocumentFromStorage(target.storagePath)
-      } catch (error) {
-        console.error("No se pudo eliminar comprobante del pago", error)
-      }
-    }
+  const removeAttachment = (id: string) => {
+    setAttachments((prev) => prev.filter((att) => att.id !== id))
   }
 
-  const handleSubmit = (data: PaymentFormData) => {
+  const handleSubmit = async (data: PaymentFormData) => {
     const cardType = data.method === "tarjeta_credito" ? "credito" : data.method === "tarjeta_debito" ? "debito" : undefined
     const normalizedMethod: Payment["method"] =
       cardType
@@ -348,7 +340,7 @@ export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: Pay
           : [],
       attachments,
     }
-    onSubmit(submitData)
+    await onSubmit(submitData)
     form.reset(getDefaultValues(activeBranches[0]?.id))
     setAttachments([])
     setSelectedDentalTreatmentIds([])
@@ -366,7 +358,7 @@ export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: Pay
           <DialogTitle>{paymentToEdit ? "Editar pago" : "Registrar pago"}</DialogTitle>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(handleSubmit, handleError)} className="flex flex-col gap-4">
+          <AsyncForm onSubmit={form.handleSubmit(handleSubmit, handleError)} className="flex flex-col gap-4">
             <FormField
               control={form.control}
               name="paymentKind"
@@ -744,7 +736,7 @@ export function PaymentForm({ open, onOpenChange, paymentToEdit, onSubmit }: Pay
                 {form.formState.isSubmitting ? "Guardando..." : paymentToEdit ? "Guardar cambios" : "Registrar pago"}
               </Button>
             </div>
-          </form>
+          </AsyncForm>
         </Form>
       </DialogContent>
     </Dialog>

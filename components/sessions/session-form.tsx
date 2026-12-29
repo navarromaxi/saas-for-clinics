@@ -1,12 +1,13 @@
 "use client"
 
+import { AsyncForm } from "@/components/shared/async-form"
 import { useEffect, useMemo, useState, type ChangeEvent } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { isValid, parseISO } from "date-fns"
 import { Paperclip, X } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -23,7 +24,7 @@ import { toast } from "sonner"
 import type { Attachment } from "@/lib/types"
 import { filesToAttachments } from "@/lib/attachments"
 import { isSupabaseConfigured } from "@/lib/supabase/client"
-import { deleteDocumentFromStorage, uploadFilesToStorage } from "@/lib/supabase/storage"
+import { uploadFilesToStorage } from "@/lib/supabase/storage"
 import { SessionMeasurementsField } from "@/components/sessions/session-measurements-field"
 import { ProfessionalNameField } from "@/components/professionals/professional-name-field"
 import type { SessionMeasurement } from "@/lib/types"
@@ -72,7 +73,7 @@ type SessionFormData = SessionFormValues & {
 interface SessionFormProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSubmit: (data: SessionFormData) => void
+  onSubmit: (data: SessionFormData) => void | Promise<void>
 }
 
 const truncatePackageLabel = (value: string, maxLength = 36) =>
@@ -254,21 +255,12 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
     }
   }
 
-  const removeAttachment = async (id: string) => {
-    const target = attachments.find((att) => att.id === id)
+  const removeAttachment = (id: string) => {
     setAttachments((prev) => prev.filter((att) => att.id !== id))
-
-    if (supabaseEnabled && target?.storagePath) {
-      try {
-        await deleteDocumentFromStorage(target.storagePath)
-      } catch (error) {
-        console.error("No se pudo eliminar el archivo de Storage", error)
-      }
-    }
   }
 
-  const handleFormSubmit = (data: SessionFormValues) => {
-    onSubmit({
+  const handleFormSubmit = async (data: SessionFormValues) => {
+    await onSubmit({
       ...data,
       professionalName: data.professionalName.trim(),
       exerciseCategoryId: data.exerciseCategoryId || undefined,
@@ -310,7 +302,7 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
         <DialogHeader>
           <DialogTitle>Nueva sesion</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="flex flex-col gap-4">
+        <AsyncForm onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label>Sucursal *</Label>
             <Select value={watch("branchId")} onValueChange={(value) => setValue("branchId", value, { shouldDirty: true, shouldValidate: true })}>
@@ -566,7 +558,7 @@ export function SessionForm({ open, onOpenChange, onSubmit }: SessionFormProps) 
               {isSubmitting ? "Guardando..." : "Registrar sesion"}
             </Button>
           </div>
-        </form>
+        </AsyncForm>
       </DialogContent>
     </Dialog>
   )

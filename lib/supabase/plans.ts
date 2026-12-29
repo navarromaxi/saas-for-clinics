@@ -1,5 +1,14 @@
 import type { BillingPlan } from "@/lib/types"
 import { getSupabaseClient } from "./client"
+import { missingDentalPlans } from "../default-billing-plans"
+
+export async function ensureDentalBillingPlansInSupabase(clinicId: string): Promise<BillingPlan[]> {
+  const plans = await fetchBillingPlansFromSupabase(clinicId)
+  for (const plan of missingDentalPlans(plans)) {
+    plans.push(await createBillingPlanInSupabase(clinicId, plan))
+  }
+  return plans
+}
 
 function isMissingDentalPlanColumnError(error: any): boolean {
   const code = String(error?.code ?? "")

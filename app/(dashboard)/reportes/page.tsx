@@ -1,10 +1,16 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
-import { endOfDay, endOfMonth, format, parseISO, startOfDay, startOfMonth, subMonths } from "date-fns"
+import { useCallback, useMemo, useState } from "react"
+import { endOfMonth, format, parseISO, startOfMonth, subMonths } from "date-fns"
 import { type DateRange } from "react-day-picker"
 import { CalendarIcon } from "lucide-react"
 import { PageHeader } from "@/components/shared/page-header"
+import { useRemoteQuery } from "@/hooks/use-remote-query"
+import { fetchReportData, EMPTY_REPORT } from "@/lib/supabase/reports"
+import { reportDateRange } from "@/lib/report-range"
+import { isSupabaseConfigured } from "@/lib/supabase/client"
+import { DataLoadState } from "@/components/shared/data-load-state"
+import { Input } from "@/components/ui/input"
 import { useClinic } from "@/lib/store"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -58,8 +64,7 @@ const expenseCategoryLabel: Record<string, string> = {
 
 function toMonthName(month: string) {
   const [year, monthNumber] = month.split("-")
-  const date = new Date(Number(year), Number(monthNumber) - 1, 1)
-  return format(date, "MMM yyyy")
+  return format(new Date(Number(year), Number(monthNumber) - 1, 1), "MMM yyyy")
 }
 
 type ReportRange =
@@ -71,58 +76,27 @@ type ReportRange =
   | "personalizado"
 
 export default function ReportesPage() {
-  const { patients, sessions, appointments, payments, expenses, branches } = useClinic()
+  const store = useClinic()
+  const { clinic, branches } = store
   const [selectedRange, setSelectedRange] = useState<ReportRange>("mes_actual")
   const [selectedMonth, setSelectedMonth] = useState(format(new Date(), "yyyy-MM"))
   const [customRange, setCustomRange] = useState<DateRange | undefined>({
     from: startOfMonth(new Date()),
     to: endOfMonth(new Date()),
   })
-  const currentMonth = format(new Date(), "yyyy-MM")
-  const currentYear = format(new Date(), "yyyy")
-  const [visibleRows, setVisibleRows] = useState(DEFAULT_VISIBLE_ROWS)
-
-  const matchesDateFilter = (value: string) => {
-    const parsed = parseISO(value)
-    if (Number.isNaN(parsed.getTime())) return false
-
-    if (selectedRange === "mes_actual") {
-      return value.startsWith(currentMonth)
-    }
-
-    if (selectedRange === "mes_especifico") {
-      return value.startsWith(selectedMonth)
-    }
-
-    if (selectedRange === "anio_actual") {
-      return value.startsWith(currentYear)
-    }
-
-    if (selectedRange === "personalizado") {
-      if (!customRange?.from || !customRange?.to) return true
-      const start = startOfDay(customRange.from)
-      const end = endOfDay(customRange.to)
-      return parsed >= start && parsed <= end
-    }
-
-    const start =
-      selectedRange === "ultimos_6_meses"
-        ? startOfMonth(subMonths(new Date(), 5))
-        : startOfMonth(subMonths(new Date(), 11))
-    const end = endOfMonth(new Date())
-
-    return parsed >= start && parsed <= end
-  }
-
-  const availableMonths = useMemo(() => {
-    const months = new Set<string>()
-    for (const payment of payments) months.add(payment.date.slice(0, 7))
-    for (const expense of expenses) months.add(expense.date.slice(0, 7))
-    for (const session of sessions) months.add(session.date.slice(0, 7))
-    for (const patient of patients) months.add(patient.createdAt.slice(0, 7))
-    if (months.size === 0) months.add(format(new Date(), "yyyy-MM"))
-    return Array.from(months).sort((a, b) => b.localeCompare(a))
-  }, [expenses, patients, payments, sessions])
+  const [rowState, setRowState] = useState({ key: "", rows: DEFAULT_VISIBLE_ROWS })
+  const range = reportDateRange(selectedRange, selectedMonth, customRange)
+  const trendRange = reportDateRange("ultimos_6_meses", selectedMonth, undefined)
+  const { from, to } = range
+  const rangeKey = from + ":" + to
+  const visibleRows = rowState.key === rangeKey ? rowState.rows : DEFAULT_VISIBLE_ROWS
+  const trendFrom = trendRange.from
+  const trendTo = trendRange.to
+  const query = useCallback(() => fetchReportData(clinic.id, { from, to }, { from: trendFrom, to: trendTo }), [clinic.id, from, to, trendFrom, trendTo])
+  const remote = isSupabaseConfigured()
+  const report = useRemoteQuery([clinic.id, from, to, trendFrom, trendTo].join(":"), query, remote)
+  const { patients, sessions, appointments, payments, expenses } = remote ? report.data ?? EMPTY_REPORT : store
+  const matchesDateFilter = useCallback((value: string) => value.slice(0, 10) >= from && value.slice(0, 10) <= to, [from, to])
 
   const metrics = useMemo(() => {
     const monthPayments = payments.filter((item) => matchesDateFilter(item.date) && item.status === "pagado")
@@ -143,7 +117,7 @@ export default function ReportesPage() {
       newPatients: monthPatients.length,
       avgTicket: monthPayments.length > 0 ? income / monthPayments.length : 0,
     }
-  }, [appointments, customRange, expenses, patients, payments, selectedRange, selectedMonth, sessions])
+  }, [appointments, expenses, patients, payments, sessions, matchesDateFilter])
 
   const expensesByCategory = useMemo(() => {
     const summary = new Map<string, number>()
@@ -153,7 +127,7 @@ export default function ReportesPage() {
     return Array.from(summary.entries())
       .map(([category, amount]) => ({ category, amount }))
       .sort((a, b) => b.amount - a.amount)
-  }, [customRange, expenses, selectedRange, selectedMonth])
+  }, [expenses, matchesDateFilter])
 
   const incomeByMethod = useMemo(() => {
     const summary = new Map<string, number>()
@@ -164,7 +138,7 @@ export default function ReportesPage() {
     return Array.from(summary.entries())
       .map(([method, amount]) => ({ method, amount }))
       .sort((a, b) => b.amount - a.amount)
-  }, [customRange, payments, selectedRange, selectedMonth])
+  }, [payments, matchesDateFilter])
 
   const incomeByCardBrand = useMemo(() => {
     const summary = new Map<string, number>()
@@ -184,7 +158,7 @@ export default function ReportesPage() {
     return Array.from(summary.entries())
       .map(([label, amount]) => ({ label, amount }))
       .sort((a, b) => b.amount - a.amount || a.label.localeCompare(b.label))
-  }, [customRange, payments, selectedRange, selectedMonth])
+  }, [payments, matchesDateFilter])
 
   const trend = useMemo(() => {
     const now = new Date()
@@ -239,7 +213,7 @@ export default function ReportesPage() {
         }
       })
       .sort((a, b) => b.income - a.income || a.name.localeCompare(b.name))
-  }, [appointments, branches, customRange, expenses, payments, selectedRange, selectedMonth, sessions])
+  }, [appointments, branches, expenses, payments, sessions, matchesDateFilter])
 
   const pendingPayments = useMemo(() => {
     return payments
@@ -276,15 +250,11 @@ export default function ReportesPage() {
       }))
   }, [branches, matchesDateFilter, patients, payments])
 
-  useEffect(() => {
-    setVisibleRows(DEFAULT_VISIBLE_ROWS)
-  }, [selectedRange, selectedMonth, customRange?.from?.getTime(), customRange?.to?.getTime()])
-
   const handleLoadMore = (key: ReportListKey) => {
-    setVisibleRows((prev) => ({
-      ...prev,
-      [key]: prev[key] + REPORT_PAGE_SIZE,
-    }))
+    setRowState((prev) => {
+      const rows = prev.key === rangeKey ? prev.rows : DEFAULT_VISIBLE_ROWS
+      return { key: rangeKey, rows: { ...rows, [key]: rows[key] + REPORT_PAGE_SIZE } }
+    })
   }
 
   const customRangeLabel =
@@ -312,18 +282,7 @@ export default function ReportesPage() {
             </SelectContent>
           </Select>
           {selectedRange === "mes_especifico" && (
-            <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-              <SelectTrigger className="w-[180px]">
-                <SelectValue placeholder="Seleccionar mes" />
-              </SelectTrigger>
-              <SelectContent>
-                {availableMonths.map((month) => (
-                  <SelectItem key={month} value={month}>
-                    {toMonthName(month)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Input type="month" aria-label="Mes del reporte" className="w-[180px]" value={selectedMonth} onChange={(event) => { if (event.target.value) setSelectedMonth(event.target.value) }} />
           )}
           {selectedRange === "personalizado" && (
             <Popover>
@@ -352,6 +311,7 @@ export default function ReportesPage() {
           )}
         </div>
       </PageHeader>
+      {report.loading || report.error ? <DataLoadState error={report.error} onRetry={report.retry} label="Cargando reporte..." /> : <>
 
       <section className="flex flex-col gap-4">
         <div>
@@ -716,6 +676,7 @@ export default function ReportesPage() {
           ) : null}
         </CardContent>
       </Card>
+      </>}
     </div>
   )
 }

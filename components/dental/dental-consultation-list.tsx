@@ -5,7 +5,7 @@ import { format, parseISO } from "date-fns"
 import { es } from "date-fns/locale"
 import { EmptyState } from "@/components/shared/empty-state"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import {
   Table,
   TableBody,
@@ -20,7 +20,7 @@ import type { DentalConsultation } from "@/lib/types"
 interface DentalConsultationListProps {
   consultations: DentalConsultation[]
   onOpen: (consultation: DentalConsultation) => void
-  onDelete: (id: string) => void
+  onDelete: (id: string) => void | Promise<void>
 }
 
 export function DentalConsultationList({ consultations, onOpen, onDelete }: DentalConsultationListProps) {
@@ -104,9 +104,9 @@ export function DentalConsultationList({ consultations, onOpen, onDelete }: Dent
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                    onClick={(event) => {
+                    onClick={async (event) => {
                       event.stopPropagation()
-                      onDelete(consultation.id)
+                      await onDelete(consultation.id)
                     }}
                   >
                     <Trash2 className="h-4 w-4" />

@@ -1,9 +1,11 @@
 "use client"
 
-import { useState, useMemo, useCallback, useEffect } from "react"
+import { useResettableState } from "@/hooks/use-resettable-state"
+
+import { useState, useMemo, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import { Plus, Printer } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import {
   Select,
   SelectContent,
@@ -21,6 +23,17 @@ import { useClinic } from "@/lib/store"
 import type { Payment } from "@/lib/types"
 import { toast } from "sonner"
 
+  const matchesMethodFilter = (methodFilterValue: string, payment: Payment) => {
+    if (methodFilterValue === "todos") return true
+    if (methodFilterValue === "tarjeta_credito") {
+      return payment.method === "tarjeta" && payment.cardType === "credito"
+    }
+    if (methodFilterValue === "tarjeta_debito") {
+      return payment.method === "tarjeta" && payment.cardType === "debito"
+    }
+    return payment.method === methodFilterValue
+  }
+
 export default function PagosPage() {
   const PAGE_SIZE = 10
   const router = useRouter()
@@ -31,22 +44,14 @@ export default function PagosPage() {
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState<string>("todos")
   const [methodFilter, setMethodFilter] = useState<string>("todos")
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+  const [visibleCount, setVisibleCount] = useResettableState(JSON.stringify([search, statusFilter, methodFilter]), PAGE_SIZE)
+
 
   const handleSearch = useCallback((value: string) => {
     setSearch(value)
   }, [])
 
-  const matchesMethodFilter = (methodFilterValue: string, payment: (typeof payments)[number]) => {
-    if (methodFilterValue === "todos") return true
-    if (methodFilterValue === "tarjeta_credito") {
-      return payment.method === "tarjeta" && payment.cardType === "credito"
-    }
-    if (methodFilterValue === "tarjeta_debito") {
-      return payment.method === "tarjeta" && payment.cardType === "debito"
-    }
-    return payment.method === methodFilterValue
-  }
+
 
   const filtered = useMemo(() => {
     let result = [...payments]
@@ -88,9 +93,7 @@ export default function PagosPage() {
 
   const visiblePayments = filtered.slice(0, visibleCount)
 
-  useEffect(() => {
-    setVisibleCount(PAGE_SIZE)
-  }, [search, statusFilter, methodFilter])
+  
 
   const handleExportPDF = () => {
     window.print()
@@ -175,13 +178,13 @@ export default function PagosPage() {
           if (!open) setEditingPayment(null)
         }}
         paymentToEdit={editingPayment}
-        onSubmit={(data) => {
+        onSubmit={async (data) => {
           if (editingPayment) {
-            updatePayment(editingPayment.id, data)
+            await updatePayment(editingPayment.id, data)
             toast.success("Pago actualizado correctamente")
             return
           }
-          addPayment(data)
+          await addPayment(data)
           toast.success(data.paymentKind === "cuponera" ? "Cuponera registrada correctamente" : "Pago registrado correctamente")
         }}
       />
@@ -192,9 +195,9 @@ export default function PagosPage() {
         title="Eliminar pago"
         description="Esta accion no se puede deshacer. Se eliminara el registro del pago."
         confirmLabel="Eliminar"
-        onConfirm={() => {
+        onConfirm={async () => {
           if (deleteId) {
-            deletePayment(deleteId)
+            await deletePayment(deleteId)
             toast.success("Pago eliminado")
             setDeleteId(null)
           }
@@ -204,3 +207,4 @@ export default function PagosPage() {
     </div>
   )
 }
+

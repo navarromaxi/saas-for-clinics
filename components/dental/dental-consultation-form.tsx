@@ -1,13 +1,17 @@
 "use client"
 
+import { useResettableState } from "@/hooks/use-resettable-state"
+
+import { AsyncForm } from "@/components/shared/async-form"
+
 import { type ReactNode, useEffect, useMemo, useState } from "react"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { format, isValid, parseISO } from "date-fns"
 import { z } from "zod"
 import { DentalOdontogramField } from "@/components/dental/dental-odontogram-field"
 import { ProfessionalNameField } from "@/components/professionals/professional-name-field"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
@@ -148,7 +152,7 @@ function getDefaultValues(
   }
 }
 
-export function DentalConsultationForm({
+function DentalConsultationFormContent({
   open,
   onOpenChange,
   onSubmit,
@@ -163,38 +167,49 @@ export function DentalConsultationForm({
   )
   const activePatients = useMemo(() => patients.filter((patient) => patient.status === "activo"), [patients])
   const [patientSearch, setPatientSearch] = useState("")
-  const [odontogram, setOdontogram] = useState<DentalToothRecord[]>([])
-  const [selectedTooth, setSelectedTooth] = useState("11")
-  const [includeTreatment, setIncludeTreatment] = useState(false)
-  const [includeSupplyConsumption, setIncludeSupplyConsumption] = useState(false)
-  const [chargeNow, setChargeNow] = useState(false)
-  const [treatmentPlanId, setTreatmentPlanId] = useState("")
+  const [includeTreatment, setIncludeTreatment] = useState(Boolean(consultationToEdit?.treatment))
+  const [includeSupplyConsumption, setIncludeSupplyConsumption] = useState(Boolean(consultationToEdit?.suppliesUsed?.length))
+  const [chargeNow, setChargeNow] = useState((consultationToEdit?.paymentSummary?.chargedAmount ?? 0) > 0)
+  const [treatmentPlanId, setTreatmentPlanId] = useState(consultationToEdit?.treatment?.planId ?? "")
   const [treatmentPlanSearch, setTreatmentPlanSearch] = useState("")
-  const [treatmentName, setTreatmentName] = useState("")
-  const [treatmentTooth, setTreatmentTooth] = useState("")
-  const [treatmentAmount, setTreatmentAmount] = useState("")
-  const [treatmentNotes, setTreatmentNotes] = useState("")
-  const [chargedAmount, setChargedAmount] = useState("")
+  const [treatmentName, setTreatmentName] = useState(consultationToEdit?.treatment?.planName ?? "")
+  const [treatmentAmount, setTreatmentAmount] = useState(consultationToEdit?.treatment ? String(consultationToEdit.treatment.amount) : "")
+  const [treatmentNotes, setTreatmentNotes] = useState(consultationToEdit?.treatment?.notes ?? "")
+  const [chargedAmountDraft, setChargedAmount] = useState(consultationToEdit?.paymentSummary ? String(consultationToEdit.paymentSummary.chargedAmount) : "")
+  const chargedAmount = chargeNow ? chargedAmountDraft || treatmentAmount : ""
   const [paymentMethod, setPaymentMethod] = useState<"efectivo" | "transferencia" | "seguro" | "tarjeta_debito" | "tarjeta_credito">("efectivo")
-  const [suppliesUsedDraft, setSuppliesUsedDraft] = useState<DentalConsultationSupplyUsage[]>([])
+  const [suppliesUsedDraft, setSuppliesUsedDraft] = useState<DentalConsultationSupplyUsage[]>(consultationToEdit?.suppliesUsed ?? [])
 
   const {
     register,
     handleSubmit,
     reset,
     setValue,
-    watch,
+    control,
     formState: { errors, isSubmitting },
   } = useForm<DentalConsultationFormValues>({
     resolver: zodResolver(dentalConsultationSchema),
     defaultValues: getDefaultValues(activeBranches[0]?.id, consultationToEdit, initialPatientId),
   })
+  const watchedFormPatientId = useWatch({ control: control, name: "patientId" })
+  const watchedFormBranchId = useWatch({ control: control, name: "branchId" })
+  const watchedFormType = useWatch({ control: control, name: "type" })
+  const watchedFormDate = useWatch({ control: control, name: "date" })
+  const watchedFormProfessionalName = useWatch({ control: control, name: "professionalName" })
 
-  const patientId = watch("patientId")
-  const branchId = watch("branchId")
+  const patientId = watchedFormPatientId
+  const branchId = watchedFormBranchId
   const selectedPatient = useMemo(
     () => patients.find((patient) => patient.id === patientId),
     [patientId, patients],
+  )
+  const [odontogram, setOdontogram] = useResettableState<DentalToothRecord[]>(patientId, () => consultationToEdit
+    ? normalizeDentalOdontogram(consultationToEdit.odontogram)
+    : buildConsultationOdontogramBase(selectedPatient?.dentalOdontogram))
+  const [selectedTooth, setSelectedTooth] = useResettableState(patientId, consultationToEdit?.odontogram[0]?.tooth ?? "")
+  const [treatmentTooth, setTreatmentTooth] = useResettableState(
+    JSON.stringify([consultationToEdit?.id, !consultationToEdit && includeTreatment ? selectedTooth : ""]),
+    consultationToEdit?.treatment?.tooth ?? (includeTreatment ? selectedTooth.trim() : ""),
   )
   const activeTreatmentPlans = useMemo(
     () => billingPlans.filter((plan) => plan.isActive).sort((a, b) => a.name.localeCompare(b.name)),
@@ -217,7 +232,7 @@ export function DentalConsultationForm({
     if (!selectedPatient) return "Sin paciente seleccionado"
     return `${selectedPatient.firstName} ${selectedPatient.lastName}`
   }, [selectedPatient])
-  const consultationType = watch("type")
+  const consultationType = watchedFormType
   const patientConsultations = useMemo(
     () => (selectedPatient ? getPatientDentalConsultations(selectedPatient.id) : []),
     [getPatientDentalConsultations, selectedPatient],
@@ -255,56 +270,13 @@ export function DentalConsultationForm({
     }
   }, [activeBranches, branchId, setValue])
 
-  useEffect(() => {
-    if (!open) return
+  
 
-    const initialPatient = patients.find(
-      (patient) => patient.id === (consultationToEdit?.patientId ?? initialPatientId),
-    )
+  
 
-    reset(getDefaultValues(activeBranches[0]?.id, consultationToEdit, initialPatientId))
-    setPatientSearch("")
-    setOdontogram(
-      consultationToEdit
-        ? normalizeDentalOdontogram(consultationToEdit.odontogram)
-        : buildConsultationOdontogramBase(initialPatient?.dentalOdontogram),
-    )
-    setSelectedTooth(consultationToEdit?.odontogram[0]?.tooth ?? "")
-    setIncludeTreatment(Boolean(consultationToEdit?.treatment))
-    setIncludeSupplyConsumption(Boolean(consultationToEdit?.suppliesUsed?.length))
-    setChargeNow((consultationToEdit?.paymentSummary?.chargedAmount ?? 0) > 0)
-    setTreatmentPlanId(consultationToEdit?.treatment?.planId ?? "")
-    setTreatmentPlanSearch("")
-    setTreatmentName(consultationToEdit?.treatment?.planName ?? "")
-    setTreatmentTooth(consultationToEdit?.treatment?.tooth ?? "")
-    setTreatmentAmount(consultationToEdit?.treatment ? String(consultationToEdit.treatment.amount) : "")
-    setTreatmentNotes(consultationToEdit?.treatment?.notes ?? "")
-    setChargedAmount(consultationToEdit?.paymentSummary ? String(consultationToEdit.paymentSummary.chargedAmount) : "")
-    setPaymentMethod("efectivo")
-    setSuppliesUsedDraft(consultationToEdit?.suppliesUsed ?? [])
-  }, [activeBranches, consultationToEdit, initialPatientId, open, patients, reset])
+  
 
-  useEffect(() => {
-    if (!chargeNow) {
-      setChargedAmount("")
-      return
-    }
-
-    if (!chargedAmount.trim() && treatmentAmount.trim()) {
-      setChargedAmount(treatmentAmount)
-    }
-  }, [chargeNow, chargedAmount, treatmentAmount])
-
-  useEffect(() => {
-    if (!open || consultationToEdit) return
-    setOdontogram(buildConsultationOdontogramBase(selectedPatient?.dentalOdontogram))
-    setSelectedTooth("")
-  }, [consultationToEdit, open, selectedPatient?.dentalOdontogram, selectedPatient?.id])
-
-  useEffect(() => {
-    if (!open || consultationToEdit || !includeTreatment) return
-    setTreatmentTooth(selectedTooth.trim())
-  }, [consultationToEdit, includeTreatment, open, selectedTooth])
+  
 
   const handleSelectTreatmentPlan = (planId: string) => {
     if (planId === "__manual__") {
@@ -477,7 +449,7 @@ export function DentalConsultationForm({
           </p>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="space-y-5 px-6 pb-24 pt-5">
+        <AsyncForm onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="space-y-5 px-6 pb-24 pt-5">
           <section className="rounded-3xl border border-teal-100 bg-[radial-gradient(circle_at_top_left,rgba(45,212,191,0.18),transparent_35%),linear-gradient(135deg,rgba(255,255,255,0.98),rgba(240,253,250,0.95))] p-5 shadow-sm shadow-teal-100/70">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-2">
@@ -488,7 +460,7 @@ export function DentalConsultationForm({
                   <h2 className="text-lg font-semibold text-slate-950">{selectedPatientLabel}</h2>
                   <p className="text-sm text-slate-500">
                     {selectedPatient
-                      ? `${watch("date") || "Sin fecha"} · ${consultationType?.trim() || "Tipo sin definir"}${selectedTooth ? ` · Pieza activa ${selectedTooth}` : ""}`
+                      ? `${watchedFormDate || "Sin fecha"} · ${consultationType?.trim() || "Tipo sin definir"}${selectedTooth ? ` · Pieza activa ${selectedTooth}` : ""}`
                       : "Selecciona un paciente para empezar la carga."}
                   </p>
                 </div>
@@ -576,7 +548,7 @@ export function DentalConsultationForm({
 
             <div className="mt-4 grid gap-4 md:grid-cols-2">
               <ProfessionalNameField
-                value={watch("professionalName")}
+                value={watchedFormProfessionalName}
                 onChange={(value) => setValue("professionalName", value, { shouldDirty: true, shouldValidate: true })}
                 label="Profesional que atiende"
                 inputId="dentalConsultationProfessionalName"
@@ -779,7 +751,7 @@ export function DentalConsultationForm({
                   </div>
 
                   <label className="flex items-center gap-3 rounded-2xl border border-dashed border-emerald-300 bg-emerald-50/60 px-4 py-3">
-                    <Checkbox checked={chargeNow} onCheckedChange={(checked) => setChargeNow(checked === true)} />
+                    <Checkbox checked={chargeNow} onCheckedChange={(checked) => { setChargeNow(checked === true); setChargedAmount(checked === true ? treatmentAmount : "") }} />
                     <div>
                       <p className="text-sm font-semibold">Cobrado en esta consulta</p>
                       <p className="text-xs text-muted-foreground">
@@ -942,8 +914,13 @@ export function DentalConsultationForm({
               </div>
             </div>
           </div>
-        </form>
+        </AsyncForm>
       </DialogContent>
     </Dialog>
   )
+}
+
+export function DentalConsultationForm(props: DentalConsultationFormProps) {
+  if (!props.open) return null
+  return <DentalConsultationFormContent key={props.consultationToEdit?.id ?? props.initialPatientId ?? "new"} {...props} />
 }

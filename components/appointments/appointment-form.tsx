@@ -1,11 +1,14 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
-import { useForm } from "react-hook-form"
+import Image from "next/image"
+
+import { AsyncForm } from "@/components/shared/async-form"
+import { useMemo, useState } from "react"
+import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { isValid, parseISO } from "date-fns"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -114,7 +117,7 @@ interface AppointmentFormProps {
   onDelete?: () => void | Promise<void>
 }
 
-export function AppointmentForm({
+function AppointmentFormContent({
   open,
   onOpenChange,
   appointment,
@@ -176,7 +179,7 @@ export function AppointmentForm({
     register,
     handleSubmit,
     setValue,
-    watch,
+    control,
     reset,
     formState: { errors, isSubmitting },
   } = useForm<AppointmentFormData>({
@@ -191,12 +194,18 @@ export function AppointmentForm({
       professionalName: appointment?.professionalName ?? "",
       date: appointment?.date ?? defaultDate ?? "",
       startTime: appointment?.startTime ?? defaultTime ?? "",
-      endTime: appointment?.endTime ?? "",
+      endTime: appointment?.endTime ?? (defaultTime ? addMinutesToTime(defaultTime, 60) : ""),
       type: appointment?.type ?? defaultSessionType,
       status: appointment?.status ?? "programado",
       notes: appointment?.notes ?? "",
     },
   })
+  const watchedFormPatientId = useWatch({ control: control, name: "patientId" })
+  const watchedFormBookingSource = useWatch({ control: control, name: "bookingSource" })
+  const watchedFormStatus = useWatch({ control: control, name: "status" })
+  const watchedFormBranchId = useWatch({ control: control, name: "branchId" })
+  const watchedFormProfessionalName = useWatch({ control: control, name: "professionalName" })
+  const watchedFormType = useWatch({ control: control, name: "type" })
 
   const getScheduleWarning = (data: AppointmentFormData) => {
     const branch = selectableBranches.find((item) => item.id === data.branchId)
@@ -252,49 +261,12 @@ export function AppointmentForm({
     toast.error("Corrige los campos obligatorios del turno")
   }
 
-  const patientId = watch("patientId")
-  const bookingSource = watch("bookingSource")
-  const status = watch("status")
-  const startTime = watch("startTime")
+  const patientId = watchedFormPatientId
+  const bookingSource = watchedFormBookingSource
+  const status = watchedFormStatus
   const isOnlineRequest = bookingSource === "online"
   const isGuestAppointment = !patientId
 
-  useEffect(() => {
-    if (!open) return
-
-    reset({
-      branchId: appointment?.branchId ?? currentBranchId ?? defaultBranchId,
-      patientId: appointment?.patientId ?? "",
-      bookingSource: appointment?.bookingSource ?? "manual",
-      requesterFirstName: appointment?.requesterFirstName ?? "",
-      requesterLastName: appointment?.requesterLastName ?? "",
-      requesterPhone: appointment?.requesterPhone ?? "",
-      professionalName: appointment?.professionalName ?? "",
-      date: appointment?.date ?? defaultDate ?? "",
-      startTime: appointment?.startTime ?? defaultTime ?? "",
-      endTime: appointment?.endTime ?? (appointment?.startTime ?? defaultTime ? addMinutesToTime(appointment?.startTime ?? defaultTime ?? "", 60) : ""),
-      type: appointment?.type ?? defaultSessionType,
-      status: appointment?.status ?? "programado",
-      notes: appointment?.notes ?? "",
-    })
-    setPatientSearch("")
-  }, [appointment, currentBranchId, defaultBranchId, defaultDate, defaultSessionType, defaultTime, open, reset])
-
-  useEffect(() => {
-    if (!open) {
-      setScheduleWarningOpen(false)
-      setPendingData(null)
-      setScheduleWarningMessage("")
-    }
-  }, [open])
-
-  useEffect(() => {
-    if (!startTime) {
-      setValue("endTime", "", { shouldDirty: true, shouldValidate: true })
-      return
-    }
-    setValue("endTime", addMinutesToTime(startTime, 60), { shouldDirty: true, shouldValidate: true })
-  }, [setValue, startTime])
 
   return (
     <>
@@ -308,11 +280,11 @@ export function AppointmentForm({
                 : "Completa los datos para registrar un nuevo turno en la agenda."}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="flex flex-col gap-4">
+          <AsyncForm onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="flex flex-col gap-4">
           <input type="hidden" {...register("bookingSource")} />
           <div className="flex flex-col gap-1.5">
             <Label>Sucursal *</Label>
-            <Select value={watch("branchId")} onValueChange={(value) => setValue("branchId", value, { shouldDirty: true, shouldValidate: true })}>
+            <Select value={watchedFormBranchId} onValueChange={(value) => setValue("branchId", value, { shouldDirty: true, shouldValidate: true })}>
               <SelectTrigger>
                 <SelectValue placeholder="Seleccionar sucursal" />
               </SelectTrigger>
@@ -381,7 +353,7 @@ export function AppointmentForm({
           ) : null}
 
           <ProfessionalNameField
-            value={watch("professionalName")}
+            value={watchedFormProfessionalName}
             onChange={(value) => setValue("professionalName", value, { shouldDirty: true, shouldValidate: true })}
             inputId="professionalName"
             label="Profesional que atiende"
@@ -396,7 +368,7 @@ export function AppointmentForm({
             </div>
             <div className="flex flex-col gap-1.5">
               <Label>Tipo</Label>
-              <Select value={watch("type")} onValueChange={(v) => setValue("type", v, { shouldDirty: true, shouldValidate: true })}>
+              <Select value={watchedFormType} onValueChange={(v) => setValue("type", v, { shouldDirty: true, shouldValidate: true })}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -414,7 +386,7 @@ export function AppointmentForm({
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-1.5">
               <Label>Hora inicio *</Label>
-              <Input type="time" {...register("startTime")} />
+              <Input type="time" {...register("startTime", { onChange: (event) => { const time = event.target.value; setValue("endTime", time ? addMinutesToTime(time, 60) : "", { shouldDirty: true, shouldValidate: true }) } })} />
               {errors.startTime && <p className="text-xs text-destructive">{errors.startTime.message}</p>}
             </div>
             <div className="flex flex-col gap-1.5">
@@ -462,7 +434,7 @@ export function AppointmentForm({
                 Ver comprobante
               </a>
               {appointment.reservationReceipt.type === "image" ? (
-                <img
+                <Image unoptimized width={480} height={320}
                   src={appointment.reservationReceipt.url}
                   alt={appointment.reservationReceipt.name}
                   className="mt-3 max-h-48 rounded-md border object-contain"
@@ -473,7 +445,7 @@ export function AppointmentForm({
 
             <div className="sticky bottom-0 z-10 flex justify-end gap-2 border-t bg-background/95 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
               {appointment && onDelete && (
-                <Button type="button" variant="destructive" onClick={() => void onDelete?.()} disabled={isSubmitting}>
+                <Button type="button" variant="destructive" onClick={async () => void await onDelete?.()} disabled={isSubmitting}>
                   Eliminar turno
                 </Button>
               )}
@@ -484,7 +456,7 @@ export function AppointmentForm({
                 {isSubmitting ? "Guardando..." : appointment ? "Guardar" : "Crear turno"}
               </Button>
             </div>
-          </form>
+          </AsyncForm>
         </DialogContent>
       </Dialog>
       <ConfirmDialog
@@ -494,10 +466,15 @@ export function AppointmentForm({
         description={`${scheduleWarningMessage} Puedes guardarlo igual si quieres continuar.`}
         confirmLabel="Guardar igual"
         cancelLabel="Volver"
-        onConfirm={() => {
-            if (pendingData) void submitAppointment(pendingData)
+        onConfirm={async () => {
+            if (pendingData) void await submitAppointment(pendingData)
           }}
         />
     </>
   )
+}
+
+export function AppointmentForm(props: AppointmentFormProps) {
+  if (!props.open) return null
+  return <AppointmentFormContent key={props.appointment?.id ?? "new"} {...props} />
 }

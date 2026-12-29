@@ -1,7 +1,8 @@
 "use client"
 
+import { AsyncForm } from "@/components/shared/async-form"
 import { useMemo } from "react"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import {
@@ -26,7 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Textarea } from "@/components/ui/textarea"
 import { useClinic } from "@/lib/store"
 import type { Exercise } from "@/lib/types"
@@ -55,7 +56,7 @@ interface ExerciseFormProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   initialExercise?: Exercise | null
-  onSubmit: (data: ExerciseSubmitData) => void
+  onSubmit: (data: ExerciseSubmitData) => void | Promise<void>
 }
 
 export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: ExerciseFormProps) {
@@ -75,8 +76,9 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
       videoUrl: "",
     },
   })
+  const watchedformCategory = useWatch({ control: form.control, name: "category" })
 
-  const selectedCategory = form.watch("category")
+  const selectedCategory = watchedformCategory
 
   const categoryOptions = useMemo(() => {
     const activeCategories = exerciseCategories
@@ -139,8 +141,8 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
     return matchingSubcategories
   }, [exerciseSubcategories, form, initialExercise, selectedCategoryRecord])
 
-  const handleSubmit = (data: ExerciseFormData) => {
-    onSubmit({
+  const handleSubmit = async (data: ExerciseFormData) => {
+    await onSubmit({
       name: data.name,
       description: data.description,
       detail: data.detail || "",
@@ -204,7 +206,7 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
           <DialogTitle>{initialExercise ? "Editar ejercicio" : "Nuevo ejercicio"}</DialogTitle>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(handleSubmit)} className="flex flex-col gap-4">
+          <AsyncForm onSubmit={form.handleSubmit(handleSubmit)} className="flex flex-col gap-4">
             <FormField
               control={form.control}
               name="name"
@@ -401,7 +403,7 @@ export function ExerciseForm({ open, onOpenChange, initialExercise, onSubmit }: 
               </Button>
               <Button type="submit">{initialExercise ? "Guardar cambios" : "Guardar ejercicio"}</Button>
             </div>
-          </form>
+          </AsyncForm>
         </Form>
       </DialogContent>
     </Dialog>

@@ -1,12 +1,13 @@
 "use client"
 
+import { AsyncForm } from "@/components/shared/async-form"
 import { useState, type ChangeEvent } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { differenceInYears, isValid, parseISO } from "date-fns"
 import { Paperclip, X } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -17,7 +18,7 @@ import type { Attachment, Patient } from "@/lib/types"
 import { filesToAttachments } from "@/lib/attachments"
 import { useClinic } from "@/lib/store"
 import { isSupabaseConfigured } from "@/lib/supabase/client"
-import { deleteDocumentFromStorage, uploadFilesToStorage } from "@/lib/supabase/storage"
+import { uploadFilesToStorage } from "@/lib/supabase/storage"
 
 const patientSchema = z.object({
   cedula: z.string().min(6, "La cedula debe tener al menos 6 digitos"),
@@ -82,7 +83,7 @@ type PatientFormData = Omit<PatientFormValues, "dentalHygieneLevel"> & {
 
 interface PatientFormProps {
   patient?: Patient
-  onSubmit: (data: PatientFormData) => void
+  onSubmit: (data: PatientFormData) => void | Promise<void>
   onCancel: () => void
   isLoading?: boolean
 }
@@ -156,21 +157,12 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
     }
   }
 
-  const removeAttachment = async (id: string) => {
-    const target = attachments.find((att) => att.id === id)
+  const removeAttachment = (id: string) => {
     setAttachments((prev) => prev.filter((att) => att.id !== id))
-
-    if (supabaseEnabled && target?.storagePath) {
-      try {
-        await deleteDocumentFromStorage(target.storagePath)
-      } catch (error) {
-        console.error("No se pudo eliminar el archivo de Storage", error)
-      }
-    }
   }
 
-  const handleFormSubmit = (data: PatientFormValues) => {
-    onSubmit({
+  const handleFormSubmit = async (data: PatientFormValues) => {
+    await onSubmit({
       ...data,
       dentalHygieneLevel: data.dentalHygieneLevel || undefined,
       attachments,
@@ -182,7 +174,7 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
   }
 
   return (
-    <form onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="flex flex-col gap-6">
+    <AsyncForm onSubmit={handleSubmit(handleFormSubmit, handleFormError)} className="flex flex-col gap-6">
       <Card>
         <CardHeader><CardTitle className="text-base">Datos personales</CardTitle></CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
@@ -396,7 +388,7 @@ export function PatientForm({ patient, onSubmit, onCancel, isLoading }: PatientF
           {isSubmitting || isLoading ? "Guardando..." : patient ? "Guardar cambios" : "Crear paciente"}
         </Button>
       </div>
-    </form>
+    </AsyncForm>
   )
 }
 

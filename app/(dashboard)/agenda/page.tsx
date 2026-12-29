@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { CalendarSync, CheckCircle2, Clock3, Link2Off, MapPin, Plus, RefreshCw, Sparkles } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import {
   Select,
   SelectContent,
@@ -16,6 +16,9 @@ import { PageHeader } from "@/components/shared/page-header"
 import { CalendarView } from "@/components/appointments/calendar-view"
 import { AppointmentForm } from "@/components/appointments/appointment-form"
 import { PendingRequestsDialog } from "@/components/appointments/pending-requests-dialog"
+import { useAppointmentsQuery } from "@/hooks/use-appointments-query"
+import { fetchAppointmentsFromSupabase } from "@/lib/supabase/appointments"
+import { DataLoadState } from "@/components/shared/data-load-state"
 import { useClinic } from "@/lib/store"
 import { canUseOnlineBooking } from "@/lib/subscription"
 import { toast } from "sonner"
@@ -91,7 +94,7 @@ function buildLocalDateTime(date: string, time: string) {
 }
 
 export default function AgendaPage() {
-  const { clinic, addAppointment, updateAppointment, deleteAppointment, branches, patients, appointments, updateBranch } = useClinic()
+  const { clinic, addAppointment, updateAppointment, deleteAppointment, branches, patients, updateBranch } = useClinic()
   const specialty = getClinicSpecialtyConfig(clinic.clinicType)
   const activeBranches = useMemo(() => branches.filter((branch) => branch.isActive), [branches])
   const [formOpen, setFormOpen] = useState(false)
@@ -107,12 +110,7 @@ export default function AgendaPage() {
     () => activeBranches.find((branch) => branch.id === selectedBranchId) ?? null,
     [activeBranches, selectedBranchId],
   )
-  const pendingAppointments = useMemo(
-    () => appointments
-      .filter((appointment) => appointment.status === "pendiente_confirmacion")
-      .sort((a, b) => `${a.date}-${a.startTime}`.localeCompare(`${b.date}-${b.startTime}`)),
-    [appointments],
-  )
+  const { appointments: pendingAppointments, loading: pendingLoading, error: pendingError, retry: retryPending } = useAppointmentsQuery({ status: "pendiente_confirmacion" })
   const pendingCount = pendingAppointments.length
   const canManageOnlineRequests = canUseOnlineBooking(clinic.subscriptionPlan)
 
@@ -215,7 +213,7 @@ export default function AgendaPage() {
       })
 
       setGoogleCalendars(result.calendars)
-      updateBranch(selectedBranch.id, {
+      await updateBranch(selectedBranch.id, {
         googleCalendarConnected: true,
         googleCalendarId: result.selectedCalendarId ?? undefined,
         googleCalendarSummary: result.selectedCalendarSummary ?? undefined,
@@ -237,7 +235,7 @@ export default function AgendaPage() {
         method: "DELETE",
       })
       setGoogleCalendars([])
-      updateBranch(selectedBranch.id, {
+      await updateBranch(selectedBranch.id, {
         googleCalendarConnected: false,
         googleCalendarId: undefined,
         googleCalendarSummary: undefined,
@@ -262,7 +260,7 @@ export default function AgendaPage() {
         },
       )
 
-      updateBranch(selectedBranch.id, {
+      await updateBranch(selectedBranch.id, {
         googleCalendarConnected: true,
         googleCalendarId: result.calendarId,
         googleCalendarSummary: result.calendarSummary,
@@ -284,14 +282,13 @@ export default function AgendaPage() {
       return
     }
 
-    const branchAppointments = appointments.filter((appointment) => appointment.branchId === selectedBranch.id)
-    if (branchAppointments.length === 0) {
-      toast.error("No hay turnos en esta sucursal para sincronizar")
-      return
-    }
-
     setGoogleLoading(true)
     try {
+      const branchAppointments = await fetchAppointmentsFromSupabase(clinic.id, { branchId: selectedBranch.id })
+      if (branchAppointments.length === 0) {
+        toast.error("No hay turnos en esta sucursal para sincronizar")
+        return
+      }
       const result = await authorizedJsonFetch<BackfillResponse>(
         `/api/google-calendar/branches/${selectedBranch.id}/backfill`,
         {
@@ -308,12 +305,12 @@ export default function AgendaPage() {
         },
       )
 
-      result.updatedAppointments.forEach((appointment) => {
-        updateAppointment(appointment.appointmentId, {
+      await Promise.all(result.updatedAppointments.map(async (appointment) => {
+        await updateAppointment(appointment.appointmentId, {
           googleCalendarId: appointment.googleCalendarId ?? undefined,
           googleEventId: appointment.googleEventId ?? undefined,
         })
-      })
+      }))
 
       toast.success(
         result.syncedCount > 0
@@ -375,7 +372,7 @@ export default function AgendaPage() {
     })
 
     if (result.synced) {
-      updateAppointment(appointment.id, {
+      await updateAppointment(appointment.id, {
         googleCalendarId: result.googleCalendarId ?? undefined,
         googleEventId: result.googleEventId ?? undefined,
       })
@@ -401,7 +398,7 @@ export default function AgendaPage() {
 
   const handleSubmit = async (data: AppointmentFormInput) => {
     if (editingAppointment) {
-      updateAppointment(editingAppointment.id, data)
+      await updateAppointment(editingAppointment.id, data)
       const nextAppointment: Appointment = { ...editingAppointment, ...data }
       const branchChanged = editingAppointment.branchId !== nextAppointment.branchId
 
@@ -412,7 +409,7 @@ export default function AgendaPage() {
         } else if (nextAppointment.status === "pendiente_confirmacion") {
           if (editingAppointment.googleCalendarId && editingAppointment.googleEventId) {
             await syncAppointmentToGoogle(editingAppointment, "delete", true)
-            updateAppointment(editingAppointment.id, {
+            await updateAppointment(editingAppointment.id, {
               googleCalendarId: undefined,
               googleEventId: undefined,
             })
@@ -421,7 +418,7 @@ export default function AgendaPage() {
         } else {
           if (branchChanged && editingAppointment.googleCalendarId && editingAppointment.googleEventId) {
             await syncAppointmentToGoogle(editingAppointment, "delete", true)
-            updateAppointment(editingAppointment.id, {
+            await updateAppointment(editingAppointment.id, {
               googleCalendarId: undefined,
               googleEventId: undefined,
             })
@@ -443,8 +440,8 @@ export default function AgendaPage() {
       return
     }
 
+    const appointment = await addAppointment(data)
     try {
-      const appointment = await addAppointment(data)
       if (appointment.status === "pendiente_confirmacion") {
         toast.success("Solicitud pendiente creada")
         return
@@ -453,7 +450,7 @@ export default function AgendaPage() {
       const result = await syncAppointmentToGoogle(appointment, "upsert")
       toast.success(result === "synced" ? "Turno creado y sincronizado con Google" : "Turno creado")
     } catch (error) {
-      toast.error(getGoogleCalendarUserErrorMessage(error, "No se pudo crear el turno"))
+      toast.error(getGoogleCalendarUserErrorMessage(error, "Turno creado, pero no se pudo sincronizar con Google"))
     }
   }
 
@@ -464,7 +461,7 @@ export default function AgendaPage() {
 
     try {
       const result = await syncAppointmentToGoogle(appointment, "delete")
-      deleteAppointment(appointment.id)
+      await deleteAppointment(appointment.id)
       setFormOpen(false)
       setEditingAppointment(undefined)
       toast.success(
@@ -486,7 +483,7 @@ export default function AgendaPage() {
   }
 
   const handleApprovePendingAppointment = async (appointment: Appointment) => {
-    updateAppointment(appointment.id, {
+    await updateAppointment(appointment.id, {
       status: "programado",
       approvedAt: new Date().toISOString(),
     })
@@ -508,7 +505,7 @@ export default function AgendaPage() {
   }
 
   const handleRejectPendingAppointment = async (appointment: Appointment) => {
-    deleteAppointment(appointment.id)
+    await deleteAppointment(appointment.id)
     toast.success("Solicitud rechazada y cupo liberado")
   }
 
@@ -526,7 +523,7 @@ export default function AgendaPage() {
           <Button variant="outline" onClick={() => setPendingDialogOpen(true)} className="relative">
             <Clock3 className="mr-2 h-4 w-4" />
             Solicitudes pendientes
-            {pendingCount > 0 ? (
+            {pendingLoading ? <span className="text-xs">Cargando...</span> : pendingCount > 0 ? (
               <span className="ml-2 rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
                 {pendingCount}
               </span>
@@ -627,12 +624,12 @@ export default function AgendaPage() {
             ) : (
               <div className="space-y-3">
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" size="sm" onClick={() => void handleConnectGoogle()} disabled={googleLoading || !selectedBranch}>
+                  <Button type="button" size="sm" onClick={async () => void await handleConnectGoogle()} disabled={googleLoading || !selectedBranch}>
                     {googleLoading ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <CalendarSync className="mr-2 h-4 w-4" />}
                     {selectedBranch?.googleCalendarConnected ? "Reconectar Google" : "Conectar Google"}
                   </Button>
                   {selectedBranch?.googleCalendarConnected ? (
-                    <Button type="button" size="sm" variant="outline" onClick={() => void handleDisconnectGoogle()} disabled={googleLoading}>
+                    <Button type="button" size="sm" variant="outline" onClick={async () => void await handleDisconnectGoogle()} disabled={googleLoading}>
                       <Link2Off className="mr-2 h-4 w-4" />
                       Desconectar
                     </Button>
@@ -665,6 +662,7 @@ export default function AgendaPage() {
         </Card>
       </div>
 
+      {pendingError && <DataLoadState error={pendingError} onRetry={retryPending} />}
       <CalendarView
         branchId={selectedBranchId}
         onSelectSlot={handleSelectSlot}
@@ -693,8 +691,8 @@ export default function AgendaPage() {
           appointments={pendingAppointments}
           patients={patients}
           branches={branches}
-          onApprove={(appointment) => void handleApprovePendingAppointment(appointment)}
-          onReject={(appointment) => void handleRejectPendingAppointment(appointment)}
+          onApprove={async (appointment) => void await handleApprovePendingAppointment(appointment)}
+          onReject={async (appointment) => void await handleRejectPendingAppointment(appointment)}
           onEdit={handleOpenPendingAppointment}
         />
       ) : null}

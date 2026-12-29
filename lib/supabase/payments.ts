@@ -2,7 +2,7 @@ import type { Attachment, Payment } from "@/lib/types"
 import { getSupabaseClient } from "./client"
 import { deleteDocumentFromStorage, getSignedDocumentUrl, isStoragePath } from "./storage"
 
-type PaymentRow = {
+export type PaymentRow = {
   id: string
   clinic_id: string
   branch_id: string | null
@@ -42,7 +42,7 @@ async function resolvePaymentAttachments(rawAttachments: Attachment[] | null | u
   )
 }
 
-async function mapPaymentRow(row: PaymentRow): Promise<Payment> {
+export async function mapPaymentRow(row: PaymentRow, includeAttachments = true): Promise<Payment> {
   return {
     id: row.id,
     clinicId: row.clinic_id,
@@ -61,7 +61,7 @@ async function mapPaymentRow(row: PaymentRow): Promise<Payment> {
     status: row.status,
     date: row.date,
     description: row.description ?? "",
-    attachments: await resolvePaymentAttachments(row.attachments),
+    attachments: includeAttachments ? await resolvePaymentAttachments(row.attachments) : [],
   }
 }
 
@@ -76,33 +76,7 @@ function normalizeSessionId(value: string | undefined): string | null {
   return isUuid(trimmed) ? trimmed : null
 }
 
-function isMissingCardTypeColumnError(error: any): boolean {
-  const code = String(error?.code ?? "")
-  const details = String(error?.details ?? "").toLowerCase()
-  const message = String(error?.message ?? "").toLowerCase()
-  return (
-    code === "42703" ||
-    code === "PGRST204" ||
-    details.includes("card_type") ||
-    message.includes("card_type") ||
-    details.includes("card_brand") ||
-    message.includes("card_brand") ||
-    details.includes("payment_kind") ||
-    message.includes("payment_kind") ||
-    details.includes("account_name") ||
-    message.includes("account_name") ||
-    details.includes("package_sessions_total") ||
-    message.includes("package_sessions_total") ||
-    details.includes("linked_session_ids") ||
-    message.includes("linked_session_ids") ||
-    details.includes("dental_treatment_ids") ||
-    message.includes("dental_treatment_ids") ||
-      details.includes("branch_id") ||
-      message.includes("branch_id") ||
-      details.includes("attachments") ||
-      message.includes("attachments")
-  )
-}
+
 
 function serializeAttachments(attachments: Attachment[] | undefined): Attachment[] {
   return (attachments ?? []).map((attachment) => ({
@@ -148,28 +122,14 @@ export async function fetchPaymentsFromSupabase(clinicId: string): Promise<Payme
 export async function createPaymentInSupabase(
   clinicId: string,
   payment: Omit<Payment, "id" | "clinicId">,
+  requestId?: string,
 ): Promise<Payment> {
   const supabase = getSupabaseClient() as any
-  let { data, error } = await supabase
+  const { data, error } = await supabase
     .from("payments")
-    .insert(mapPaymentToInsert(clinicId, payment))
+    .upsert({ ...mapPaymentToInsert(clinicId, payment), ...(requestId ? { id: requestId } : {}) })
     .select("*")
     .single()
-
-  if (error && isMissingCardTypeColumnError(error)) {
-    const fallbackPayload = mapPaymentToInsert(clinicId, payment)
-    delete (fallbackPayload as any).card_type
-    delete (fallbackPayload as any).card_brand
-    delete (fallbackPayload as any).payment_kind
-    delete (fallbackPayload as any).account_name
-    delete (fallbackPayload as any).package_sessions_total
-    delete (fallbackPayload as any).linked_session_ids
-    delete (fallbackPayload as any).dental_treatment_ids
-    delete (fallbackPayload as any).branch_id
-    const retry = await supabase.from("payments").insert(fallbackPayload).select("*").single()
-    data = retry.data
-    error = retry.error
-  }
 
   if (error || !data) throw error ?? new Error("No se pudo crear pago")
   return mapPaymentRow(data as PaymentRow)
@@ -203,30 +163,8 @@ export async function updatePaymentInSupabase(id: string, data: Partial<Payment>
 
   if (Object.keys(payload).length === 0) return
 
-  let { error } = await supabase.from("payments").update(payload).eq("id", id)
-  if (
-    error &&
-    isMissingCardTypeColumnError(error) &&
-    ("card_type" in payload ||
-      "card_brand" in payload ||
-      "payment_kind" in payload ||
-      "account_name" in payload ||
-      "package_sessions_total" in payload ||
-      "linked_session_ids" in payload ||
-      "dental_treatment_ids" in payload ||
-      "branch_id" in payload)
-  ) {
-    delete payload.card_type
-    delete payload.card_brand
-    delete payload.payment_kind
-    delete payload.account_name
-    delete payload.package_sessions_total
-    delete payload.linked_session_ids
-    delete payload.dental_treatment_ids
-    delete payload.branch_id
-    const retry = await supabase.from("payments").update(payload).eq("id", id)
-    error = retry.error
-  }
+  const { error } = await supabase.from("payments").update(payload).eq("id", id)
+
   if (error) throw error
 }
 

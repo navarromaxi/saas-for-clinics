@@ -1,9 +1,9 @@
 "use client"
 
-import { useState, useCallback, useEffect } from "react"
+import { useState, useCallback, useEffect, useRef } from "react"
 import Link from "next/link"
 import { Plus } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { PageHeader } from "@/components/shared/page-header"
 import { SearchInput } from "@/components/shared/search-input"
@@ -11,7 +11,8 @@ import { PatientTable } from "@/components/patients/patient-table"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { useClinic } from "@/lib/store"
 import { isSupabaseConfigured } from "@/lib/supabase/client"
-import { getCurrentClinicContext } from "@/lib/supabase/context"
+import { useRemoteQuery } from "@/hooks/use-remote-query"
+import { DataLoadState } from "@/components/shared/data-load-state"
 import { fetchPatientsPageFromSupabase } from "@/lib/supabase/patients"
 import type { Patient } from "@/lib/types"
 import { toast } from "sonner"
@@ -26,89 +27,43 @@ export default function PacientesPage() {
   const [statusFilter, setStatusFilter] = useState("todos")
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
-  const [pagedPatients, setPagedPatients] = useState<Patient[]>([])
-  const [totalPatients, setTotalPatients] = useState(0)
-  const [loading, setLoading] = useState(false)
+  const [extraPage, setExtraPage] = useState<{ key: string; patients: Patient[] }>({ key: "", patients: [] })
+  const [deletedIds, setDeletedIds] = useState<string[]>([])
   const [loadingMore, setLoadingMore] = useState(false)
-
-  const handleSearch = useCallback((value: string) => {
-    setSearch(value)
-  }, [])
-
-  useEffect(() => {
-    if (!supabaseEnabled) return
-    if (!authReady || !isAuthenticated) return
-
-    let cancelled = false
-
-    const loadPatients = async () => {
-      setLoading(true)
-      try {
-        const clinicContext = await getCurrentClinicContext()
-        if (cancelled) return
-
-        const { patients: remotePatients, total } = await fetchPatientsPageFromSupabase({
-          clinicId: clinicContext.clinicId,
-          from: 0,
-          to: PAGE_SIZE - 1,
-          search,
-          status: statusFilter as Patient["status"] | "todos",
-        })
-
-        if (cancelled) return
-        setPagedPatients(remotePatients)
-        setTotalPatients(total)
-      } catch (error) {
-        if (!cancelled) {
-          console.error("No se pudo cargar pagina de pacientes", error)
-          toast.error("No se pudieron cargar los pacientes")
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false)
-          setLoadingMore(false)
-        }
-      }
-    }
-
-    void loadPatients()
-
-    return () => {
-      cancelled = true
-    }
-  }, [PAGE_SIZE, authReady, isAuthenticated, search, statusFilter, supabaseEnabled])
+  const query = useCallback(() => fetchPatientsPageFromSupabase({
+    clinicId: clinic.id, from: 0, to: PAGE_SIZE - 1, search, status: statusFilter as Patient["status"] | "todos",
+  }), [clinic.id, search, statusFilter])
+  const queryKey = JSON.stringify([clinic.id, search, statusFilter])
+  const page = useRemoteQuery(queryKey, query, supabaseEnabled && authReady && isAuthenticated)
+  const firstPage = page.data
+  const latestPage = useRef(firstPage)
+  useEffect(() => { latestPage.current = firstPage }, [firstPage])
+  const pagedPatients = [...(firstPage?.patients ?? []), ...(extraPage.key === queryKey ? extraPage.patients : [])]
+    .filter((patient) => !deletedIds.includes(patient.id))
+  const totalPatients = Math.max(0, (firstPage?.total ?? 0) - deletedIds.length)
+  const loading = page.loading
+  const handleSearch = useCallback((value: string) => { setSearch(value); setExtraPage({ key: "", patients: [] }); setDeletedIds([]) }, [])
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE)
   }, [search, statusFilter])
 
   const loadMorePatients = useCallback(async () => {
-    if (!supabaseEnabled) {
-      setVisibleCount((prev) => prev + PAGE_SIZE)
-      return
-    }
-    if (loadingMore || loading || pagedPatients.length >= totalPatients) return
-
+    if (!supabaseEnabled) { setVisibleCount((prev) => prev + PAGE_SIZE); return }
+    if (loadingMore || loading || !firstPage || pagedPatients.length >= totalPatients) return
     setLoadingMore(true)
     try {
-      const clinicContext = await getCurrentClinicContext()
-      const { patients: nextPatients, total } = await fetchPatientsPageFromSupabase({
-        clinicId: clinicContext.clinicId,
-        from: pagedPatients.length,
-        to: pagedPatients.length + PAGE_SIZE - 1,
-        search,
-        status: statusFilter as Patient["status"] | "todos",
+      const next = await fetchPatientsPageFromSupabase({
+        clinicId: clinic.id, from: pagedPatients.length, to: pagedPatients.length + PAGE_SIZE - 1,
+        search, status: statusFilter as Patient["status"] | "todos",
       })
-
-      setPagedPatients((prev) => [...prev, ...nextPatients])
-      setTotalPatients(total)
+      if (latestPage.current !== firstPage) return
+      setExtraPage((prev) => ({ key: queryKey, patients: [...(prev.key === queryKey ? prev.patients : []), ...next.patients] }))
     } catch (error) {
-      console.error("No se pudo cargar mas pacientes", error)
-      toast.error("No se pudieron cargar mas pacientes")
-    } finally {
-      setLoadingMore(false)
-    }
-  }, [PAGE_SIZE, loading, loadingMore, pagedPatients.length, search, statusFilter, supabaseEnabled, totalPatients])
+      console.error("No se pudo cargar más pacientes", error)
+      if (latestPage.current === firstPage) toast.error("No se pudieron cargar más pacientes")
+    } finally { setLoadingMore(false) }
+  }, [clinic.id, firstPage, loading, loadingMore, pagedPatients.length, queryKey, search, statusFilter, supabaseEnabled, totalPatients])
 
   let filtered = search ? searchPatients(search) : patients
   if (statusFilter !== "todos") {
@@ -118,12 +73,11 @@ export default function PacientesPage() {
     ? pagedPatients
     : filtered.slice(0, visibleCount)
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (deleteId) {
-      deletePatient(deleteId)
+      await deletePatient(deleteId)
       if (supabaseEnabled) {
-        setPagedPatients((prev) => prev.filter((patient) => patient.id !== deleteId))
-        setTotalPatients((prev) => Math.max(0, prev - 1))
+        setDeletedIds((prev) => [...prev, deleteId])
       }
       toast.success("Paciente eliminado")
       setDeleteId(null)
@@ -154,7 +108,7 @@ export default function PacientesPage() {
           onSearch={handleSearch}
           className="sm:max-w-sm"
         />
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
+        <Select value={statusFilter} onValueChange={(value) => { setStatusFilter(value); setExtraPage({ key: "", patients: [] }); setDeletedIds([]) }}>
           <SelectTrigger className="w-40">
             <SelectValue placeholder="Estado" />
           </SelectTrigger>
@@ -167,15 +121,15 @@ export default function PacientesPage() {
         </Select>
       </div>
 
-      {loading && visiblePatients.length === 0 ? (
-        <p className="text-center text-sm text-muted-foreground">Cargando pacientes...</p>
+      {loading || page.error ? (
+        <DataLoadState error={page.error} onRetry={page.retry} label="Cargando pacientes..." />
       ) : (
         <PatientTable patients={visiblePatients} onDelete={(id) => setDeleteId(id)} />
       )}
 
       {((supabaseEnabled && totalPatients > visiblePatients.length) || (!supabaseEnabled && filtered.length > visiblePatients.length)) && (
         <div className="flex justify-center">
-          <Button variant="outline" onClick={loadMorePatients} disabled={loadingMore}>
+          <Button variant="outline" onClick={loadMorePatients} disabled={loadingMore || loading}>
             {loadingMore ? "Cargando..." : "Cargar 10 mas"}
           </Button>
         </div>

@@ -1,9 +1,11 @@
 "use client"
 
-import { useState, useCallback, useEffect, useMemo } from "react"
+import { useResettableState } from "@/hooks/use-resettable-state"
+
+import { useState, useCallback, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { Plus } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { PageHeader } from "@/components/shared/page-header"
 import { WaitingListTable } from "@/components/waiting-list/waiting-list-table"
 import { WaitingListForm } from "@/components/waiting-list/waiting-list-form"
@@ -19,10 +21,11 @@ export default function ListaEsperaPage() {
   const { waitingList, patients, addToWaitingList, updateWaitingListEntry, removeFromWaitingList } = useClinic()
   const [formOpen, setFormOpen] = useState(false)
   const [deleteId, setDeleteId] = useState<string | null>(null)
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("todos")
   const [priorityFilter, setPriorityFilter] = useState("todas")
+  const [visibleCount, setVisibleCount] = useResettableState(JSON.stringify([search, statusFilter, priorityFilter]), PAGE_SIZE)
+
 
   const sortedEntries = [...waitingList].sort((a, b) => {
     const priorityOrder = { alta: 0, media: 1, baja: 2 }
@@ -38,19 +41,19 @@ export default function ListaEsperaPage() {
     })
   }, [patients, priorityFilter, search, sortedEntries, statusFilter])
   const visibleEntries = filteredEntries.slice(0, visibleCount)
-  useEffect(() => setVisibleCount(PAGE_SIZE), [search, statusFilter, priorityFilter])
+  
 
   const handleContact = useCallback(
-    (id: string) => {
-      updateWaitingListEntry(id, { status: "contactado" })
+    async (id: string) => {
+      await updateWaitingListEntry(id, { status: "contactado" })
       toast.success("Paciente marcado como contactado")
     },
     [updateWaitingListEntry]
   )
 
   const handleAssign = useCallback(
-    (id: string) => {
-      updateWaitingListEntry(id, { status: "asignado" })
+    async (id: string) => {
+      await updateWaitingListEntry(id, { status: "asignado" })
       toast.success("Paciente asignado. Redirigiendo a la agenda...")
       router.push("/agenda")
     },
@@ -94,8 +97,8 @@ export default function ListaEsperaPage() {
       <WaitingListForm
         open={formOpen}
         onOpenChange={setFormOpen}
-        onSubmit={(data) => {
-          addToWaitingList({ ...data, status: "esperando" })
+        onSubmit={async (data) => {
+          await addToWaitingList({ ...data, status: "esperando" })
           toast.success("Paciente agregado a la lista de espera")
         }}
       />
@@ -106,9 +109,9 @@ export default function ListaEsperaPage() {
         title="Eliminar de la lista"
         description="Se eliminara al paciente de la lista de espera."
         confirmLabel="Eliminar"
-        onConfirm={() => {
+        onConfirm={async () => {
           if (deleteId) {
-            removeFromWaitingList(deleteId)
+            await removeFromWaitingList(deleteId)
             toast.success("Paciente eliminado de la lista de espera")
             setDeleteId(null)
           }

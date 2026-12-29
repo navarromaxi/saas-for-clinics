@@ -1,7 +1,7 @@
 import type { Expense } from "@/lib/types"
 import { getSupabaseClient } from "./client"
 
-type ExpenseRow = {
+export type ExpenseRow = {
   id: string
   clinic_id: string
   branch_id: string | null
@@ -12,7 +12,7 @@ type ExpenseRow = {
   notes: string | null
 }
 
-function mapExpenseRow(row: ExpenseRow): Expense {
+export function mapExpenseRow(row: ExpenseRow): Expense {
   return {
     id: row.id,
     clinicId: row.clinic_id,

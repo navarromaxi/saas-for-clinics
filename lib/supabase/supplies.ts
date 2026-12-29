@@ -172,11 +172,13 @@ export async function deleteSupplyInSupabase(id: string): Promise<void> {
 export async function createSupplyMovementInSupabase(
   clinicId: string,
   movement: Omit<SupplyMovement, "id" | "clinicId" | "createdAt">,
+  requestId?: string,
 ): Promise<SupplyMovement> {
   const supabase = getSupabaseClient() as any
   const { data, error } = await supabase
     .from("supply_movements")
-    .insert({
+    .upsert({
+      ...(requestId ? { id: requestId } : {}),
       clinic_id: clinicId,
       supply_id: movement.supplyId,
       branch_id: movement.branchId ?? null,

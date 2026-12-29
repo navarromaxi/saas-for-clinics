@@ -11,6 +11,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { useAppointmentsQuery } from "@/hooks/use-appointments-query"
+import { DataLoadState } from "@/components/shared/data-load-state"
 import { useClinic } from "@/lib/store"
 import {
   format,
@@ -54,7 +56,7 @@ interface OverflowSlot {
 }
 
 export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: CalendarViewProps) {
-  const { appointments, patients, branches } = useClinic()
+  const { patients, branches } = useClinic()
   const [currentDate, setCurrentDate] = useState(new Date())
   const [view, setView] = useState<"week" | "month">("week")
   const [overflowSlot, setOverflowSlot] = useState<OverflowSlot | null>(null)
@@ -69,6 +71,11 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
   const monthDays = eachDayOfInterval({ start: monthStart, end: monthEnd })
   const startPadding = (getDay(monthStart) + 6) % 7
   const selectedBranch = branches.find((branch) => branch.id === branchId)
+  const { appointments, loading, error, retry } = useAppointmentsQuery({
+    from: format(view === "week" ? weekStart : monthStart, "yyyy-MM-dd"),
+    to: format(view === "week" ? addDays(weekStart, 6) : monthEnd, "yyyy-MM-dd"),
+    branchId,
+  })
   const visibleAppointments = useMemo(
     () =>
       appointments.filter((appointment) => {
@@ -262,14 +269,15 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
         </div>
       </div>
 
-      {normalizedSearchQuery ? (
+      {normalizedSearchQuery && !loading && !error ? (
         <p className="text-xs text-muted-foreground">
-          {visibleAppointments.length} turno{visibleAppointments.length === 1 ? "" : "s"} encontrado{visibleAppointments.length === 1 ? "" : "s"} para "{searchQuery.trim()}".
+          {visibleAppointments.length} turno{visibleAppointments.length === 1 ? "" : "s"} encontrado{visibleAppointments.length === 1 ? "" : "s"} para &quot;{searchQuery.trim()}&quot;.
         </p>
       ) : null}
 
       {/* Weekly View */}
-      {view === "week" && (
+      {(loading || error) && <DataLoadState error={error} onRetry={retry} label="Cargando turnos..." />}
+      {!loading && !error && view === "week" && (
         <div className="overflow-auto rounded-lg border">
           <div className="min-w-[700px]">
             {/* Header */}
@@ -352,7 +360,7 @@ export function CalendarView({ branchId, onSelectSlot, onSelectAppointment }: Ca
       )}
 
       {/* Monthly View */}
-      {view === "month" && (
+      {!loading && !error && view === "month" && (
         <div className="rounded-lg border">
           <div className="grid grid-cols-7 border-b bg-muted/50">
             {["Lun", "Mar", "Mie", "Jue", "Vie", "Sab", "Dom"].map((d) => (

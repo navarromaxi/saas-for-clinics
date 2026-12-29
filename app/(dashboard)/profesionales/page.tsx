@@ -1,10 +1,12 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useResettableState } from "@/hooks/use-resettable-state"
+
+import { useMemo, useState } from "react"
 import { Pencil, Plus, Stethoscope, ToggleLeft, ToggleRight, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/shared/page-header"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -45,9 +47,10 @@ export default function ProfesionalesPage() {
   const [open, setOpen] = useState(false)
   const [editingProfessional, setEditingProfessional] = useState<Professional | null>(null)
   const [draft, setDraft] = useState<DraftProfessional>(emptyDraft)
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("todos")
+  const [visibleCount, setVisibleCount] = useResettableState(JSON.stringify([search, statusFilter]), PAGE_SIZE)
+
 
   const sortedProfessionals = useMemo(
     () =>
@@ -65,7 +68,7 @@ export default function ProfesionalesPage() {
     })
   }, [search, sortedProfessionals, statusFilter])
   const visibleProfessionals = filteredProfessionals.slice(0, visibleCount)
-  useEffect(() => setVisibleCount(PAGE_SIZE), [search, statusFilter])
+  
 
   const openCreate = () => {
     setEditingProfessional(null)
@@ -88,17 +91,17 @@ export default function ProfesionalesPage() {
     setOpen(true)
   }
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!draft.firstName.trim() || !draft.lastName.trim() || !draft.role.trim()) {
       toast.error("Completa nombre, apellido y cargo del profesional")
       return
     }
 
     if (editingProfessional) {
-      updateProfessional(editingProfessional.id, draft)
+      await updateProfessional(editingProfessional.id, draft)
       toast.success("Profesional actualizado")
     } else {
-      addProfessional(draft)
+      await addProfessional(draft)
       toast.success("Profesional agregado")
     }
 
@@ -164,7 +167,7 @@ export default function ProfesionalesPage() {
                   <Button
                     size="icon"
                     variant="ghost"
-                    onClick={() => updateProfessional(professional.id, { isActive: !professional.isActive })}
+                    onClick={async () => await updateProfessional(professional.id, { isActive: !professional.isActive })}
                   >
                     {professional.isActive ? <ToggleRight className="h-4 w-4" /> : <ToggleLeft className="h-4 w-4" />}
                     <span className="sr-only">Cambiar estado</span>
@@ -177,8 +180,8 @@ export default function ProfesionalesPage() {
                     size="icon"
                     variant="ghost"
                     className="text-destructive"
-                    onClick={() => {
-                      deleteProfessional(professional.id)
+                    onClick={async () => {
+                      await deleteProfessional(professional.id)
                       toast.success("Profesional eliminado")
                     }}
                   >

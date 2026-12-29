@@ -1,3 +1,4 @@
+import { replaceDocuments } from "./replace-documents"
 import type { Attachment, Session, SessionMeasurement } from "@/lib/types"
 import { getSupabaseClient } from "./client"
 import { deleteDocumentFromStorage, getSignedDocumentUrl, isStoragePath } from "./storage"
@@ -104,82 +105,12 @@ function mapSessionToInsert(session: Omit<Session, "id" | "clinicId" | "createdA
   }
 }
 
-function isMissingBranchColumnError(error: any): boolean {
-  const code = String(error?.code ?? "")
-  const details = String(error?.details ?? "").toLowerCase()
-  const message = String(error?.message ?? "").toLowerCase()
-  return (
-    code === "42703" ||
-    details.includes("branch_id") ||
-    message.includes("branch_id") ||
-    details.includes("professional_name") ||
-    message.includes("professional_name")
-  )
-}
 
-function isMissingSessionTaxonomyColumnError(error: any): boolean {
-  const code = String(error?.code ?? "")
-  const details = String(error?.details ?? "").toLowerCase()
-  const message = String(error?.message ?? "").toLowerCase()
-  return (
-    code === "42703" ||
-    details.includes("exercise_category_id") ||
-    message.includes("exercise_category_id") ||
-    details.includes("exercise_subcategory_id") ||
-    message.includes("exercise_subcategory_id")
-  )
-}
 
-async function replaceSessionDocuments(clinicId: string, sessionId: string, attachments: Attachment[]) {
-  const supabase = getSupabaseClient() as any
-  const { data: existingDocuments, error: existingError } = await supabase
-    .from("session_documents")
-    .select("url")
-    .eq("clinic_id", clinicId)
-    .eq("session_id", sessionId)
 
-  if (existingError) throw existingError
 
-  const nextStoragePaths = new Set(
-    attachments
-      .map((att) => att.storagePath || (isStoragePath(att.url) ? att.url : null))
-      .filter((value): value is string => Boolean(value)),
-  )
-
-  const { error: deleteError } = await supabase
-    .from("session_documents")
-    .delete()
-    .eq("clinic_id", clinicId)
-    .eq("session_id", sessionId)
-  if (deleteError) throw deleteError
-
-  if (attachments.length > 0) {
-    const payload = attachments.map((att) => ({
-      clinic_id: clinicId,
-      session_id: sessionId,
-      name: att.name,
-      type: att.type,
-      url: att.storagePath ?? att.url,
-      uploaded_at: att.uploadedAt || new Date().toISOString().slice(0, 10),
-    }))
-
-    const { error: insertError } = await supabase.from("session_documents").insert(payload)
-    if (insertError) throw insertError
-  }
-
-  const removedPaths = (existingDocuments ?? [])
-    .map((doc: { url: string }) => doc.url)
-    .filter((path: string) => isStoragePath(path) && !nextStoragePaths.has(path))
-
-  await Promise.all(
-    removedPaths.map(async (path: string) => {
-      try {
-        await deleteDocumentFromStorage(path)
-      } catch (error) {
-        console.error("No se pudo eliminar archivo de Storage", error)
-      }
-    }),
-  )
+async function replaceSessionDocuments(clinicId: string, ownerId: string, attachments: Attachment[] = []) {
+  await replaceDocuments("session_documents", "session_id", clinicId, ownerId, attachments)
 }
 
 export async function fetchSessionsFromSupabase(clinicId: string): Promise<Session[]> {
@@ -204,29 +135,14 @@ export async function fetchSessionsFromSupabase(clinicId: string): Promise<Sessi
 export async function createSessionInSupabase(
   clinicId: string,
   session: Omit<Session, "id" | "clinicId" | "createdAt">,
+  requestId?: string,
 ): Promise<Session> {
   const supabase = getSupabaseClient() as any
-  let { data, error } = await supabase
+  const { data, error } = await supabase
     .from("sessions")
-    .insert(mapSessionToInsert(session, clinicId))
+    .upsert({ ...mapSessionToInsert(session, clinicId), ...(requestId ? { id: requestId } : {}) })
     .select("*")
     .single()
-
-  if (
-    error &&
-    (String(error.code ?? "") === "42703" ||
-      String(error.message ?? "").toLowerCase().includes("measurements") ||
-      isMissingBranchColumnError(error) ||
-      isMissingSessionTaxonomyColumnError(error))
-  ) {
-    const fallbackPayload = mapSessionToInsert({ ...session, measurements: [] }, clinicId)
-    delete (fallbackPayload as any).branch_id
-    delete (fallbackPayload as any).exercise_category_id
-    delete (fallbackPayload as any).exercise_subcategory_id
-    const fallback = await supabase.from("sessions").insert(fallbackPayload).select("*").single()
-    data = fallback.data
-    error = fallback.error
-  }
 
   if (error || !data) throw error ?? new Error("No se pudo crear sesion")
 
@@ -258,21 +174,8 @@ export async function updateSessionInSupabase(id: string, data: Partial<Session>
   if (data.measurements !== undefined) payload.measurements = data.measurements
 
   if (Object.keys(payload).length > 0) {
-    let { error } = await supabase.from("sessions").update(payload).eq("id", id)
-    if (error && ((data.measurements !== undefined &&
-      (String(error.code ?? "") === "42703" || String(error.message ?? "").toLowerCase().includes("measurements"))) || isMissingBranchColumnError(error) || isMissingSessionTaxonomyColumnError(error))) {
-      if (data.measurements !== undefined) delete payload.measurements
-      if (isMissingBranchColumnError(error)) {
-        delete payload.branch_id
-        delete payload.professional_name
-      }
-      if (isMissingSessionTaxonomyColumnError(error)) {
-        delete payload.exercise_category_id
-        delete payload.exercise_subcategory_id
-      }
-      const fallback = await supabase.from("sessions").update(payload).eq("id", id)
-      error = fallback.error
-    }
+    const { error } = await supabase.from("sessions").update(payload).eq("id", id)
+
     if (error) throw error
   }
 

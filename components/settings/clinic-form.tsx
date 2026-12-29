@@ -1,5 +1,8 @@
 "use client"
 
+import Image from "next/image"
+
+import { AsyncForm } from "@/components/shared/async-form"
 import { useEffect, useState, type ChangeEvent } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -14,7 +17,7 @@ import {
   FormMessage,
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { useClinic } from "@/lib/store"
 import { toast } from "sonner"
 import { isSupabaseConfigured } from "@/lib/supabase/client"
@@ -94,15 +97,15 @@ export function ClinicForm() {
     }
   }
 
-  const onSubmit = (data: ClinicFormData) => {
-    updateClinic({
+  const onSubmit = async (data: ClinicFormData) => {
+    await updateClinic({
       name: data.name,
       address: data.address,
       phone: data.phone,
       email: data.email,
       logo: logoPreview || undefined,
     })
-    updateCurrentUser({ name: data.professionalName, role: data.professionalRole })
+    await updateCurrentUser({ name: data.professionalName, role: data.professionalRole })
     toast.success("Datos de la clinica actualizados")
   }
 
@@ -114,7 +117,7 @@ export function ClinicForm() {
       </CardHeader>
       <CardContent>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+          <AsyncForm onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
             <div className="flex items-center justify-between rounded-lg border bg-muted/20 px-3 py-2">
               <div>
                 <p className="text-sm font-medium">Especialidad asignada</p>
@@ -142,7 +145,7 @@ export function ClinicForm() {
               <div className="flex items-center gap-3">
                 <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-md border bg-muted/40">
                   {logoPreview ? (
-                    <img src={logoPreview} alt="Logo de la clinica" className="h-full w-full object-cover" />
+                    <Image unoptimized width={192} height={192} src={logoPreview} alt="Logo de la clinica" className="h-full w-full object-cover" />
                   ) : (
                     <span className="text-xs text-muted-foreground">Sin logo</span>
                   )}
@@ -225,7 +228,7 @@ export function ClinicForm() {
             <div className="flex justify-end pt-2">
               <Button type="submit">Guardar cambios</Button>
             </div>
-          </form>
+          </AsyncForm>
         </Form>
       </CardContent>
     </Card>

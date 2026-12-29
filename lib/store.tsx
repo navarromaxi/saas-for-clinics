@@ -1,6 +1,10 @@
 "use client"
 
-import React, { createContext, useContext, useState, useCallback, useEffect } from "react"
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from "react"
+import { assertPersistedId } from "./mutation-feedback"
+import { createRetryableCreates } from "./retryable-mutation"
+import { usePathname } from "next/navigation"
+import { createResourceLoader, resourcesForRoute, type ClinicResource } from "./clinic-data-loading"
 import type {
   Branch,
   Patient,
@@ -50,6 +54,7 @@ import {
   createPatientInSupabase,
   deletePatientInSupabase,
   fetchPatientsFromSupabase,
+  fetchPatientByIdFromSupabase,
   updatePatientInSupabase,
 } from "./supabase/patients"
 import {
@@ -80,6 +85,7 @@ import {
   createBillingPlanInSupabase,
   deleteBillingPlanInSupabase,
   fetchBillingPlansFromSupabase,
+  ensureDentalBillingPlansInSupabase,
   updateBillingPlanInSupabase,
 } from "./supabase/plans"
 import {
@@ -108,7 +114,7 @@ import {
   updateRoutineInSupabase,
 } from "./supabase/routines"
 import { ensureDefaultSessionTemplatesInSupabase } from "./supabase/session-templates"
-import { DEFAULT_DENTAL_BILLING_PLANS } from "./dental-plan-catalog"
+import { initializeLocalDentalPlans } from "./default-billing-plans"
 import {
   createSessionTypeInSupabase,
   deleteSessionTypeInSupabase,
@@ -172,84 +178,88 @@ interface ClinicState {
   sessionTypes: SessionType[]
   authReady: boolean
   dataReady: boolean
+  bootstrapReady: boolean
+  dataError: string | null
+  appointmentRevision: number
   isAuthenticated: boolean
   currentUser: { name: string; email: string; role: string }
 }
 
 interface ClinicActions {
+  retryDataLoad: () => void
   refreshAdministrationData: () => Promise<void>
   // Auth
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>
   logout: () => Promise<void>
   // Patients
-  addPatient: (patient: Omit<Patient, "id" | "clinicId" | "createdAt" | "updatedAt">) => Patient
-  updatePatient: (id: string, data: Partial<Patient>) => void
-  deletePatient: (id: string) => void
+  addPatient: (patient: Omit<Patient, "id" | "clinicId" | "createdAt" | "updatedAt">) => Promise<Patient>
+  updatePatient: (id: string, data: Partial<Patient>) => Promise<void>
+  deletePatient: (id: string) => Promise<void>
   getPatient: (id: string) => Patient | undefined
   searchPatients: (query: string) => Patient[]
   addPatientReport: (report: Omit<PatientReport, "id" | "clinicId" | "createdAt">) => Promise<PatientReport>
   getPatientReports: (patientId: string) => PatientReport[]
   // Sessions
   addSession: (session: Omit<Session, "id" | "clinicId" | "createdAt">) => Promise<Session>
-  updateSession: (id: string, data: Partial<Session>) => void
-  deleteSession: (id: string) => void
+  updateSession: (id: string, data: Partial<Session>) => Promise<void>
+  deleteSession: (id: string) => Promise<void>
   getPatientSessions: (patientId: string) => Session[]
-  addSessionType: (data: Omit<SessionType, "id" | "clinicId">) => SessionType
-  updateSessionType: (id: string, data: Partial<SessionType>) => void
-  deleteSessionType: (id: string) => void
+  addSessionType: (data: Omit<SessionType, "id" | "clinicId">) => Promise<SessionType>
+  updateSessionType: (id: string, data: Partial<SessionType>) => Promise<void>
+  deleteSessionType: (id: string) => Promise<void>
   addDentalConsultation: (consultation: Omit<DentalConsultation, "id" | "clinicId" | "createdAt">) => Promise<DentalConsultation>
-  updateDentalConsultation: (id: string, data: Partial<DentalConsultation>) => void
-  deleteDentalConsultation: (id: string) => void
+  updateDentalConsultation: (id: string, data: Partial<DentalConsultation>) => Promise<void>
+  deleteDentalConsultation: (id: string) => Promise<void>
   getPatientDentalConsultations: (patientId: string) => DentalConsultation[]
   // Branches
-  addBranch: (branch: Omit<Branch, "id" | "clinicId">) => Branch
-  updateBranch: (id: string, data: Partial<Branch>) => void
+  addBranch: (branch: Omit<Branch, "id" | "clinicId">) => Promise<Branch>
+  updateBranch: (id: string, data: Partial<Branch>) => Promise<void>
   // Professionals
-  addProfessional: (professional: Omit<Professional, "id" | "clinicId" | "createdAt" | "updatedAt">) => Professional
-  updateProfessional: (id: string, data: Partial<Professional>) => void
-  deleteProfessional: (id: string) => void
+  addProfessional: (professional: Omit<Professional, "id" | "clinicId" | "createdAt" | "updatedAt">) => Promise<Professional>
+  updateProfessional: (id: string, data: Partial<Professional>) => Promise<void>
+  deleteProfessional: (id: string) => Promise<void>
   // Supplies
-  addSupply: (supply: Omit<Supply, "id" | "clinicId" | "createdAt" | "updatedAt">) => Supply
-  updateSupply: (id: string, data: Partial<Supply>) => void
-  deleteSupply: (id: string) => void
+  addSupply: (supply: Omit<Supply, "id" | "clinicId" | "createdAt" | "updatedAt">) => Promise<Supply>
+  updateSupply: (id: string, data: Partial<Supply>) => Promise<void>
+  deleteSupply: (id: string) => Promise<void>
   addSupplyMovement: (movement: Omit<SupplyMovement, "id" | "clinicId" | "createdAt">) => Promise<SupplyMovement>
   // Appointments
   addAppointment: (appointment: Omit<Appointment, "id" | "clinicId">) => Promise<Appointment>
-  updateAppointment: (id: string, data: Partial<Appointment>) => void
-  deleteAppointment: (id: string) => void
+  updateAppointment: (id: string, data: Partial<Appointment>) => Promise<void>
+  deleteAppointment: (id: string) => Promise<void>
   getAppointmentsByDate: (date: string) => Appointment[]
   // Payments
-  addPayment: (payment: Omit<Payment, "id" | "clinicId">) => Payment
-  updatePayment: (id: string, data: Partial<Payment>) => void
-  deletePayment: (id: string) => void
-  assignSessionToPackage: (sessionId: string, paymentId?: string) => void
+  addPayment: (payment: Omit<Payment, "id" | "clinicId">) => Promise<Payment>
+  updatePayment: (id: string, data: Partial<Payment>) => Promise<void>
+  deletePayment: (id: string) => Promise<void>
+  assignSessionToPackage: (sessionId: string, paymentId?: string) => Promise<void>
   getPatientPayments: (patientId: string) => Payment[]
   // Expenses
-  addExpense: (expense: Omit<Expense, "id" | "clinicId">) => Expense
-  updateExpense: (id: string, data: Partial<Expense>) => void
-  deleteExpense: (id: string) => void
-  addBillingPlan: (plan: Omit<BillingPlan, "id" | "clinicId" | "createdAt" | "updatedAt">) => BillingPlan
-  updateBillingPlan: (id: string, data: Partial<BillingPlan>) => void
-  deleteBillingPlan: (id: string) => void
+  addExpense: (expense: Omit<Expense, "id" | "clinicId">) => Promise<Expense>
+  updateExpense: (id: string, data: Partial<Expense>) => Promise<void>
+  deleteExpense: (id: string) => Promise<void>
+  addBillingPlan: (plan: Omit<BillingPlan, "id" | "clinicId" | "createdAt" | "updatedAt">) => Promise<BillingPlan>
+  updateBillingPlan: (id: string, data: Partial<BillingPlan>) => Promise<void>
+  deleteBillingPlan: (id: string) => Promise<void>
   // Waiting List
-  addToWaitingList: (entry: Omit<WaitingListEntry, "id" | "clinicId" | "addedAt">) => WaitingListEntry
-  updateWaitingListEntry: (id: string, data: Partial<WaitingListEntry>) => void
-  removeFromWaitingList: (id: string) => void
+  addToWaitingList: (entry: Omit<WaitingListEntry, "id" | "clinicId" | "addedAt">) => Promise<WaitingListEntry>
+  updateWaitingListEntry: (id: string, data: Partial<WaitingListEntry>) => Promise<void>
+  removeFromWaitingList: (id: string) => Promise<void>
   // Exercises
-  addExercise: (exercise: Omit<Exercise, "id" | "clinicId">) => Exercise
-  updateExercise: (id: string, data: Partial<Exercise>) => void
-  deleteExercise: (id: string) => void
-  addExerciseCategory: (data: Omit<ExerciseCategory, "id" | "clinicId">) => ExerciseCategory
-  updateExerciseCategory: (id: string, data: Partial<ExerciseCategory>) => void
-  addExerciseSubcategory: (data: Omit<ExerciseSubcategory, "id" | "clinicId">) => ExerciseSubcategory
-  updateExerciseSubcategory: (id: string, data: Partial<ExerciseSubcategory>) => void
+  addExercise: (exercise: Omit<Exercise, "id" | "clinicId">) => Promise<Exercise>
+  updateExercise: (id: string, data: Partial<Exercise>) => Promise<void>
+  deleteExercise: (id: string) => Promise<void>
+  addExerciseCategory: (data: Omit<ExerciseCategory, "id" | "clinicId">) => Promise<ExerciseCategory>
+  updateExerciseCategory: (id: string, data: Partial<ExerciseCategory>) => Promise<void>
+  addExerciseSubcategory: (data: Omit<ExerciseSubcategory, "id" | "clinicId">) => Promise<ExerciseSubcategory>
+  updateExerciseSubcategory: (id: string, data: Partial<ExerciseSubcategory>) => Promise<void>
   // Routines
-  addRoutine: (routine: Omit<Routine, "id" | "clinicId" | "createdAt" | "updatedAt">) => Routine
-  updateRoutine: (id: string, data: Partial<Routine>) => void
-  deleteRoutine: (id: string) => void
+  addRoutine: (routine: Omit<Routine, "id" | "clinicId" | "createdAt" | "updatedAt">) => Promise<Routine>
+  updateRoutine: (id: string, data: Partial<Routine>) => Promise<void>
+  deleteRoutine: (id: string) => Promise<void>
   // Clinic
-  updateClinic: (data: Partial<Clinic>) => void
-  updateCurrentUser: (data: Partial<{ name: string; email: string; role: string }>) => void
+  updateClinic: (data: Partial<Clinic>) => Promise<void>
+  updateCurrentUser: (data: Partial<{ name: string; email: string; role: string }>) => Promise<void>
 }
 
 type ClinicContextType = ClinicState & ClinicActions
@@ -280,19 +290,6 @@ function loadOptionalFromStorage<T>(key: string): T | undefined {
   }
 }
 
-function hasStoredSnapshot(): boolean {
-  if (typeof window === "undefined") return false
-  return [
-    "branches",
-    "professionals",
-    "patients",
-    "appointments",
-    "payments",
-    "dentalConsultations",
-    "billingPlans",
-  ].some((key) => localStorage.getItem(`kinesioapp_${key}`) !== null)
-}
-
 function saveToStorage<T>(key: string, value: T): void {
   if (typeof window === "undefined") return
   try {
@@ -316,27 +313,29 @@ function normalizeClinic(clinic: Clinic): Clinic {
 
 export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const supabaseEnabled = isSupabaseConfigured()
-  const cachedClinic = loadOptionalFromStorage<Clinic>("clinic")
-  const cachedBranches = loadOptionalFromStorage<Branch[]>("branches")
-  const cachedProfessionals = loadOptionalFromStorage<Professional[]>("professionals")
-  const cachedSupplies = loadOptionalFromStorage<Supply[]>("supplies")
-  const cachedSupplyMovements = loadOptionalFromStorage<SupplyMovement[]>("supplyMovements")
-  const cachedPatients = loadOptionalFromStorage<Patient[]>("patients")
-  const cachedPatientReports = loadOptionalFromStorage<PatientReport[]>("patientReports")
-  const cachedSessions = loadOptionalFromStorage<Session[]>("sessions")
-  const cachedDentalConsultations = loadOptionalFromStorage<DentalConsultation[]>("dentalConsultations")
-  const cachedAppointments = loadOptionalFromStorage<Appointment[]>("appointments")
-  const cachedPayments = loadOptionalFromStorage<Payment[]>("payments")
-  const cachedExpenses = loadOptionalFromStorage<Expense[]>("expenses")
-  const cachedBillingPlans = loadOptionalFromStorage<BillingPlan[]>("billingPlans")
-  const cachedWaitingList = loadOptionalFromStorage<WaitingListEntry[]>("waitingList")
-  const cachedExercises = loadOptionalFromStorage<Exercise[]>("exercises")
-  const cachedExerciseCategories = loadOptionalFromStorage<ExerciseCategory[]>("exerciseCategories")
-  const cachedExerciseSubcategories = loadOptionalFromStorage<ExerciseSubcategory[]>("exerciseSubcategories")
-  const cachedRoutines = loadOptionalFromStorage<Routine[]>("routines")
-  const cachedSessionTypes = loadOptionalFromStorage<SessionType[]>("sessionTypes")
-  const cachedTemplates = loadOptionalFromStorage<SessionTemplate[]>("templates")
-  const cachedSnapshotAvailable = supabaseEnabled && hasStoredSnapshot()
+  const [{ cachedClinic, cachedBranches, cachedProfessionals, cachedSupplies, cachedSupplyMovements, cachedPatients, cachedPatientReports, cachedSessions, cachedDentalConsultations, cachedAppointments, cachedPayments, cachedExpenses, cachedBillingPlans, cachedWaitingList, cachedExercises, cachedExerciseCategories, cachedExerciseSubcategories, cachedRoutines, cachedSessionTypes, cachedTemplates }] = useState(() => {
+    const cachedClinic = loadOptionalFromStorage<Clinic>("clinic")
+    const cachedBranches = loadOptionalFromStorage<Branch[]>("branches")
+    const cachedProfessionals = loadOptionalFromStorage<Professional[]>("professionals")
+    const cachedSupplies = loadOptionalFromStorage<Supply[]>("supplies")
+    const cachedSupplyMovements = loadOptionalFromStorage<SupplyMovement[]>("supplyMovements")
+    const cachedPatients = loadOptionalFromStorage<Patient[]>("patients")
+    const cachedPatientReports = loadOptionalFromStorage<PatientReport[]>("patientReports")
+    const cachedSessions = loadOptionalFromStorage<Session[]>("sessions")
+    const cachedDentalConsultations = loadOptionalFromStorage<DentalConsultation[]>("dentalConsultations")
+    const cachedAppointments = loadOptionalFromStorage<Appointment[]>("appointments")
+    const cachedPayments = loadOptionalFromStorage<Payment[]>("payments")
+    const cachedExpenses = loadOptionalFromStorage<Expense[]>("expenses")
+    const cachedBillingPlans = loadOptionalFromStorage<BillingPlan[]>("billingPlans")
+    const cachedWaitingList = loadOptionalFromStorage<WaitingListEntry[]>("waitingList")
+    const cachedExercises = loadOptionalFromStorage<Exercise[]>("exercises")
+    const cachedExerciseCategories = loadOptionalFromStorage<ExerciseCategory[]>("exerciseCategories")
+    const cachedExerciseSubcategories = loadOptionalFromStorage<ExerciseSubcategory[]>("exerciseSubcategories")
+    const cachedRoutines = loadOptionalFromStorage<Routine[]>("routines")
+    const cachedSessionTypes = loadOptionalFromStorage<SessionType[]>("sessionTypes")
+    const cachedTemplates = loadOptionalFromStorage<SessionTemplate[]>("templates")
+    return { cachedClinic, cachedBranches, cachedProfessionals, cachedSupplies, cachedSupplyMovements, cachedPatients, cachedPatientReports, cachedSessions, cachedDentalConsultations, cachedAppointments, cachedPayments, cachedExpenses, cachedBillingPlans, cachedWaitingList, cachedExercises, cachedExerciseCategories, cachedExerciseSubcategories, cachedRoutines, cachedSessionTypes, cachedTemplates }
+  })
   const [clinic, setClinic] = useState<Clinic>(() =>
     normalizeClinic(cachedClinic ?? (supabaseEnabled ? mockClinic : loadFromStorage("clinic", mockClinic))),
   )
@@ -353,7 +352,10 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const [appointments, setAppointments] = useState<Appointment[]>(() => cachedAppointments ?? (supabaseEnabled ? [] : loadFromStorage("appointments", mockAppointments)))
   const [payments, setPayments] = useState<Payment[]>(() => cachedPayments ?? (supabaseEnabled ? [] : loadFromStorage("payments", mockPayments)))
   const [expenses, setExpenses] = useState<Expense[]>(() => cachedExpenses ?? (supabaseEnabled ? [] : loadFromStorage("expenses", mockExpenses)))
-  const [billingPlans, setBillingPlans] = useState<BillingPlan[]>(() => cachedBillingPlans ?? (supabaseEnabled ? [] : loadFromStorage("billingPlans", mockBillingPlans)))
+  const [billingPlans, setBillingPlans] = useState<BillingPlan[]>(() => {
+    const plans = cachedBillingPlans ?? (supabaseEnabled ? [] : loadFromStorage("billingPlans", mockBillingPlans))
+    return !supabaseEnabled && clinic.clinicType === "dental" ? initializeLocalDentalPlans(plans, clinic.id) : plans
+  })
   const [waitingList, setWaitingList] = useState<WaitingListEntry[]>(() => cachedWaitingList ?? (supabaseEnabled ? [] : loadFromStorage("waitingList", mockWaitingList)))
   const [exercises, setExercises] = useState<Exercise[]>(() => cachedExercises ?? (supabaseEnabled ? [] : loadFromStorage("exercises", mockExercises)))
   const [exerciseCategories, setExerciseCategories] = useState<ExerciseCategory[]>(() => cachedExerciseCategories ?? (supabaseEnabled ? [] : loadFromStorage("exerciseCategories", defaultExerciseCategories)))
@@ -362,71 +364,28 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const [templates, setTemplates] = useState<SessionTemplate[]>(() => cachedTemplates ?? (supabaseEnabled ? [] : defaultTemplates))
   const [sessionTypes, setSessionTypes] = useState<SessionType[]>(() => cachedSessionTypes ?? (supabaseEnabled ? [] : loadFromStorage("sessionTypes", defaultSessionTypes)))
   const [authReady, setAuthReady] = useState(() => !supabaseEnabled)
-  const [dataReady, setDataReady] = useState(() => !supabaseEnabled || cachedSnapshotAvailable)
+  const pathname = usePathname()
+  const [bootstrap, setBootstrap] = useState<{ clinicId: string; error: string | null } | null>(null)
+  const [routeLoad, setRouteLoad] = useState<{ key: string; error: string | null } | null>(null)
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const [bootstrapAttempt, setBootstrapAttempt] = useState(0)
+  const [appointmentRevision, setAppointmentRevision] = useState(0)
+  const pendingSupplyMovements = useRef(new Map<string, string>())
+  const pendingCreates = useRef(createRetryableCreates())
+  const resources = useRef(createResourceLoader<ClinicResource>())
+  const loadScope = useRef(0)
+  const bootstrapReady = !supabaseEnabled || Boolean(bootstrap?.clinicId)
+  const routeKey = (bootstrap?.clinicId ?? "") + ":" + pathname + ":" + loadAttempt
+  const dataError = bootstrap?.error || (routeLoad?.key === routeKey ? routeLoad.error : null)
+  const dataReady = !supabaseEnabled || (bootstrapReady && routeLoad?.key === routeKey && !dataError)
+  const retryDataLoad = useCallback(() => {
+    if (bootstrap?.error) { setBootstrap(null); setBootstrapAttempt((value) => value + 1) }
+    else setLoadAttempt((value) => value + 1)
+  }, [bootstrap])
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [currentUser, setCurrentUser] = useState(() =>
     loadFromStorage("currentUser", { name: "Dra. Laura Mendez", email: "laura@fisiointegral.com", role: "Fisioterapeuta" }),
   )
-
-  useEffect(() => {
-    if (clinic.clinicType !== "dental") return
-
-    const defaultPlansByName = new Map(
-      DEFAULT_DENTAL_BILLING_PLANS.map((plan) => [plan.name.trim().toLowerCase(), plan]),
-    )
-    const existingNames = new Set(billingPlans.map((plan) => plan.name.trim().toLowerCase()))
-    const missingDefaults = DEFAULT_DENTAL_BILLING_PLANS.filter(
-      (plan) => !existingNames.has(plan.name.trim().toLowerCase()),
-    )
-    const plansNeedingPriceSync = billingPlans.filter((plan) => {
-      const defaultPlan = defaultPlansByName.get(plan.name.trim().toLowerCase())
-      return defaultPlan ? plan.price <= 0 : false
-    })
-
-    if (missingDefaults.length === 0 && plansNeedingPriceSync.length === 0) return
-
-    const now = new Date().toISOString().split("T")[0]
-    const localPlans = missingDefaults.map((plan) => ({
-      ...plan,
-      id: generateId("plan"),
-      clinicId: clinic.id,
-      createdAt: now,
-      updatedAt: now,
-    }))
-
-    setBillingPlans((prev) => {
-      const prevNames = new Set(prev.map((plan) => plan.name.trim().toLowerCase()))
-      const safeToAppend = localPlans.filter((plan) => !prevNames.has(plan.name.trim().toLowerCase()))
-      const normalized = prev.map((plan) => {
-        const defaultPlan = defaultPlansByName.get(plan.name.trim().toLowerCase())
-        if (!defaultPlan || plan.price > 0) return plan
-        return { ...plan, price: defaultPlan.price, updatedAt: now }
-      })
-      return safeToAppend.length > 0 ? [...normalized, ...safeToAppend] : normalized
-    })
-
-    if (supabaseEnabled) {
-      for (const plan of plansNeedingPriceSync) {
-        if (!isUuid(plan.id)) continue
-        const defaultPlan = defaultPlansByName.get(plan.name.trim().toLowerCase())
-        if (!defaultPlan) continue
-        void updateBillingPlanInSupabase(plan.id, { price: defaultPlan.price }).catch((error) => {
-          console.error("No se pudo actualizar precio de plan dental por defecto en Supabase", error)
-        })
-      }
-
-      for (const plan of localPlans) {
-        const { id, clinicId, createdAt, updatedAt, ...payload } = plan
-        void createBillingPlanInSupabase(clinic.id, payload)
-          .then((remotePlan) => {
-            setBillingPlans((prev) => prev.map((item) => (item.id === id ? remotePlan : item)))
-          })
-          .catch((error) => {
-            console.error("No se pudo crear plan dental por defecto en Supabase", error)
-          })
-      }
-    }
-  }, [billingPlans, clinic.clinicType, clinic.id, supabaseEnabled])
 
   // Persist to localStorage
   useEffect(() => { saveToStorage("clinic", clinic) }, [clinic])
@@ -469,7 +428,8 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     const applySession = (session: { user?: { email?: string | null; user_metadata?: Record<string, unknown> } } | null) => {
       if (!session?.user) {
         setIsAuthenticated(false)
-        setDataReady(true)
+        setBootstrap(null)
+        setRouteLoad(null)
         setCurrentUser({ name: "Invitado", email: "", role: "Fisioterapeuta" })
         return
       }
@@ -482,9 +442,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         ? session.user.user_metadata.role
         : "Fisioterapeuta"
 
-      const canReuseCachedSnapshot = cachedSnapshotAvailable && currentUser.email === email
       setIsAuthenticated(true)
-      setDataReady(canReuseCachedSnapshot)
       setCurrentUser({ name: fullName, email, role })
 
       void isUserActive((session as any).user.id)
@@ -523,104 +481,83 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!supabaseEnabled || !isAuthenticated) return
-
     let cancelled = false
-
-    const syncFromSupabase = async () => {
+    const scope = ++loadScope.current
+    resources.current = createResourceLoader<ClinicResource>()
+    const initialize = async () => {
       try {
-        const clinicContext = await getCurrentClinicContext()
-        if (cancelled) return
-        setClinic((prev) => ({
-          ...prev,
-          id: clinicContext.clinicId,
-          name: clinicContext.clinicName,
-          logo: clinicContext.clinicLogo,
-          subscriptionPlan: clinicContext.clinicSubscriptionPlan,
-          clinicType: clinicContext.clinicType,
-        }))
-
-        const [
-          remoteBranches,
-          remoteProfessionals,
-          remoteSupplies,
-          remoteSupplyMovements,
-          remotePatients,
-          remotePatientReports,
-          remoteSessions,
-          remoteDentalConsultations,
-          remoteAppointments,
-          remotePayments,
-          remoteExpenses,
-          remoteBillingPlans,
-          remoteWaitingList,
-          remoteExercises,
-          remoteTaxonomy,
-          remoteRoutines,
-          remoteTemplates,
-          remoteSessionTypes,
-          profile,
-        ] = await Promise.all([
-          fetchBranchesFromSupabase(clinicContext.clinicId),
-          fetchProfessionalsFromSupabase(clinicContext.clinicId),
-          fetchSuppliesFromSupabase(clinicContext.clinicId),
-          fetchSupplyMovementsFromSupabase(clinicContext.clinicId),
-          fetchPatientsFromSupabase(clinicContext.clinicId),
-          fetchPatientReportsFromSupabase(clinicContext.clinicId),
-          fetchSessionsFromSupabase(clinicContext.clinicId),
-          fetchDentalConsultationsFromSupabase(clinicContext.clinicId),
-          fetchAppointmentsFromSupabase(clinicContext.clinicId),
-          fetchPaymentsFromSupabase(clinicContext.clinicId),
-          fetchExpensesFromSupabase(clinicContext.clinicId),
-          fetchBillingPlansFromSupabase(clinicContext.clinicId),
-          fetchWaitingListFromSupabase(clinicContext.clinicId),
-          fetchExercisesFromSupabase(clinicContext.clinicId),
-          ensureDefaultExerciseTaxonomyInSupabase(clinicContext.clinicId, defaultExerciseCategories, defaultExerciseSubcategories),
-          fetchRoutinesFromSupabase(clinicContext.clinicId),
-          ensureDefaultSessionTemplatesInSupabase(clinicContext.clinicId, defaultTemplates),
-          ensureDefaultSessionTypesInSupabase(clinicContext.clinicId, defaultSessionTypes),
+        const context = await getCurrentClinicContext()
+        const [remoteBranches, profile] = await Promise.all([
+          fetchBranchesFromSupabase(context.clinicId),
           fetchCurrentUserProfileFromSupabase().catch(() => null),
         ])
         if (cancelled) return
+        setClinic((prev) => ({ ...prev, id: context.clinicId, name: context.clinicName,
+          logo: context.clinicLogo, subscriptionPlan: context.clinicSubscriptionPlan, clinicType: context.clinicType }))
         setBranches(remoteBranches)
-        setProfessionals(remoteProfessionals)
-        setSupplies(remoteSupplies)
-        setSupplyMovements(remoteSupplyMovements)
-        setPatients(remotePatients)
-        setPatientReports(remotePatientReports)
-        setSessions(remoteSessions)
-        setDentalConsultations(remoteDentalConsultations)
-        setAppointments(remoteAppointments)
-        setPayments(remotePayments)
-        setExpenses(remoteExpenses)
-        setBillingPlans(remoteBillingPlans)
-        setWaitingList(remoteWaitingList)
-        setExercises(remoteExercises)
-        setExerciseCategories(remoteTaxonomy.categories)
-        setExerciseSubcategories(remoteTaxonomy.subcategories)
-        setRoutines(remoteRoutines)
-        setTemplates(remoteTemplates)
-        setSessionTypes(remoteSessionTypes)
-        setDataReady(true)
-        if (profile) {
-          setCurrentUser((prev) => ({
-            ...prev,
-            name: profile.fullName || prev.name,
-            role: profile.jobTitle || prev.role,
-          }))
-        }
+        if (profile) setCurrentUser((prev) => ({ ...prev, name: profile.fullName || prev.name, role: profile.jobTitle || prev.role }))
+        setBootstrap({ clinicId: context.clinicId, error: null })
       } catch (error) {
-        console.error("No se pudo sincronizar desde Supabase", error)
-        if (!cancelled) {
-          setDataReady(true)
+        console.error("No se pudo cargar la clínica", error)
+        if (!cancelled) setBootstrap({ clinicId: "", error: "No se pudo cargar la clínica" })
+      }
+    }
+    void initialize()
+    return () => { cancelled = true; loadScope.current = scope + 1 }
+  }, [isAuthenticated, supabaseEnabled, bootstrapAttempt])
+
+  useEffect(() => {
+    if (!supabaseEnabled || !isAuthenticated || !bootstrap?.clinicId) return
+    let cancelled = false
+    const scope = loadScope.current
+    const clinicId = bootstrap.clinicId
+    const isCurrent = () => scope === loadScope.current
+    const fetchResource = async (resource: ClinicResource) => {
+      if (resource.startsWith("patient:")) {
+        const patient = await fetchPatientByIdFromSupabase(clinicId, resource.slice("patient:".length))
+        if (isCurrent()) setPatients((prev) => [...prev.filter((item) => item.id !== patient.id), patient])
+        return
+      }
+      switch (resource) {
+        case "professionals": { const data = await fetchProfessionalsFromSupabase(clinicId); if (isCurrent()) setProfessionals(data); break }
+        case "supplies": { const data = await fetchSuppliesFromSupabase(clinicId); if (isCurrent()) setSupplies(data); break }
+        case "supplyMovements": { const data = await fetchSupplyMovementsFromSupabase(clinicId); if (isCurrent()) setSupplyMovements(data); break }
+        case "patients": {
+          const data = await fetchPatientsFromSupabase(clinicId)
+          if (isCurrent()) setPatients((prev) => {
+            const attachments = new Map(prev.map((patient) => [patient.id, patient.attachments]))
+            return data.map((patient) => ({ ...patient, attachments: attachments.get(patient.id) ?? patient.attachments }))
+          })
+          break
+        }
+        case "patientReports": { const data = await fetchPatientReportsFromSupabase(clinicId); if (isCurrent()) setPatientReports(data); break }
+        case "sessions": { const data = await fetchSessionsFromSupabase(clinicId); if (isCurrent()) setSessions(data); break }
+        case "dentalConsultations": { const data = await fetchDentalConsultationsFromSupabase(clinicId); if (isCurrent()) setDentalConsultations(data); break }
+        case "appointments": { const data = await fetchAppointmentsFromSupabase(clinicId); if (isCurrent()) setAppointments(data); break }
+        case "payments": { const data = await fetchPaymentsFromSupabase(clinicId); if (isCurrent()) setPayments(data); break }
+        case "expenses": { const data = await fetchExpensesFromSupabase(clinicId); if (isCurrent()) setExpenses(data); break }
+        case "billingPlans": { const data = await (clinic.clinicType === "dental" ? ensureDentalBillingPlansInSupabase(clinicId) : fetchBillingPlansFromSupabase(clinicId)); if (isCurrent()) setBillingPlans(data); break }
+        case "waitingList": { const data = await fetchWaitingListFromSupabase(clinicId); if (isCurrent()) setWaitingList(data); break }
+        case "exercises": { const data = await fetchExercisesFromSupabase(clinicId); if (isCurrent()) setExercises(data); break }
+        case "routines": { const data = await fetchRoutinesFromSupabase(clinicId); if (isCurrent()) setRoutines(data); break }
+        case "templates": { const data = await ensureDefaultSessionTemplatesInSupabase(clinicId, defaultTemplates); if (isCurrent()) setTemplates(data); break }
+        case "sessionTypes": { const data = await ensureDefaultSessionTypesInSupabase(clinicId, defaultSessionTypes); if (isCurrent()) setSessionTypes(data); break }
+        case "taxonomy": {
+          const data = await ensureDefaultExerciseTaxonomyInSupabase(clinicId, defaultExerciseCategories, defaultExerciseSubcategories)
+          if (isCurrent()) { setExerciseCategories(data.categories); setExerciseSubcategories(data.subcategories) }
+          break
         }
       }
     }
-
-    void syncFromSupabase()
-    return () => {
-      cancelled = true
-    }
-  }, [isAuthenticated, supabaseEnabled])
+    void resources.current.load(resourcesForRoute(pathname, clinic.clinicType === "dental"), fetchResource).then(
+      () => { if (!cancelled && isCurrent()) setRouteLoad({ key: routeKey, error: null }) },
+      (error: unknown) => {
+        console.error("No se pudieron cargar los datos de la pantalla", error)
+        if (!cancelled && isCurrent()) setRouteLoad({ key: routeKey, error: "No se pudieron cargar los datos" })
+      },
+    )
+    return () => { cancelled = true }
+  }, [bootstrap, clinic.clinicType, isAuthenticated, pathname, routeKey, supabaseEnabled])
 
   const login = useCallback(async (email: string, password: string) => {
     if (!supabaseEnabled) {
@@ -657,9 +594,11 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   }, [supabaseEnabled])
 
   // Patients
-  const addPatient = useCallback((data: Omit<Patient, "id" | "clinicId" | "createdAt" | "updatedAt">) => {
+  const addPatient = useCallback(async (data: Omit<Patient, "id" | "clinicId" | "createdAt" | "updatedAt">) => {
     const now = new Date().toISOString().split("T")[0]
-    const patient: Patient = {
+    const patient: Patient = supabaseEnabled ? await pendingCreates.current.run(
+      JSON.stringify(["patient", clinic.id, data]), (id) => createPatientInSupabase(clinic.id, data, id),
+    ) : {
       ...data,
       attachments: data.attachments ?? [],
       id: generateId("pat"),
@@ -667,41 +606,27 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
       createdAt: now,
       updatedAt: now,
     }
-    setPatients(prev => [...prev, patient])
-
-    if (supabaseEnabled) {
-      void createPatientInSupabase(clinic.id, data)
-        .then((remotePatient) => {
-          setPatients((prev) =>
-            prev.map((item) => (item.id === patient.id ? remotePatient : item)),
-          )
-        })
-        .catch((error) => {
-          console.error("No se pudo crear paciente en Supabase", error)
-        })
-    }
+    setPatients(prev => [...prev.filter((item) => item.id !== patient.id), patient])
 
     return patient
   }, [clinic.id, supabaseEnabled])
 
-  const updatePatient = useCallback((id: string, data: Partial<Patient>) => {
+  const updatePatient = useCallback(async (id: string, data: Partial<Patient>) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await updatePatientInSupabase(id, { ...data, clinicId: clinic.id })
+    }
     setPatients(prev => prev.map(p => p.id === id ? { ...p, ...data, updatedAt: new Date().toISOString().split("T")[0] } : p))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void updatePatientInSupabase(id, { ...data, clinicId: clinic.id }).catch((error) => {
-        console.error("No se pudo actualizar paciente en Supabase", error)
-      })
-    }
   }, [clinic.id, supabaseEnabled])
 
-  const deletePatient = useCallback((id: string) => {
+  const deletePatient = useCallback(async (id: string) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await deletePatientInSupabase(id)
+    }
     setPatients(prev => prev.filter(p => p.id !== id))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void deletePatientInSupabase(id).catch((error) => {
-        console.error("No se pudo eliminar paciente en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
   const getPatient = useCallback((id: string) => {
@@ -744,7 +669,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
       .sort((a, b) => b.date.localeCompare(a.date))
   }, [patientReports])
 
-  const addBranch = useCallback((data: Omit<Branch, "id" | "clinicId">) => {
+  const addBranch = useCallback(async (data: Omit<Branch, "id" | "clinicId">) => {
     const branchLimit = getBranchLimitForPlan(clinic.subscriptionPlan)
     if (branchLimit !== null && branches.length >= branchLimit) {
       throw new Error(`El plan basico permite hasta ${branchLimit} sucursales. Actualiza a Premium para agregar mas.`)
@@ -760,7 +685,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
       onlineBookingCapacity: data.onlineBookingCapacity ?? 1,
     }
 
-    const branch: Branch = {
+    const branch: Branch = supabaseEnabled ? await createBranchInSupabase(clinic.id, normalizedData) : {
       ...normalizedData,
       id: generateId("branch"),
       clinicId: clinic.id,
@@ -768,24 +693,10 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
 
     setBranches((prev) => [...prev, branch].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.name.localeCompare(b.name)))
 
-    if (supabaseEnabled) {
-      void createBranchInSupabase(clinic.id, normalizedData)
-        .then((remoteBranch) => {
-          setBranches((prev) =>
-            prev
-              .map((item) => (item.id === branch.id ? remoteBranch : item))
-              .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.name.localeCompare(b.name)),
-          )
-        })
-        .catch((error) => {
-          console.error("No se pudo crear sucursal en Supabase", error)
-        })
-    }
-
     return branch
   }, [branches.length, clinic.id, clinic.subscriptionPlan, supabaseEnabled])
 
-  const updateBranch = useCallback((id: string, data: Partial<Branch>) => {
+  const updateBranch = useCallback(async (id: string, data: Partial<Branch>) => {
     const normalizedData: Partial<Branch> = {
       ...data,
       ...(data.onlineBookingSlug !== undefined
@@ -793,22 +704,21 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         : {}),
     }
 
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await updateBranchInSupabase(id, normalizedData)
+    }
     setBranches((prev) =>
       prev
         .map((branch) => (branch.id === id ? { ...branch, ...normalizedData } : branch))
         .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.name.localeCompare(b.name)),
     )
 
-    if (supabaseEnabled && isUuid(id)) {
-      void updateBranchInSupabase(id, normalizedData).catch((error) => {
-        console.error("No se pudo actualizar sucursal en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
-  const addProfessional = useCallback((data: Omit<Professional, "id" | "clinicId" | "createdAt" | "updatedAt">) => {
+  const addProfessional = useCallback(async (data: Omit<Professional, "id" | "clinicId" | "createdAt" | "updatedAt">) => {
     const now = new Date().toISOString().split("T")[0]
-    const professional: Professional = {
+    const professional: Professional = supabaseEnabled ? await createProfessionalInSupabase(clinic.id, data) : {
       ...data,
       id: generateId("prof"),
       clinicId: clinic.id,
@@ -828,26 +738,16 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
       [...prev, professional].sort((a, b) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`)),
     )
 
-    if (supabaseEnabled) {
-      void createProfessionalInSupabase(clinic.id, data)
-        .then((remoteProfessional) => {
-          setProfessionals((prev) =>
-            prev
-              .map((item) => (item.id === professional.id ? remoteProfessional : item))
-              .sort((a, b) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`)),
-          )
-        })
-        .catch((error) => {
-          console.error("No se pudo crear profesional en Supabase", error)
-        })
-    }
-
     return professional
   }, [clinic.id, supabaseEnabled])
 
-  const updateProfessional = useCallback((id: string, data: Partial<Professional>) => {
+  const updateProfessional = useCallback(async (id: string, data: Partial<Professional>) => {
     const now = new Date().toISOString().split("T")[0]
 
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await updateProfessionalInSupabase(id, data)
+    }
     setProfessionals((prev) =>
       prev
         .map((professional) =>
@@ -869,26 +769,20 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         .sort((a, b) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`)),
     )
 
-    if (supabaseEnabled && isUuid(id)) {
-      void updateProfessionalInSupabase(id, data).catch((error) => {
-        console.error("No se pudo actualizar profesional en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
-  const deleteProfessional = useCallback((id: string) => {
+  const deleteProfessional = useCallback(async (id: string) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await deleteProfessionalInSupabase(id)
+    }
     setProfessionals((prev) => prev.filter((professional) => professional.id !== id))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void deleteProfessionalInSupabase(id).catch((error) => {
-        console.error("No se pudo eliminar profesional en Supabase", error)
-      })
-    }
-  }, [cachedSnapshotAvailable, currentUser.email, supabaseEnabled])
+  }, [supabaseEnabled])
 
-  const addSupply = useCallback((data: Omit<Supply, "id" | "clinicId" | "createdAt" | "updatedAt">) => {
+  const addSupply = useCallback(async (data: Omit<Supply, "id" | "clinicId" | "createdAt" | "updatedAt">) => {
     const now = new Date().toISOString().split("T")[0]
-    const supply: Supply = {
+    const supply: Supply = supabaseEnabled ? await createSupplyInSupabase(clinic.id, data) : {
       ...data,
       id: generateId("sup"),
       clinicId: clinic.id,
@@ -901,24 +795,16 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
 
     setSupplies((prev) => [...prev, supply].sort((a, b) => a.name.localeCompare(b.name)))
 
-    if (supabaseEnabled) {
-      void createSupplyInSupabase(clinic.id, data)
-        .then((remoteSupply) => {
-          setSupplies((prev) =>
-            prev.map((item) => (item.id === supply.id ? remoteSupply : item)).sort((a, b) => a.name.localeCompare(b.name)),
-          )
-        })
-        .catch((error) => {
-          console.error("No se pudo crear insumo en Supabase", error)
-        })
-    }
-
     return supply
   }, [clinic.id, supabaseEnabled])
 
-  const updateSupply = useCallback((id: string, data: Partial<Supply>) => {
+  const updateSupply = useCallback(async (id: string, data: Partial<Supply>) => {
     const now = new Date().toISOString().split("T")[0]
 
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await updateSupplyInSupabase(id, data)
+    }
     setSupplies((prev) =>
       prev
         .map((supply) =>
@@ -936,32 +822,40 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         .sort((a, b) => a.name.localeCompare(b.name)),
     )
 
-    if (supabaseEnabled && isUuid(id)) {
-      void updateSupplyInSupabase(id, data).catch((error) => {
-        console.error("No se pudo actualizar insumo en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
-  const deleteSupply = useCallback((id: string) => {
+  const deleteSupply = useCallback(async (id: string) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await deleteSupplyInSupabase(id)
+    }
     setSupplies((prev) => prev.filter((supply) => supply.id !== id))
     setSupplyMovements((prev) => prev.filter((movement) => movement.supplyId !== id))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void deleteSupplyInSupabase(id).catch((error) => {
-        console.error("No se pudo eliminar insumo en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
   const addSupplyMovement = useCallback(async (data: Omit<SupplyMovement, "id" | "clinicId" | "createdAt">) => {
     const createdAt = new Date().toISOString().split("T")[0]
-    const movement: SupplyMovement = {
+    const key = JSON.stringify([clinic.id, data])
+    let movementId = pendingSupplyMovements.current.get(key)
+    if (supabaseEnabled && !movementId) {
+      movementId = crypto.randomUUID()
+      pendingSupplyMovements.current.set(key, movementId)
+    }
+    const movement: SupplyMovement = supabaseEnabled
+      ? await createSupplyMovementInSupabase(clinic.id, data, movementId)
+      : {
       ...data,
       id: generateId("supmov"),
       clinicId: clinic.id,
       notes: data.notes?.trim() || undefined,
       createdAt,
+    }
+
+    if (supabaseEnabled) {
+      assertPersistedId(data.supplyId)
+      await updateSupplyInSupabase(data.supplyId, { currentStock: data.newStock })
+      pendingSupplyMovements.current.delete(key)
     }
 
     setSupplyMovements((prev) =>
@@ -977,70 +871,41 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         .sort((a, b) => a.name.localeCompare(b.name)),
     )
 
-    if (supabaseEnabled) {
-      try {
-        const remoteMovement = await createSupplyMovementInSupabase(clinic.id, data)
-        if (isUuid(data.supplyId)) {
-          await updateSupplyInSupabase(data.supplyId, { currentStock: data.newStock })
-        }
-        setSupplyMovements((prev) =>
-          prev
-            .map((item) => (item.id === movement.id ? remoteMovement : item))
-            .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)),
-        )
-        return remoteMovement
-      } catch (error) {
-        console.error("No se pudo crear movimiento de insumo en Supabase", error)
-      }
-    }
-
     return movement
   }, [clinic.id, supabaseEnabled])
 
   // Sessions
   const addSession = useCallback(async (data: Omit<Session, "id" | "clinicId" | "createdAt">) => {
-    const session: Session = { ...data, id: generateId("ses"), clinicId: clinic.id, createdAt: new Date().toISOString().split("T")[0] }
-    setSessions(prev => [...prev, session])
-
-    if (supabaseEnabled) {
-      try {
-        const remoteSession = await createSessionInSupabase(clinic.id, data)
-        setSessions((prev) => prev.map((item) => (item.id === session.id ? remoteSession : item)))
-        return remoteSession
-      } catch (error) {
-        console.error("No se pudo crear sesion en Supabase", error)
-      }
-    }
+    const session: Session = supabaseEnabled ? await pendingCreates.current.run(JSON.stringify(["session", clinic.id, data]), (id) => createSessionInSupabase(clinic.id, data, id)) : { ...data, id: generateId("ses"), clinicId: clinic.id, createdAt: new Date().toISOString().split("T")[0] }
+    setSessions(prev => [...prev.filter((item) => item.id !== session.id), session])
 
     return session
   }, [clinic.id, supabaseEnabled])
 
-  const updateSession = useCallback((id: string, data: Partial<Session>) => {
+  const updateSession = useCallback(async (id: string, data: Partial<Session>) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await updateSessionInSupabase(id, { ...data, clinicId: clinic.id })
+    }
     setSessions(prev => prev.map(s => s.id === id ? { ...s, ...data } : s))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void updateSessionInSupabase(id, { ...data, clinicId: clinic.id }).catch((error) => {
-        console.error("No se pudo actualizar sesion en Supabase", error)
-      })
-    }
   }, [clinic.id, supabaseEnabled])
 
-  const deleteSession = useCallback((id: string) => {
+  const deleteSession = useCallback(async (id: string) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await deleteSessionInSupabase(id)
+    }
     setSessions(prev => prev.filter(s => s.id !== id))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void deleteSessionInSupabase(id).catch((error) => {
-        console.error("No se pudo eliminar sesion en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
   const getPatientSessions = useCallback((patientId: string) => {
     return sessions.filter(s => s.patientId === patientId).sort((a, b) => b.date.localeCompare(a.date))
   }, [sessions])
 
-  const addSessionType = useCallback((data: Omit<SessionType, "id" | "clinicId">) => {
-    const sessionType: SessionType = {
+  const addSessionType = useCallback(async (data: Omit<SessionType, "id" | "clinicId">) => {
+    const sessionType: SessionType = supabaseEnabled ? await createSessionTypeInSupabase(clinic.id, data) : {
       ...data,
       id: generateId("stype"),
       clinicId: clinic.id,
@@ -1049,51 +914,38 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
       [...prev, sessionType].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
     )
 
-    if (supabaseEnabled) {
-      void createSessionTypeInSupabase(clinic.id, data)
-        .then((remoteSessionType) => {
-          setSessionTypes((prev) =>
-            prev
-              .map((item) => (item.id === sessionType.id ? remoteSessionType : item))
-              .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
-          )
-        })
-        .catch((error) => {
-          console.error("No se pudo crear tipo de sesion en Supabase", error)
-        })
-    }
-
     return sessionType
   }, [clinic.id, supabaseEnabled])
 
-  const updateSessionType = useCallback((id: string, data: Partial<SessionType>) => {
+  const updateSessionType = useCallback(async (id: string, data: Partial<SessionType>) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await updateSessionTypeInSupabase(id, data)
+    }
     setSessionTypes((prev) =>
       prev
         .map((item) => (item.id === id ? { ...item, ...data } : item))
         .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
     )
 
-    if (supabaseEnabled && isUuid(id)) {
-      void updateSessionTypeInSupabase(id, data).catch((error) => {
-        console.error("No se pudo actualizar tipo de sesion en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
-  const deleteSessionType = useCallback((id: string) => {
+  const deleteSessionType = useCallback(async (id: string) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await deleteSessionTypeInSupabase(id)
+    }
     setSessionTypes((prev) => prev.filter((item) => item.id !== id))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void deleteSessionTypeInSupabase(id).catch((error) => {
-        console.error("No se pudo eliminar tipo de sesion en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
   const addDentalConsultation = useCallback(async (data: Omit<DentalConsultation, "id" | "clinicId" | "createdAt">) => {
     if (supabaseEnabled) {
-      const remoteConsultation = await createDentalConsultationInSupabase(clinic.id, data)
-      setDentalConsultations((prev) => [remoteConsultation, ...prev])
+      const remoteConsultation = await pendingCreates.current.run(
+        JSON.stringify(["dental-consultation", clinic.id, data]),
+        (id) => createDentalConsultationInSupabase(clinic.id, data, id),
+      )
+      setDentalConsultations((prev) => [remoteConsultation, ...prev.filter((item) => item.id !== remoteConsultation.id)])
       return remoteConsultation
     }
 
@@ -1107,28 +959,26 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     return consultation
   }, [clinic.id, supabaseEnabled])
 
-  const updateDentalConsultation = useCallback((id: string, data: Partial<DentalConsultation>) => {
+  const updateDentalConsultation = useCallback(async (id: string, data: Partial<DentalConsultation>) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await updateDentalConsultationInSupabase(id, data)
+    }
     setDentalConsultations((prev) =>
       prev
         .map((consultation) => (consultation.id === id ? { ...consultation, ...data } : consultation))
         .sort((a, b) => b.date.localeCompare(a.date)),
     )
 
-    if (supabaseEnabled && isUuid(id)) {
-      void updateDentalConsultationInSupabase(id, data).catch((error) => {
-        console.error("No se pudo actualizar consulta odontológica en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
-  const deleteDentalConsultation = useCallback((id: string) => {
+  const deleteDentalConsultation = useCallback(async (id: string) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await deleteDentalConsultationInSupabase(id)
+    }
     setDentalConsultations((prev) => prev.filter((consultation) => consultation.id !== id))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void deleteDentalConsultationInSupabase(id).catch((error) => {
-        console.error("No se pudo eliminar consulta odontológica en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
   const getPatientDentalConsultations = useCallback((patientId: string) => {
@@ -1142,6 +992,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     if (supabaseEnabled) {
       const remoteAppointment = await createAppointmentInSupabase(clinic.id, data)
       setAppointments((prev) => [...prev, remoteAppointment])
+      setAppointmentRevision((value) => value + 1)
       return remoteAppointment
     }
 
@@ -1150,24 +1001,24 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     return appointment
   }, [clinic.id, supabaseEnabled])
 
-  const updateAppointment = useCallback((id: string, data: Partial<Appointment>) => {
+  const updateAppointment = useCallback(async (id: string, data: Partial<Appointment>) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await updateAppointmentInSupabase(id, data)
+    }
+    setAppointmentRevision((value) => value + 1)
     setAppointments(prev => prev.map(a => a.id === id ? { ...a, ...data } : a))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void updateAppointmentInSupabase(id, data).catch((error) => {
-        console.error("No se pudo actualizar cita en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
-  const deleteAppointment = useCallback((id: string) => {
+  const deleteAppointment = useCallback(async (id: string) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await deleteAppointmentInSupabase(id)
+    }
+    setAppointmentRevision((value) => value + 1)
     setAppointments(prev => prev.filter(a => a.id !== id))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void deleteAppointmentInSupabase(id).catch((error) => {
-        console.error("No se pudo eliminar cita en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
   const getAppointmentsByDate = useCallback((date: string) => {
@@ -1175,55 +1026,35 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   }, [appointments])
 
   // Payments
-  const addPayment = useCallback((data: Omit<Payment, "id" | "clinicId">) => {
-    const payment: Payment = { ...data, id: generateId("pay"), clinicId: clinic.id }
-    setPayments(prev => [...prev, payment])
-
-    if (supabaseEnabled) {
-      void createPaymentInSupabase(clinic.id, data)
-        .then((remotePayment) => {
-          setPayments((prev) =>
-            prev.map((item) =>
-              item.id === payment.id
-                ? {
-                    ...remotePayment,
-                    linkedSessionIds: item.linkedSessionIds ?? remotePayment.linkedSessionIds ?? [],
-                  }
-                : item,
-            ),
-          )
-        })
-        .catch((error) => {
-          console.error("No se pudo crear pago en Supabase", error)
-        })
-    }
+  const addPayment = useCallback(async (data: Omit<Payment, "id" | "clinicId">) => {
+    const payment: Payment = supabaseEnabled ? await pendingCreates.current.run(
+      JSON.stringify(["payment", clinic.id, data]), (id) => createPaymentInSupabase(clinic.id, data, id),
+    ) : { ...data, id: generateId("pay"), clinicId: clinic.id }
+    setPayments(prev => [...prev.filter((item) => item.id !== payment.id), payment])
 
     return payment
   }, [clinic.id, supabaseEnabled])
 
-  const updatePayment = useCallback((id: string, data: Partial<Payment>) => {
+  const updatePayment = useCallback(async (id: string, data: Partial<Payment>) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await updatePaymentInSupabase(id, data)
+    }
     setPayments(prev => prev.map(p => p.id === id ? { ...p, ...data } : p))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void updatePaymentInSupabase(id, data).catch((error) => {
-        console.error("No se pudo actualizar pago en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
-  const deletePayment = useCallback((id: string) => {
+  const deletePayment = useCallback(async (id: string) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await deletePaymentInSupabase(id)
+    }
     setPayments(prev => prev.filter(p => p.id !== id))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void deletePaymentInSupabase(id).catch((error) => {
-        console.error("No se pudo eliminar pago en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
-  const assignSessionToPackage = useCallback((sessionId: string, paymentId?: string) => {
+  const assignSessionToPackage = useCallback(async (sessionId: string, paymentId?: string) => {
     const nextPayments = reassignSessionPackage(payments, sessionId, paymentId)
-    setPayments(nextPayments)
 
     if (supabaseEnabled) {
       const changedPayments = nextPayments.filter((nextPayment) => {
@@ -1233,307 +1064,219 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
         return JSON.stringify(previousLinked) !== JSON.stringify(nextLinked)
       })
 
-      changedPayments.forEach((payment) => {
-        if (!isUuid(payment.id)) return
-        void updatePaymentInSupabase(payment.id, {
-          linkedSessionIds: payment.linkedSessionIds ?? [],
-          paymentKind: payment.paymentKind,
-        }).catch((error) => {
-          console.error("No se pudo actualizar cuponera en Supabase", error)
-        })
-      })
+      try {
+        for (const payment of changedPayments) {
+          assertPersistedId(payment.id)
+          await updatePaymentInSupabase(payment.id, {
+            linkedSessionIds: payment.linkedSessionIds ?? [],
+            paymentKind: payment.paymentKind,
+          })
+        }
+      } catch (error) {
+        const current = await fetchPaymentsFromSupabase(clinic.id).catch(() => null)
+        if (current) setPayments(current)
+        throw error
+      }
     }
-  }, [payments, supabaseEnabled])
+    setPayments(nextPayments)
+  }, [clinic.id, payments, supabaseEnabled])
 
   const getPatientPayments = useCallback((patientId: string) => {
     return payments.filter(p => p.patientId === patientId).sort((a, b) => b.date.localeCompare(a.date))
   }, [payments])
 
   // Expenses
-  const addExpense = useCallback((data: Omit<Expense, "id" | "clinicId">) => {
-    const expense: Expense = { ...data, id: generateId("exp"), clinicId: clinic.id }
+  const addExpense = useCallback(async (data: Omit<Expense, "id" | "clinicId">) => {
+    const expense: Expense = supabaseEnabled ? await createExpenseInSupabase(clinic.id, data) : { ...data, id: generateId("exp"), clinicId: clinic.id }
     setExpenses(prev => [...prev, expense])
-
-    if (supabaseEnabled) {
-      void createExpenseInSupabase(clinic.id, data)
-        .then((remoteExpense) => {
-          setExpenses((prev) => prev.map((item) => (item.id === expense.id ? remoteExpense : item)))
-        })
-        .catch((error) => {
-          console.error("No se pudo crear gasto en Supabase", error)
-        })
-    }
 
     return expense
   }, [clinic.id, supabaseEnabled])
 
-  const updateExpense = useCallback((id: string, data: Partial<Expense>) => {
+  const updateExpense = useCallback(async (id: string, data: Partial<Expense>) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await updateExpenseInSupabase(id, data)
+    }
     setExpenses(prev => prev.map(e => e.id === id ? { ...e, ...data } : e))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void updateExpenseInSupabase(id, data).catch((error) => {
-        console.error("No se pudo actualizar gasto en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
-  const deleteExpense = useCallback((id: string) => {
+  const deleteExpense = useCallback(async (id: string) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await deleteExpenseInSupabase(id)
+    }
     setExpenses(prev => prev.filter(e => e.id !== id))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void deleteExpenseInSupabase(id).catch((error) => {
-        console.error("No se pudo eliminar gasto en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
-  const addBillingPlan = useCallback((data: Omit<BillingPlan, "id" | "clinicId" | "createdAt" | "updatedAt">) => {
+  const addBillingPlan = useCallback(async (data: Omit<BillingPlan, "id" | "clinicId" | "createdAt" | "updatedAt">) => {
     const now = new Date().toISOString().split("T")[0]
-    const plan: BillingPlan = { ...data, id: generateId("plan"), clinicId: clinic.id, createdAt: now, updatedAt: now }
+    const plan: BillingPlan = supabaseEnabled ? await createBillingPlanInSupabase(clinic.id, data) : { ...data, id: generateId("plan"), clinicId: clinic.id, createdAt: now, updatedAt: now }
     setBillingPlans((prev) => [plan, ...prev])
-
-    if (supabaseEnabled) {
-      void createBillingPlanInSupabase(clinic.id, data)
-        .then((remotePlan) => {
-          setBillingPlans((prev) => prev.map((item) => (item.id === plan.id ? remotePlan : item)))
-        })
-        .catch((error) => {
-          console.error("No se pudo crear plan en Supabase", error)
-        })
-    }
 
     return plan
   }, [clinic.id, supabaseEnabled])
 
-  const updateBillingPlan = useCallback((id: string, data: Partial<BillingPlan>) => {
+  const updateBillingPlan = useCallback(async (id: string, data: Partial<BillingPlan>) => {
     const now = new Date().toISOString().split("T")[0]
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await updateBillingPlanInSupabase(id, data)
+    }
     setBillingPlans((prev) => prev.map((plan) => (plan.id === id ? { ...plan, ...data, updatedAt: now } : plan)))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void updateBillingPlanInSupabase(id, data).catch((error) => {
-        console.error("No se pudo actualizar plan en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
-  const deleteBillingPlan = useCallback((id: string) => {
+  const deleteBillingPlan = useCallback(async (id: string) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await deleteBillingPlanInSupabase(id)
+    }
     setBillingPlans((prev) => prev.filter((plan) => plan.id !== id))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void deleteBillingPlanInSupabase(id).catch((error) => {
-        console.error("No se pudo eliminar plan en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
   // Waiting List
-  const addToWaitingList = useCallback((data: Omit<WaitingListEntry, "id" | "clinicId" | "addedAt">) => {
-    const entry: WaitingListEntry = { ...data, id: generateId("wl"), clinicId: clinic.id, addedAt: new Date().toISOString().split("T")[0] }
+  const addToWaitingList = useCallback(async (data: Omit<WaitingListEntry, "id" | "clinicId" | "addedAt">) => {
+    const entry: WaitingListEntry = supabaseEnabled ? await createWaitingListEntryInSupabase(clinic.id, data) : { ...data, id: generateId("wl"), clinicId: clinic.id, addedAt: new Date().toISOString().split("T")[0] }
     setWaitingList(prev => [...prev, entry])
-
-    if (supabaseEnabled) {
-      void createWaitingListEntryInSupabase(clinic.id, data)
-        .then((remoteEntry) => {
-          setWaitingList((prev) => prev.map((item) => (item.id === entry.id ? remoteEntry : item)))
-        })
-        .catch((error) => {
-          console.error("No se pudo crear entrada en lista de espera en Supabase", error)
-        })
-    }
 
     return entry
   }, [clinic.id, supabaseEnabled])
 
-  const updateWaitingListEntry = useCallback((id: string, data: Partial<WaitingListEntry>) => {
+  const updateWaitingListEntry = useCallback(async (id: string, data: Partial<WaitingListEntry>) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await updateWaitingListEntryInSupabase(id, data)
+    }
     setWaitingList(prev => prev.map(e => e.id === id ? { ...e, ...data } : e))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void updateWaitingListEntryInSupabase(id, data).catch((error) => {
-        console.error("No se pudo actualizar entrada de lista de espera en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
-  const removeFromWaitingList = useCallback((id: string) => {
+  const removeFromWaitingList = useCallback(async (id: string) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await deleteWaitingListEntryInSupabase(id)
+    }
     setWaitingList(prev => prev.filter(e => e.id !== id))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void deleteWaitingListEntryInSupabase(id).catch((error) => {
-        console.error("No se pudo eliminar entrada de lista de espera en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
   // Exercises
-  const addExercise = useCallback((data: Omit<Exercise, "id" | "clinicId">) => {
-    const exercise: Exercise = { ...data, id: generateId("ex"), clinicId: clinic.id }
+  const addExercise = useCallback(async (data: Omit<Exercise, "id" | "clinicId">) => {
+    const exercise: Exercise = supabaseEnabled ? await createExerciseInSupabase(clinic.id, data) : { ...data, id: generateId("ex"), clinicId: clinic.id }
     setExercises(prev => [...prev, exercise])
-
-    if (supabaseEnabled) {
-      void createExerciseInSupabase(clinic.id, data)
-        .then((remoteExercise) => {
-          setExercises((prev) => prev.map((item) => (item.id === exercise.id ? remoteExercise : item)))
-        })
-        .catch((error) => {
-          console.error("No se pudo crear ejercicio en Supabase", error)
-        })
-    }
 
     return exercise
   }, [clinic.id, supabaseEnabled])
 
-  const updateExercise = useCallback((id: string, data: Partial<Exercise>) => {
+  const updateExercise = useCallback(async (id: string, data: Partial<Exercise>) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await updateExerciseInSupabase(id, data)
+    }
     setExercises(prev => prev.map(e => e.id === id ? { ...e, ...data } : e))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void updateExerciseInSupabase(id, data).catch((error) => {
-        console.error("No se pudo actualizar ejercicio en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
-  const deleteExercise = useCallback((id: string) => {
+  const deleteExercise = useCallback(async (id: string) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await deleteExerciseInSupabase(id)
+    }
     setExercises(prev => prev.filter(e => e.id !== id))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void deleteExerciseInSupabase(id).catch((error) => {
-        console.error("No se pudo eliminar ejercicio en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
-  const addExerciseCategory = useCallback((data: Omit<ExerciseCategory, "id" | "clinicId">) => {
-    const category: ExerciseCategory = { ...data, id: generateId("ecat"), clinicId: clinic.id }
+  const addExerciseCategory = useCallback(async (data: Omit<ExerciseCategory, "id" | "clinicId">) => {
+    const category: ExerciseCategory = supabaseEnabled ? await createExerciseCategoryInSupabase(clinic.id, data) : { ...data, id: generateId("ecat"), clinicId: clinic.id }
     setExerciseCategories((prev) => [...prev, category].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)))
-
-    if (supabaseEnabled) {
-      void createExerciseCategoryInSupabase(clinic.id, data)
-        .then((remoteCategory) => {
-          setExerciseCategories((prev) =>
-            prev
-              .map((item) => (item.id === category.id ? remoteCategory : item))
-              .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
-          )
-        })
-        .catch((error) => {
-          console.error("No se pudo crear categoria en Supabase", error)
-        })
-    }
 
     return category
   }, [clinic.id, supabaseEnabled])
 
-  const updateExerciseCategory = useCallback((id: string, data: Partial<ExerciseCategory>) => {
+  const updateExerciseCategory = useCallback(async (id: string, data: Partial<ExerciseCategory>) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await updateExerciseCategoryInSupabase(id, data)
+    }
     setExerciseCategories((prev) =>
       prev
         .map((category) => (category.id === id ? { ...category, ...data } : category))
         .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
     )
 
-    if (supabaseEnabled && isUuid(id)) {
-      void updateExerciseCategoryInSupabase(id, data).catch((error) => {
-        console.error("No se pudo actualizar categoria en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
-  const addExerciseSubcategory = useCallback((data: Omit<ExerciseSubcategory, "id" | "clinicId">) => {
-    const subcategory: ExerciseSubcategory = { ...data, id: generateId("esub"), clinicId: clinic.id }
+  const addExerciseSubcategory = useCallback(async (data: Omit<ExerciseSubcategory, "id" | "clinicId">) => {
+    const subcategory: ExerciseSubcategory = supabaseEnabled ? await createExerciseSubcategoryInSupabase(clinic.id, data) : { ...data, id: generateId("esub"), clinicId: clinic.id }
     setExerciseSubcategories((prev) => [...prev, subcategory].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)))
-
-    if (supabaseEnabled) {
-      void createExerciseSubcategoryInSupabase(clinic.id, data)
-        .then((remoteSubcategory) => {
-          setExerciseSubcategories((prev) =>
-            prev
-              .map((item) => (item.id === subcategory.id ? remoteSubcategory : item))
-              .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
-          )
-        })
-        .catch((error) => {
-          console.error("No se pudo crear subcategoria en Supabase", error)
-        })
-    }
 
     return subcategory
   }, [clinic.id, supabaseEnabled])
 
-  const updateExerciseSubcategory = useCallback((id: string, data: Partial<ExerciseSubcategory>) => {
+  const updateExerciseSubcategory = useCallback(async (id: string, data: Partial<ExerciseSubcategory>) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await updateExerciseSubcategoryInSupabase(id, data)
+    }
     setExerciseSubcategories((prev) =>
       prev
         .map((subcategory) => (subcategory.id === id ? { ...subcategory, ...data } : subcategory))
         .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
     )
 
-    if (supabaseEnabled && isUuid(id)) {
-      void updateExerciseSubcategoryInSupabase(id, data).catch((error) => {
-        console.error("No se pudo actualizar subcategoria en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
   // Routines
-  const addRoutine = useCallback((data: Omit<Routine, "id" | "clinicId" | "createdAt" | "updatedAt">) => {
+  const addRoutine = useCallback(async (data: Omit<Routine, "id" | "clinicId" | "createdAt" | "updatedAt">) => {
     const now = new Date().toISOString().split("T")[0]
-    const routine: Routine = { ...data, id: generateId("rt"), clinicId: clinic.id, createdAt: now, updatedAt: now }
+    const routine: Routine = supabaseEnabled ? await createRoutineInSupabase(clinic.id, data) : { ...data, id: generateId("rt"), clinicId: clinic.id, createdAt: now, updatedAt: now }
     setRoutines(prev => [routine, ...prev])
-
-    if (supabaseEnabled) {
-      void createRoutineInSupabase(clinic.id, data)
-        .then((remoteRoutine) => {
-          setRoutines((prev) => prev.map((item) => (item.id === routine.id ? remoteRoutine : item)))
-        })
-        .catch((error) => {
-          console.error("No se pudo crear rutina en Supabase", error)
-        })
-    }
 
     return routine
   }, [clinic.id, supabaseEnabled])
 
-  const updateRoutine = useCallback((id: string, data: Partial<Routine>) => {
+  const updateRoutine = useCallback(async (id: string, data: Partial<Routine>) => {
     const now = new Date().toISOString().split("T")[0]
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await updateRoutineInSupabase(id, data)
+    }
     setRoutines(prev => prev.map(r => r.id === id ? { ...r, ...data, updatedAt: now } : r))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void updateRoutineInSupabase(id, data).catch((error) => {
-        console.error("No se pudo actualizar rutina en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
-  const deleteRoutine = useCallback((id: string) => {
+  const deleteRoutine = useCallback(async (id: string) => {
+    if (supabaseEnabled) {
+      assertPersistedId(id)
+      await deleteRoutineInSupabase(id)
+    }
     setRoutines(prev => prev.filter(r => r.id !== id))
 
-    if (supabaseEnabled && isUuid(id)) {
-      void deleteRoutineInSupabase(id).catch((error) => {
-        console.error("No se pudo eliminar rutina en Supabase", error)
-      })
-    }
   }, [supabaseEnabled])
 
   // Clinic
-  const updateClinic = useCallback((data: Partial<Clinic>) => {
+  const updateClinic = useCallback(async (data: Partial<Clinic>) => {
+    if (supabaseEnabled) {
+      assertPersistedId(clinic.id)
+      await updateClinicInSupabase(clinic.id, data)
+    }
     setClinic(prev => normalizeClinic({ ...prev, ...data } as Clinic))
 
-    if (supabaseEnabled && isUuid(clinic.id)) {
-      void updateClinicInSupabase(clinic.id, data).catch((error) => {
-        console.error("No se pudo actualizar clinica en Supabase", error)
-      })
-    }
   }, [clinic.id, supabaseEnabled])
 
-  const updateCurrentUser = useCallback((data: Partial<{ name: string; email: string; role: string }>) => {
-    setCurrentUser((prev) => ({ ...prev, ...data }))
-
+  const updateCurrentUser = useCallback(async (data: Partial<{ name: string; email: string; role: string }>) => {
     if (supabaseEnabled) {
-      void updateCurrentUserProfileInSupabase({
+      await updateCurrentUserProfileInSupabase({
         fullName: data.name,
         jobTitle: data.role,
-      }).catch((error) => {
-        console.error("No se pudo actualizar perfil de usuario en Supabase", error)
       })
     }
+    setCurrentUser((prev) => ({ ...prev, ...data }))
+
   }, [supabaseEnabled])
 
   const refreshAdministrationData = useCallback(async () => {
@@ -1547,7 +1290,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const value: ClinicContextType = {
     clinic, branches, professionals, supplies, supplyMovements, patients, patientReports, sessions, dentalConsultations, appointments, payments, expenses, billingPlans, waitingList, exercises, exerciseCategories, exerciseSubcategories, routines, templates, sessionTypes,
     authReady,
-    dataReady,
+    dataReady, bootstrapReady, dataError, retryDataLoad, appointmentRevision,
     isAuthenticated, currentUser,
     login, logout, refreshAdministrationData,
     addPatient, updatePatient, deletePatient, getPatient, searchPatients, addPatientReport, getPatientReports,

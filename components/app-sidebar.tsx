@@ -1,5 +1,7 @@
 "use client"
 
+import Image from "next/image"
+
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
@@ -88,7 +90,7 @@ export function AppSidebar() {
               <Link href="/dashboard">
                 <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg bg-primary text-primary-foreground">
                   {clinic.logo ? (
-                    <img src={clinic.logo} alt={`Logo de ${clinic.name}`} className="h-full w-full object-cover" />
+                    <Image unoptimized width={192} height={192} src={clinic.logo} alt={`Logo de ${clinic.name}`} className="h-full w-full object-cover" />
                   ) : (
                     <Activity className="h-4 w-4" />
                   )}

@@ -1,8 +1,10 @@
 "use client"
 
-import { useState, useMemo, useCallback, useEffect } from "react"
+import { useResettableState } from "@/hooks/use-resettable-state"
+
+import { useState, useMemo, useCallback } from "react"
 import { Download, Plus, Dumbbell } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import {
   Select,
   SelectContent,
@@ -57,8 +59,10 @@ export default function EjerciciosPage() {
   const [search, setSearch] = useState("")
   const [categoryFilter, setCategoryFilter] = useState<string>("todas")
   const [difficultyFilter, setDifficultyFilter] = useState<string>("todas")
-  const [visibleExerciseCount, setVisibleExerciseCount] = useState(PAGE_SIZE)
-  const [visibleRoutineCount, setVisibleRoutineCount] = useState(PAGE_SIZE)
+  const [visibleExerciseCount, setVisibleExerciseCount] = useResettableState(JSON.stringify([search, categoryFilter, difficultyFilter]), PAGE_SIZE)
+  const [visibleRoutineCount, setVisibleRoutineCount] = useResettableState(JSON.stringify([search, difficultyFilter]), PAGE_SIZE)
+
+
 
   const handleSearch = useCallback((value: string) => {
     setSearch(value)
@@ -126,13 +130,9 @@ export default function EjerciciosPage() {
   const visibleExercises = filtered.slice(0, visibleExerciseCount)
   const visibleRoutines = filteredRoutines.slice(0, visibleRoutineCount)
 
-  useEffect(() => {
-    setVisibleExerciseCount(PAGE_SIZE)
-  }, [search, categoryFilter, difficultyFilter])
+  
 
-  useEffect(() => {
-    setVisibleRoutineCount(PAGE_SIZE)
-  }, [search, difficultyFilter])
+  
 
   if (clinic.clinicType !== "physio") {
     const specialty = getClinicSpecialtyConfig(clinic.clinicType)
@@ -150,7 +150,7 @@ export default function EjerciciosPage() {
     )
   }
 
-  const getRoutineExerciseRows = useCallback((routine: Routine) => {
+  const getRoutineExerciseRows = (routine: Routine) => {
     return routine.exerciseItems.map((item) => {
       const found = exercises.find((exercise) => exercise.id === item.exerciseId)
       return {
@@ -160,7 +160,7 @@ export default function EjerciciosPage() {
         videoUrl: item.videoUrl || found?.videoUrl || "",
       }
     })
-  }, [exercises])
+  }
 
   const exportExercisesExcel = (rows: Exercise[]) => {
     downloadExcelWorkbook("ejercicios_forclinics.xls", [{
@@ -224,21 +224,21 @@ export default function EjerciciosPage() {
     toast.success("Ejercicio exportado a Excel")
   }
 
-  const handleDeleteExercise = (exercise: Exercise) => {
+  const handleDeleteExercise = async (exercise: Exercise) => {
     if (!window.confirm(`¿Eliminar el ejercicio "${exercise.name}"? Esta acción no se puede deshacer.`)) return
-    deleteExercise(exercise.id)
+    await deleteExercise(exercise.id)
     toast.success("Ejercicio eliminado correctamente")
   }
 
-  const handleDeleteRoutine = (routine: Routine) => {
+  const handleDeleteRoutine = async (routine: Routine) => {
     const confirmed = window.confirm(`Eliminar rutina "${routine.name}"?`)
     if (!confirmed) return
-    deleteRoutine(routine.id)
+    await deleteRoutine(routine.id)
     toast.success("Rutina eliminada correctamente")
   }
 
-  const handleDuplicateRoutine = (routine: Routine) => {
-    addRoutine({
+  const handleDuplicateRoutine = async (routine: Routine) => {
+    await addRoutine({
       name: `${routine.name} (copia)`,
       description: routine.description,
       goal: routine.goal,
@@ -386,14 +386,14 @@ export default function EjerciciosPage() {
           if (!open) setEditingExercise(null)
         }}
         initialExercise={editingExercise}
-        onSubmit={(data) => {
+        onSubmit={async (data) => {
           if (editingExercise) {
-            updateExercise(editingExercise.id, data)
+            await updateExercise(editingExercise.id, data)
             toast.success("Ejercicio actualizado correctamente")
             setEditingExercise(null)
             return
           }
-          addExercise(data)
+          await addExercise(data)
           toast.success("Ejercicio creado correctamente")
         }}
       />
@@ -405,14 +405,14 @@ export default function EjerciciosPage() {
         }}
         exercises={exercises}
         initialRoutine={editingRoutine}
-        onSubmit={(data) => {
+        onSubmit={async (data) => {
           if (editingRoutine) {
-            updateRoutine(editingRoutine.id, data)
+            await updateRoutine(editingRoutine.id, data)
             toast.success("Rutina actualizada correctamente")
             setEditingRoutine(null)
             return
           }
-          addRoutine(data)
+          await addRoutine(data)
           toast.success("Rutina creada correctamente")
         }}
       />

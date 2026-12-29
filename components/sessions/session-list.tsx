@@ -9,7 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Badge } from "@/components/ui/badge"
 import { EmptyState } from "@/components/shared/empty-state"
 import { useClinic } from "@/lib/store"
@@ -21,7 +21,7 @@ import { getSessionCategory, getSessionSubcategory } from "@/lib/session-taxonom
 
 interface SessionListProps {
   sessions: Session[]
-  onDelete: (id: string) => void
+  onDelete: (id: string) => void | Promise<void>
   onOpen: (session: Session) => void
 }
 
@@ -120,9 +120,9 @@ export function SessionList({ sessions, onDelete, onOpen }: SessionListProps) {
                   variant="ghost"
                   size="icon"
                   className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                  onClick={(event) => {
+                  onClick={async (event) => {
                     event.stopPropagation()
-                    onDelete(session.id)
+                    await onDelete(session.id)
                   }}
                 >
                   <Trash2 className="h-4 w-4" />

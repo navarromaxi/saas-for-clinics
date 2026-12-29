@@ -1,6 +1,9 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useResettableState } from "@/hooks/use-resettable-state"
+
+import { AsyncForm } from "@/components/shared/async-form"
+import { useMemo, useState } from "react"
 import { z } from "zod"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
@@ -11,7 +14,7 @@ import { useClinic } from "@/lib/store"
 import type { Expense, ExpenseCategory } from "@/lib/types"
 import { PageHeader } from "@/components/shared/page-header"
 import { SearchInput } from "@/components/shared/search-input"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
@@ -61,7 +64,8 @@ export default function GastosPage() {
   const [selectedMonth, setSelectedMonth] = useState(format(new Date(), "yyyy-MM"))
   const [formOpen, setFormOpen] = useState(false)
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null)
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+  const [visibleCount, setVisibleCount] = useResettableState(JSON.stringify([search, categoryFilter, branchFilter, periodFilter, selectedMonth]), PAGE_SIZE)
+
 
   const form = useForm<ExpenseFormData>({
     resolver: zodResolver(expenseSchema),
@@ -107,9 +111,7 @@ export default function GastosPage() {
 
   const visibleExpenses = filteredExpenses.slice(0, visibleCount)
 
-  useEffect(() => {
-    setVisibleCount(PAGE_SIZE)
-  }, [search, categoryFilter, branchFilter, periodFilter, selectedMonth])
+  
 
   const periodExpense = useMemo(
     () => filteredExpenses.reduce((sum, expense) => sum + expense.amount, 0),
@@ -178,12 +180,12 @@ export default function GastosPage() {
     setFormOpen(true)
   }
 
-  const handleSubmit = (data: ExpenseFormData) => {
+  const handleSubmit = async (data: ExpenseFormData) => {
     if (editingExpense) {
-      updateExpense(editingExpense.id, data)
+      await updateExpense(editingExpense.id, data)
       toast.success("Gasto actualizado")
     } else {
-      addExpense(data)
+      await addExpense(data)
       toast.success("Gasto registrado")
     }
     setFormOpen(false)
@@ -322,8 +324,8 @@ export default function GastosPage() {
                       size="icon"
                       variant="ghost"
                       className="text-destructive"
-                      onClick={() => {
-                        deleteExpense(expense.id)
+                      onClick={async () => {
+                        await deleteExpense(expense.id)
                         toast.success("Gasto eliminado")
                       }}
                     >
@@ -352,7 +354,7 @@ export default function GastosPage() {
             <DialogTitle>{editingExpense ? "Editar gasto" : "Nuevo gasto"}</DialogTitle>
           </DialogHeader>
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(handleSubmit)} className="flex flex-col gap-4">
+            <AsyncForm onSubmit={form.handleSubmit(handleSubmit)} className="flex flex-col gap-4">
               <div className="grid grid-cols-2 gap-4">
                 <FormField
                   control={form.control}
@@ -467,7 +469,7 @@ export default function GastosPage() {
                   {editingExpense ? "Guardar cambios" : "Registrar gasto"}
                 </Button>
               </div>
-            </form>
+            </AsyncForm>
           </Form>
         </DialogContent>
       </Dialog>

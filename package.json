@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test:administration": "node --test tests/clinic-administration.test.cjs"
+    "test:administration": "node --test tests/clinic-administration.test.cjs",
+    "test:data-loading": "node --test tests/data-loading.test.cjs",
+    "test:mutations": "node --test tests/reliable-mutations.test.cjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",

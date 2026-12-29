@@ -1,16 +1,19 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useResettableState } from "@/hooks/use-resettable-state"
+
+import { AsyncForm } from "@/components/shared/async-form"
+import { useMemo, useState } from "react"
 import { z } from "zod"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { Pencil, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { useClinic } from "@/lib/store"
 import type { BillingPlan, BillingPlanType } from "@/lib/types"
 import { PageHeader } from "@/components/shared/page-header"
 import { SearchInput } from "@/components/shared/search-input"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
@@ -64,7 +67,7 @@ export default function PlanesPage() {
   const moduleTitle = getClinicModuleLabel(clinic.clinicType, "plans")
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("todos")
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+  const [visibleCount, setVisibleCount] = useResettableState(JSON.stringify([search, statusFilter]), PAGE_SIZE)
   const [formOpen, setFormOpen] = useState(false)
   const [editingPlan, setEditingPlan] = useState<BillingPlan | null>(null)
   const [bulkEditOpen, setBulkEditOpen] = useState(false)
@@ -85,8 +88,9 @@ export default function PlanesPage() {
       isActive: true,
     },
   })
+  const watchedformPlanType = useWatch({ control: form.control, name: "planType" })
 
-  const currentPlanType = form.watch("planType")
+  const currentPlanType = watchedformPlanType
   const typeOptions = isDental
     ? [
         { value: "sesion_individual", label: "Tratamiento individual" },
@@ -113,9 +117,7 @@ export default function PlanesPage() {
 
   const visiblePlans = filteredPlans.slice(0, visibleCount)
 
-  useEffect(() => {
-    setVisibleCount(PAGE_SIZE)
-  }, [search, statusFilter])
+
 
   const stats = useMemo(() => ({
     total: billingPlans.length,
@@ -174,7 +176,7 @@ export default function PlanesPage() {
     setFormOpen(true)
   }
 
-  const handleSubmit = (data: BillingPlanFormData) => {
+  const handleSubmit = async (data: BillingPlanFormData) => {
     const payload = {
       name: data.name,
       planType: data.planType,
@@ -188,16 +190,16 @@ export default function PlanesPage() {
     }
 
     if (editingPlan) {
-      updateBillingPlan(editingPlan.id, payload)
+      await updateBillingPlan(editingPlan.id, payload)
       toast.success(isDental ? "Tratamiento actualizado" : "Plan actualizado")
     } else {
-      addBillingPlan(payload)
+      await addBillingPlan(payload)
       toast.success(isDental ? "Tratamiento creado" : "Plan creado")
     }
     setFormOpen(false)
   }
 
-  const handleSaveBulkPrices = () => {
+  const handleSaveBulkPrices = async () => {
     let updatedCount = 0
 
     for (const plan of billingPlans) {
@@ -205,7 +207,7 @@ export default function PlanesPage() {
       if (nextRaw === undefined) continue
       const nextPrice = Number(nextRaw)
       if (!Number.isFinite(nextPrice) || nextPrice <= 0 || nextPrice === plan.price) continue
-      updateBillingPlan(plan.id, { price: nextPrice })
+      await updateBillingPlan(plan.id, { price: nextPrice })
       updatedCount += 1
     }
 
@@ -340,8 +342,8 @@ export default function PlanesPage() {
                       size="icon"
                       variant="ghost"
                       className="text-destructive"
-                      onClick={() => {
-                        deleteBillingPlan(plan.id)
+                      onClick={async () => {
+                        await deleteBillingPlan(plan.id)
                         toast.success(isDental ? "Tratamiento eliminado" : "Plan eliminado")
                       }}
                     >
@@ -378,7 +380,7 @@ export default function PlanesPage() {
             </DialogHeader>
 
           <Form {...form}>
-            <form className="space-y-4" onSubmit={form.handleSubmit(handleSubmit)}>
+            <AsyncForm className="space-y-4" onSubmit={form.handleSubmit(handleSubmit)}>
               <FormField
                 control={form.control}
                 name="name"
@@ -569,7 +571,7 @@ export default function PlanesPage() {
                   {editingPlan ? "Guardar cambios" : isDental ? "Crear tratamiento" : "Crear plan"}
                 </Button>
               </div>
-            </form>
+            </AsyncForm>
           </Form>
         </DialogContent>
       </Dialog>

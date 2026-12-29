@@ -1,8 +1,10 @@
 "use client"
 
+import Image from "next/image"
+
 import type { Appointment, Branch, Patient } from "@/lib/types"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import {
   Dialog,
   DialogContent,
@@ -121,7 +123,7 @@ export function PendingRequestsDialog({
                           Ver archivo adjunto
                         </a>
                         {appointment.reservationReceipt.type === "image" ? (
-                          <img
+                          <Image unoptimized width={480} height={320}
                             src={appointment.reservationReceipt.url}
                             alt={appointment.reservationReceipt.name}
                             className="mt-3 max-h-56 rounded-md border object-contain"

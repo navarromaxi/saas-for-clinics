@@ -1,5 +1,6 @@
 ﻿"use client"
 
+import { AsyncForm } from "@/components/shared/async-form"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -25,7 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Textarea } from "@/components/ui/textarea"
 import { Checkbox } from "@/components/ui/checkbox"
 import { useClinic } from "@/lib/store"
@@ -68,7 +69,7 @@ type WaitingListFormData = z.infer<typeof waitingListSchema>
 interface WaitingListFormProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSubmit: (data: WaitingListFormData) => void
+  onSubmit: (data: WaitingListFormData) => void | Promise<void>
 }
 
 export function WaitingListForm({ open, onOpenChange, onSubmit }: WaitingListFormProps) {
@@ -88,8 +89,8 @@ export function WaitingListForm({ open, onOpenChange, onSubmit }: WaitingListFor
     },
   })
 
-  const handleSubmit = (data: WaitingListFormData) => {
-    onSubmit({
+  const handleSubmit = async (data: WaitingListFormData) => {
+    await onSubmit({
       ...data,
       patientId: data.patientId?.trim() || undefined,
       contactName: data.contactName?.trim() || undefined,
@@ -106,7 +107,7 @@ export function WaitingListForm({ open, onOpenChange, onSubmit }: WaitingListFor
           <DialogTitle>Agregar a lista de espera</DialogTitle>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(handleSubmit)} className="flex flex-col gap-4">
+          <AsyncForm onSubmit={form.handleSubmit(handleSubmit)} className="flex flex-col gap-4">
             <FormField
               control={form.control}
               name="patientId"
@@ -273,7 +274,7 @@ export function WaitingListForm({ open, onOpenChange, onSubmit }: WaitingListFor
               </Button>
               <Button type="submit">Agregar a lista</Button>
             </div>
-          </form>
+          </AsyncForm>
         </Form>
       </DialogContent>
     </Dialog>

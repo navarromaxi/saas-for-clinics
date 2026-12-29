@@ -1,10 +1,12 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useResettableState } from "@/hooks/use-resettable-state"
+
+import { useMemo, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Label } from "@/components/ui/label"
 import {
   Select,
@@ -36,19 +38,11 @@ export function ScheduleSettings() {
     () => branches.find((branch) => branch.id === selectedBranchId) ?? branches[0],
     [branches, selectedBranchId],
   )
-  const [schedule, setSchedule] = useState<WeekSchedule>(selectedBranch?.schedule ?? {})
+  const [schedule, setSchedule] = useResettableState<WeekSchedule>(JSON.stringify([selectedBranch?.id, selectedBranch?.schedule]), selectedBranch?.schedule ?? {})
 
-  useEffect(() => {
-    if (!selectedBranchId && branches[0]) {
-      setSelectedBranchId(branches[0].id)
-    }
-  }, [branches, selectedBranchId])
+  
 
-  useEffect(() => {
-    if (selectedBranch) {
-      setSchedule(selectedBranch.schedule)
-    }
-  }, [selectedBranch])
+  
 
   const handleToggle = (day: string, enabled: boolean) => {
     setSchedule((prev) => ({
@@ -64,9 +58,9 @@ export function ScheduleSettings() {
     }))
   }
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!selectedBranch) return
-    updateBranch(selectedBranch.id, { schedule })
+    await updateBranch(selectedBranch.id, { schedule })
     toast.success("Horarios de atencion actualizados")
   }
 

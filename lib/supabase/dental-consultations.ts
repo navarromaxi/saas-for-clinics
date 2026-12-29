@@ -154,11 +154,12 @@ export async function fetchDentalConsultationsFromSupabase(clinicId: string): Pr
 export async function createDentalConsultationInSupabase(
   clinicId: string,
   consultation: Omit<DentalConsultation, "id" | "clinicId" | "createdAt">,
+  requestId?: string,
 ): Promise<DentalConsultation> {
   const supabase = getSupabaseClient() as any
   const { data, error } = await supabase
     .from("dental_consultations")
-    .insert(mapDentalConsultationToInsert(consultation, clinicId))
+    .upsert({ ...mapDentalConsultationToInsert(consultation, clinicId), ...(requestId ? { id: requestId } : {}) })
     .select("*")
     .single()
 

@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,7 +24,7 @@ import type { Patient } from "@/lib/types"
 
 interface PatientTableProps {
   patients: Patient[]
-  onDelete?: (id: string) => void
+  onDelete?: (id: string) => void | Promise<void>
 }
 
 export function PatientTable({ patients, onDelete }: PatientTableProps) {
@@ -100,7 +100,7 @@ export function PatientTable({ patients, onDelete }: PatientTableProps) {
                     {onDelete && (
                       <DropdownMenuItem
                         className="text-destructive"
-                        onClick={() => onDelete(patient.id)}
+                        onClick={async () => await onDelete(patient.id)}
                       >
                         <Trash2 className="mr-2 h-4 w-4" />
                         Eliminar

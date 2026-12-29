@@ -1,5 +1,7 @@
 "use client"
 
+import { useResettableState } from "@/hooks/use-resettable-state"
+
 import { ChevronDown, Info, MonitorSmartphone, Smile } from "lucide-react"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { toast } from "sonner"
@@ -357,9 +359,9 @@ export function DentalOdontogramField({
   noteHistoryContent,
 }: DentalOdontogramFieldProps) {
   const rows = mode === "child" ? DENTAL_ODONTOGRAM_CHILD_ROWS : DENTAL_ODONTOGRAM_ROWS
-  const availableTeeth = useMemo(() => rows.flat() as string[], [rows])
+
   const defaultSelectedTooth = mode === "child" ? DEFAULT_SELECTED_CHILD_TOOTH : DEFAULT_SELECTED_TOOTH
-  const [selectedTooth, setSelectedTooth] = useState(defaultSelectedTooth)
+  const [selectedTooth, setSelectedTooth] = useResettableState(mode, defaultSelectedTooth)
   const [tabletMode, setTabletMode] = useState(false)
   const [legendOpen, setLegendOpen] = useState(false)
   const normalizedRecords = useMemo(() => normalizeEditableRecords(records), [records])
@@ -378,11 +380,8 @@ export function DentalOdontogramField({
     .filter((option) => option.total > 0)
 
   useEffect(() => {
-    if (!availableTeeth.includes(selectedTooth)) {
-      setSelectedTooth(defaultSelectedTooth)
-      onSelectedToothChange?.(defaultSelectedTooth)
-    }
-  }, [availableTeeth, defaultSelectedTooth, onSelectedToothChange, selectedTooth])
+    onSelectedToothChange?.(selectedTooth)
+  }, [onSelectedToothChange, selectedTooth])
 
   useEffect(() => {
     if (typeof window === "undefined") return

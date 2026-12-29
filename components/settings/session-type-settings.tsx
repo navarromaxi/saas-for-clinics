@@ -5,7 +5,7 @@ import { Pencil, Plus, Power, PowerOff, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { useClinic } from "@/lib/store"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import type { SessionType } from "@/lib/types"
@@ -27,7 +27,7 @@ export function SessionTypeSettings() {
     setEditingId(null)
   }
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const name = form.name.trim()
     if (!name) {
       toast.error("Ingresa un nombre para el tipo de sesion")
@@ -41,13 +41,13 @@ export function SessionTypeSettings() {
     }
 
     if (editingId) {
-      updateSessionType(editingId, { name })
+      await updateSessionType(editingId, { name })
       toast.success("Tipo de sesion actualizado")
       resetForm()
       return
     }
 
-    addSessionType({
+    await addSessionType({
       name,
       isActive: true,
       sortOrder: sortedSessionTypes.length + 1,
@@ -61,13 +61,13 @@ export function SessionTypeSettings() {
     setForm({ name: sessionType.name })
   }
 
-  const handleToggle = (sessionType: SessionType) => {
-    updateSessionType(sessionType.id, { isActive: !sessionType.isActive })
+  const handleToggle = async (sessionType: SessionType) => {
+    await updateSessionType(sessionType.id, { isActive: !sessionType.isActive })
     toast.success(sessionType.isActive ? "Tipo desactivado" : "Tipo activado")
   }
 
-  const handleDelete = (sessionType: SessionType) => {
-    deleteSessionType(sessionType.id)
+  const handleDelete = async (sessionType: SessionType) => {
+    await deleteSessionType(sessionType.id)
     toast.success("Tipo de sesion eliminado")
     if (editingId === sessionType.id) resetForm()
   }
@@ -103,10 +103,10 @@ export function SessionTypeSettings() {
               <Button size="icon-sm" variant="ghost" onClick={() => handleEdit(sessionType)}>
                 <Pencil className="h-3.5 w-3.5" />
               </Button>
-              <Button size="icon-sm" variant="ghost" onClick={() => handleToggle(sessionType)}>
+              <Button size="icon-sm" variant="ghost" onClick={async () => await handleToggle(sessionType)}>
                 {sessionType.isActive ? <PowerOff className="h-3.5 w-3.5" /> : <Power className="h-3.5 w-3.5" />}
               </Button>
-              <Button size="icon-sm" variant="ghost" className="text-destructive" onClick={() => handleDelete(sessionType)}>
+              <Button size="icon-sm" variant="ghost" className="text-destructive" onClick={async () => await handleDelete(sessionType)}>
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
             </div>

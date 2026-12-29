@@ -3,7 +3,7 @@
 import { ClipboardList, Copy, Download, Pencil, Trash2 } from "lucide-react"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { StatusBadge } from "@/components/shared/status-badge"
 import type { Routine } from "@/lib/types"
 
@@ -12,7 +12,7 @@ interface RoutineCardProps {
   exerciseRows: Array<{ name: string; videoUrl?: string }>
   onDownload: (routine: Routine) => void
   onEdit: (routine: Routine) => void
-  onDelete: (routine: Routine) => void
+  onDelete: (routine: Routine) => void | Promise<void>
   onDuplicate: (routine: Routine) => void
 }
 
@@ -71,7 +71,7 @@ export function RoutineCard({ routine, exerciseRows, onDownload, onEdit, onDelet
           <Download className="mr-1.5 h-3.5 w-3.5" />
           Excel
         </Button>
-        <Button variant="ghost" size="sm" className="flex-1 text-destructive" onClick={() => onDelete(routine)}>
+        <Button variant="ghost" size="sm" className="flex-1 text-destructive" onClick={async () => await onDelete(routine)}>
           <Trash2 className="mr-1.5 h-3.5 w-3.5" />
           Eliminar
         </Button>

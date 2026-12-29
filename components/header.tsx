@@ -1,5 +1,9 @@
 "use client"
 
+import { useCallback, useState } from "react"
+import { useRemoteQuery } from "@/hooks/use-remote-query"
+import { fetchTodayAppointmentNotices } from "@/lib/supabase/appointments"
+import { isSupabaseConfigured } from "@/lib/supabase/client"
 import { usePathname } from "next/navigation"
 import { Bell } from "lucide-react"
 import { SidebarTrigger } from "@/components/ui/sidebar"
@@ -27,27 +31,23 @@ import { getClinicModuleLabel } from "@/lib/clinic-specialties"
 
 export function Header() {
   const pathname = usePathname()
-  const { clinic, appointments, patients, branches } = useClinic()
+  const { clinic, appointments, patients, branches, appointmentRevision } = useClinic()
 
   const segments = pathname.split("/").filter(Boolean)
 
   const today = format(new Date(), "yyyy-MM-dd")
-  const todayAppointments = appointments.filter(
-    (a) => a.date === today && a.status === "programado"
-  )
+  const [noticesOpen, setNoticesOpen] = useState(false)
+  const [openVersion, setOpenVersion] = useState(0)
+  const remote = isSupabaseConfigured()
+  const query = useCallback(() => fetchTodayAppointmentNotices(clinic.id, today), [clinic.id, today])
+  const notices = useRemoteQuery([clinic.id, today, appointmentRevision, openVersion].join(":"), query, remote && noticesOpen)
+  const todayAppointments = remote ? notices.data ?? [] : appointments
+    .filter((a) => a.date === today && a.status === "programado")
+    .map((a) => {
+      const patient = patients.find((p) => p.id === a.patientId)
+      return { ...a, patientName: patient ? patient.firstName + " " + patient.lastName : [a.requesterFirstName, a.requesterLastName].filter(Boolean).join(" ") || "Paciente" }
+    })
   const todayCount = todayAppointments.length
-
-  const getPatientName = (appointment: (typeof todayAppointments)[number]) => {
-    if (appointment.patientId) {
-      const patient = patients.find((p) => p.id === appointment.patientId)
-      if (patient) {
-        return `${patient.firstName} ${patient.lastName}`
-      }
-    }
-
-    const guestName = [appointment.requesterFirstName, appointment.requesterLastName].filter(Boolean).join(" ").trim()
-    return guestName || "Paciente"
-  }
 
   const getBranchName = (branchId?: string) => {
     if (!branchId) return "Sin sucursal"
@@ -99,7 +99,7 @@ export function Header() {
           })}
         </BreadcrumbList>
       </Breadcrumb>
-      <DropdownMenu>
+      <DropdownMenu open={noticesOpen} onOpenChange={(open) => { setNoticesOpen(open); if (open) setOpenVersion((value) => value + 1) }}>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" className="relative">
             <Bell className="h-4 w-4" />
@@ -111,7 +111,7 @@ export function Header() {
         <DropdownMenuContent align="end" className="w-80">
           <DropdownMenuLabel>Turnos de hoy</DropdownMenuLabel>
           <DropdownMenuSeparator />
-          {todayCount === 0 ? (
+          {notices.loading ? <DropdownMenuItem disabled>Cargando turnos...</DropdownMenuItem> : notices.error ? <DropdownMenuItem onSelect={(event) => { event.preventDefault(); notices.retry() }}>No se pudieron cargar. Reintentar</DropdownMenuItem> : todayCount === 0 ? (
             <DropdownMenuItem disabled>
               No hay turnos programados para hoy
             </DropdownMenuItem>
@@ -121,7 +121,7 @@ export function Header() {
               .slice(0, 8)
               .map((appointment) => (
               <DropdownMenuItem key={appointment.id} className="flex flex-col items-start gap-0.5">
-                <span className="font-medium">{getPatientName(appointment)}</span>
+                <span className="font-medium">{appointment.patientName}</span>
                 <span className="text-xs text-muted-foreground">
                   {appointment.startTime} - {appointment.endTime} | {appointment.type}
                 </span>

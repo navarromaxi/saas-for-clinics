@@ -6,7 +6,7 @@ import { jsPDF } from "jspdf"
 import { CreditCard, Eye, MoreHorizontal, Paperclip, Pencil, ReceiptText, Trash2 } from "lucide-react"
 import { EmptyState } from "@/components/shared/empty-state"
 import { StatusBadge } from "@/components/shared/status-badge"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -40,7 +40,7 @@ const cardTypeLabels: Record<string, string> = {
 
 interface PaymentTableProps {
   payments: Payment[]
-  onDelete: (id: string) => void
+  onDelete: (id: string) => void | Promise<void>
   onEdit: (payment: Payment) => void
   onViewPatient?: (patientId: string) => void
 }
@@ -343,7 +343,7 @@ export function PaymentTable({ payments, onDelete, onEdit, onViewPatient }: Paym
                         <ReceiptText className="mr-2 h-4 w-4" />
                         Emitir comprobante
                       </DropdownMenuItem>
-                      <DropdownMenuItem className="text-destructive" onClick={() => onDelete(payment.id)}>
+                      <DropdownMenuItem className="text-destructive" onClick={async () => await onDelete(payment.id)}>
                         <Trash2 className="mr-2 h-4 w-4" />
                         Eliminar
                       </DropdownMenuItem>

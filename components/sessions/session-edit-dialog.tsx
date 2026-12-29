@@ -8,14 +8,14 @@ import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/shared/async-button"
 import { ProfessionalNameField } from "@/components/professionals/professional-name-field"
 import { filesToAttachments } from "@/lib/attachments"
 import type { Attachment, Session } from "@/lib/types"
 import { toast } from "sonner"
 import { useClinic } from "@/lib/store"
 import { isSupabaseConfigured } from "@/lib/supabase/client"
-import { deleteDocumentFromStorage, uploadFilesToStorage } from "@/lib/supabase/storage"
+import { uploadFilesToStorage } from "@/lib/supabase/storage"
 import { SessionMeasurementsField } from "@/components/sessions/session-measurements-field"
 import {
   getAssignedPackagePayment,
@@ -28,7 +28,7 @@ interface SessionEditDialogProps {
   open: boolean
   session: Session | null
   onOpenChange: (open: boolean) => void
-  onSave: (sessionId: string, data: Partial<Session>, packagePaymentId?: string) => void
+  onSave: (sessionId: string, data: Partial<Session>, packagePaymentId?: string) => void | Promise<void>
 }
 
 function createInitialForm(session: Session | null) {
@@ -177,20 +177,11 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
     }
   }
 
-  const removeAttachment = async (id: string) => {
-    const target = attachments.find((att) => att.id === id)
+  const removeAttachment = (id: string) => {
     setAttachments((prev) => prev.filter((att) => att.id !== id))
-
-    if (supabaseEnabled && target?.storagePath) {
-      try {
-        await deleteDocumentFromStorage(target.storagePath)
-      } catch (error) {
-        console.error("No se pudo eliminar el archivo de Storage", error)
-      }
-    }
   }
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!session) return
     if (!form.date || !form.type || form.duration <= 0) {
       toast.error("Completa fecha, tipo y duracion para guardar")
@@ -207,7 +198,7 @@ export function SessionEditDialog({ open, session, onOpenChange, onSave }: Sessi
       return
     }
 
-    onSave(session.id, {
+    await onSave(session.id, {
       branchId: form.branchId || undefined,
       professionalName: form.professionalName.trim(),
       exerciseCategoryId: form.exerciseCategoryId || undefined,
