@@ -26,14 +26,19 @@ const { assertPersistedId } = load('lib/mutation-feedback.ts')
 const uuid = '9c292e06-1d7b-40c9-8123-7edc3e895011'
 
 function storeAction(name, values) {
-  const source = fs.readFileSync(path.resolve(__dirname, '../lib/store.tsx'), 'utf8')
-  const file = ts.createSourceFile('store.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  const lib = path.resolve(__dirname, '../lib')
+  const sources = ['store.tsx', ...fs.readdirSync(path.join(lib, 'clinic-store')).map(file => `clinic-store/${file}`)]
   let callback
+  let file
   function visit(node) {
     if (ts.isVariableDeclaration(node) && node.name.getText(file) === name) callback = node.initializer.arguments[0]
     ts.forEachChild(node, visit)
   }
-  visit(file)
+  for (const relative of sources) {
+    file = ts.createSourceFile(relative, fs.readFileSync(path.join(lib, relative), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+    visit(file)
+    if (callback) break
+  }
   assert.ok(callback, name)
   const code = ts.transpileModule(`const action = ${callback.getText(file)}; action`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
