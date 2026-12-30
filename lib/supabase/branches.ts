@@ -62,13 +62,6 @@ function mapBranchToInsert(clinicId: string, branch: Omit<Branch, "id" | "clinic
   }
 }
 
-function isMissingOnlineBookingSlugColumnError(error: any): boolean {
-  const code = String(error?.code ?? "")
-  const details = String(error?.details ?? "").toLowerCase()
-  const message = String(error?.message ?? "").toLowerCase()
-  return code === "42703" || code === "PGRST204" || details.includes("online_booking_slug") || message.includes("online_booking_slug")
-}
-
 export async function fetchBranchesFromSupabase(clinicId: string): Promise<Branch[]> {
   const supabase = getSupabaseClient() as any
   const { data, error } = await supabase
@@ -87,23 +80,11 @@ export async function createBranchInSupabase(
   branch: Omit<Branch, "id" | "clinicId">,
 ): Promise<Branch> {
   const supabase = getSupabaseClient() as any
-  let { data, error } = await supabase
+  const { data, error } = await supabase
     .from("clinic_branches")
     .insert(mapBranchToInsert(clinicId, branch))
     .select("*")
     .single()
-
-  if (error && isMissingOnlineBookingSlugColumnError(error)) {
-    const fallbackPayload = mapBranchToInsert(clinicId, branch)
-    delete (fallbackPayload as any).online_booking_slug
-    const retry = await supabase
-      .from("clinic_branches")
-      .insert(fallbackPayload)
-      .select("*")
-      .single()
-    data = retry.data
-    error = retry.error
-  }
 
   if (error || !data) throw error ?? new Error("No se pudo crear sucursal")
   return mapBranchRow(data as BranchRow)
@@ -129,11 +110,6 @@ export async function updateBranchInSupabase(id: string, data: Partial<Branch>):
 
   if (Object.keys(payload).length === 0) return
 
-  let { error } = await supabase.from("clinic_branches").update(payload).eq("id", id)
-  if (error && isMissingOnlineBookingSlugColumnError(error) && "online_booking_slug" in payload) {
-    delete payload.online_booking_slug
-    const retry = await supabase.from("clinic_branches").update(payload).eq("id", id)
-    error = retry.error
-  }
+  const { error } = await supabase.from("clinic_branches").update(payload).eq("id", id)
   if (error) throw error
 }

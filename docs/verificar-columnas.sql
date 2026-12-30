@@ -11,7 +11,15 @@ with esperado(tabla, columnas) as (
     ('supplies', 'id clinic_id branch_id name category unit current_stock minimum_stock unit_cost supplier description is_active'),
     ('supply_movements', 'id clinic_id supply_id branch_id type quantity previous_stock new_stock unit_cost notes date'),
     ('clinic_ai_assistant', 'clinic_id enabled instructions clinical_access'),
-    ('clinic_bot_settings', 'clinic_id enabled address phone branch_contacts allow_booking auto_confirm')
+    ('clinic_bot_settings', 'clinic_id enabled address phone branch_contacts allow_booking auto_confirm'),
+    ('appointments', 'id clinic_id branch_id patient_id professional_name google_calendar_id google_event_id booking_source requester_first_name requester_last_name requester_phone reservation_deposit_amount reservation_accepted_terms reservation_receipt approved_at date start_time end_time status type notes'),
+    ('expenses', 'id clinic_id branch_id date category amount description notes'),
+    ('billing_plans', 'id clinic_id name plan_type price session_count description dental_category dental_scope dental_requires_tooth is_active'),
+    ('clinic_branches', 'id clinic_id name online_booking_slug google_calendar_id google_calendar_summary google_calendar_connected online_booking_enabled online_booking_deposit_amount online_booking_slot_interval_minutes online_booking_capacity online_booking_terms schedule is_active is_primary'),
+    ('exercises', 'id clinic_id name description detail category subcategory muscle_group difficulty instructions repetitions video_url'),
+    ('clinics', 'id name logo_url subscription_plan clinic_type'),
+    ('profiles', 'user_id full_name job_title'),
+    ('waiting_list_entries', 'id clinic_id patient_id contact_name contact_phone reason priority preferred_days preferred_time status notes')
 )
 select e.tabla, c.columna as columna_que_falta
 from esperado e

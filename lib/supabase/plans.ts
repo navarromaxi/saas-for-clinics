@@ -10,22 +10,6 @@ export async function ensureDentalBillingPlansInSupabase(clinicId: string): Prom
   return plans
 }
 
-function isMissingDentalPlanColumnError(error: any): boolean {
-  const code = String(error?.code ?? "")
-  const details = String(error?.details ?? "").toLowerCase()
-  const message = String(error?.message ?? "").toLowerCase()
-  return (
-    code === "42703" ||
-    code === "PGRST204" ||
-    details.includes("dental_category") ||
-    message.includes("dental_category") ||
-    details.includes("dental_scope") ||
-    message.includes("dental_scope") ||
-    details.includes("dental_requires_tooth") ||
-    message.includes("dental_requires_tooth")
-  )
-}
-
 type BillingPlanRow = {
   id: string
   clinic_id: string
@@ -97,21 +81,11 @@ export async function createBillingPlanInSupabase(
   plan: Omit<BillingPlan, "id" | "clinicId" | "createdAt" | "updatedAt">,
 ): Promise<BillingPlan> {
   const supabase = getSupabaseClient() as any
-  let { data, error } = await supabase
+  const { data, error } = await supabase
     .from("billing_plans")
     .insert(mapInsert(clinicId, plan))
     .select("*")
     .single()
-
-  if (error && isMissingDentalPlanColumnError(error)) {
-    const fallbackPayload = mapInsert(clinicId, plan)
-    delete (fallbackPayload as any).dental_category
-    delete (fallbackPayload as any).dental_scope
-    delete (fallbackPayload as any).dental_requires_tooth
-    const retry = await supabase.from("billing_plans").insert(fallbackPayload).select("*").single()
-    data = retry.data
-    error = retry.error
-  }
 
   if (error || !data) throw error ?? new Error("No se pudo crear plan")
   return mapRow(data as BillingPlanRow)
@@ -132,18 +106,7 @@ export async function updateBillingPlanInSupabase(id: string, data: Partial<Bill
 
   if (Object.keys(payload).length === 0) return
 
-  let { error } = await supabase.from("billing_plans").update(payload).eq("id", id)
-  if (
-    error &&
-    isMissingDentalPlanColumnError(error) &&
-    ("dental_category" in payload || "dental_scope" in payload || "dental_requires_tooth" in payload)
-  ) {
-    delete payload.dental_category
-    delete payload.dental_scope
-    delete payload.dental_requires_tooth
-    const retry = await supabase.from("billing_plans").update(payload).eq("id", id)
-    error = retry.error
-  }
+  const { error } = await supabase.from("billing_plans").update(payload).eq("id", id)
   if (error) throw error
 }
 

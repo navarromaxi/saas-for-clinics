@@ -37,13 +37,6 @@ function mapExpenseToInsert(clinicId: string, expense: Omit<Expense, "id" | "cli
   }
 }
 
-function isMissingBranchColumnError(error: any): boolean {
-  const code = String(error?.code ?? "")
-  const details = String(error?.details ?? "").toLowerCase()
-  const message = String(error?.message ?? "").toLowerCase()
-  return code === "42703" || details.includes("branch_id") || message.includes("branch_id")
-}
-
 export async function fetchExpensesFromSupabase(clinicId: string): Promise<Expense[]> {
   const supabase = getSupabaseClient() as any
   const { data, error } = await supabase
@@ -71,19 +64,11 @@ export async function createExpenseInSupabase(
   expense: Omit<Expense, "id" | "clinicId">,
 ): Promise<Expense> {
   const supabase = getSupabaseClient() as any
-  let { data, error } = await supabase
+  const { data, error } = await supabase
     .from("expenses")
     .insert(mapExpenseToInsert(clinicId, expense))
     .select("*")
     .single()
-
-  if (error && isMissingBranchColumnError(error)) {
-    const fallbackPayload = mapExpenseToInsert(clinicId, expense)
-    delete (fallbackPayload as any).branch_id
-    const retry = await supabase.from("expenses").insert(fallbackPayload).select("*").single()
-    data = retry.data
-    error = retry.error
-  }
 
   if (error || !data) throw error ?? new Error("No se pudo crear gasto")
   return mapExpenseRow(data as ExpenseRow)
@@ -102,12 +87,7 @@ export async function updateExpenseInSupabase(id: string, data: Partial<Expense>
 
   if (Object.keys(payload).length === 0) return
 
-  let { error } = await supabase.from("expenses").update(payload).eq("id", id)
-  if (error && isMissingBranchColumnError(error) && "branch_id" in payload) {
-    delete payload.branch_id
-    const retry = await supabase.from("expenses").update(payload).eq("id", id)
-    error = retry.error
-  }
+  const { error } = await supabase.from("expenses").update(payload).eq("id", id)
   if (error) throw error
 }
 

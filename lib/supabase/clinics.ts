@@ -13,21 +13,7 @@ export async function updateClinicInSupabase(clinicId: string, data: Partial<Cli
 
   if (Object.keys(payload).length === 0) return
 
-  let { error } = await supabase.from("clinics").update(payload).eq("id", clinicId)
-
-  if (
-    error &&
-    (String(error.code) === "42703" ||
-      String(error.message ?? "").toLowerCase().includes("logo_url") ||
-      String(error.message ?? "").toLowerCase().includes("subscription_plan") ||
-      String(error.message ?? "").toLowerCase().includes("clinic_type"))
-  ) {
-    delete payload.logo_url
-    delete payload.subscription_plan
-    delete payload.clinic_type
-    const retry = await supabase.from("clinics").update(payload).eq("id", clinicId)
-    error = retry.error
-  }
+  const { error } = await supabase.from("clinics").update(payload).eq("id", clinicId)
 
   if (error) throw error
 }

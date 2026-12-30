@@ -49,10 +49,6 @@ function mapExerciseToInsert(clinicId: string, exercise: Omit<Exercise, "id" | "
   }
 }
 
-function hasMissingOptionalExerciseColumn(error: { code?: string; message?: string } | null | undefined) {
-  return error?.code === "PGRST204" || /column .*subcategory.* does not exist|column .*detail.* does not exist|Could not find the .*subcategory|Could not find the .*detail/i.test(error?.message ?? "")
-}
-
 export async function fetchExercisesFromSupabase(clinicId: string): Promise<Exercise[]> {
   const supabase = getSupabaseClient() as any
   const { data, error } = await supabase
@@ -76,24 +72,6 @@ export async function createExerciseInSupabase(
     .select("*")
     .single()
 
-  if (error && hasMissingOptionalExerciseColumn(error)) {
-    const payload = mapExerciseToInsert(clinicId, exercise)
-    delete (payload as { subcategory?: string | null }).subcategory
-    delete (payload as { detail?: string | null }).detail
-
-    const fallback = await supabase
-      .from("exercises")
-      .insert(payload)
-      .select("*")
-      .single()
-
-    if (fallback.error || !fallback.data) {
-      throw fallback.error ?? new Error("No se pudo crear ejercicio")
-    }
-
-    return mapExerciseRow(fallback.data as ExerciseRow)
-  }
-
   if (error || !data) throw error ?? new Error("No se pudo crear ejercicio")
   return mapExerciseRow(data as ExerciseRow)
 }
@@ -116,13 +94,6 @@ export async function updateExerciseInSupabase(id: string, data: Partial<Exercis
   if (Object.keys(payload).length === 0) return
 
   const { error } = await supabase.from("exercises").update(payload).eq("id", id)
-  if (error && hasMissingOptionalExerciseColumn(error)) {
-    delete payload.detail
-    delete payload.subcategory
-    const fallback = await supabase.from("exercises").update(payload).eq("id", id)
-    if (fallback.error) throw fallback.error
-    return
-  }
   if (error) throw error
 }
 

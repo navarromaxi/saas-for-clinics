@@ -56,18 +56,5 @@ export async function updateCurrentUserProfileInSupabase(data: { fullName?: stri
     .update(payload)
     .eq("user_id", userId)
 
-  if (!error) return
-
-  const code = String(error.code ?? "")
-  const message = String(error.message ?? "").toLowerCase()
-  if ((code === "42703" || code === "PGRST204" || message.includes("job_title")) && typeof data.fullName === "string") {
-    const fallback = await supabase
-      .from("profiles")
-      .update({ full_name: data.fullName })
-      .eq("user_id", userId)
-    if (fallback.error) throw fallback.error
-    return
-  }
-
-  throw error
+  if (error) throw error
 }

@@ -106,32 +106,6 @@ function mapAppointmentToInsert(
   }
 }
 
-function isMissingBranchColumnError(error: any): boolean {
-  const code = String(error?.code ?? "")
-  const details = String(error?.details ?? "").toLowerCase()
-  const message = String(error?.message ?? "").toLowerCase()
-  return (
-    code === "42703" ||
-    details.includes("branch_id") ||
-    message.includes("branch_id") ||
-    details.includes("professional_name") ||
-    message.includes("professional_name")
-  )
-}
-
-function isMissingGoogleCalendarColumnError(error: any): boolean {
-  const code = String(error?.code ?? "")
-  const details = String(error?.details ?? "").toLowerCase()
-  const message = String(error?.message ?? "").toLowerCase()
-  return (
-    code === "42703" ||
-    details.includes("google_calendar_id") ||
-    message.includes("google_calendar_id") ||
-    details.includes("google_event_id") ||
-    message.includes("google_event_id")
-  )
-}
-
 export type AppointmentQuery = { from?: string; to?: string; branchId?: string; status?: Appointment["status"] }
 
 export async function fetchAppointmentsFromSupabase(clinicId: string, filters: AppointmentQuery = {}): Promise<Appointment[]> {
@@ -173,25 +147,11 @@ export async function createAppointmentInSupabase(
   appointment: Omit<Appointment, "id" | "clinicId">,
 ): Promise<Appointment> {
   const supabase = getSupabaseClient() as any
-  let { data, error } = await supabase
+  const { data, error } = await supabase
     .from("appointments")
     .insert(mapAppointmentToInsert(clinicId, appointment))
     .select("*")
     .single()
-
-  if (error && (isMissingBranchColumnError(error) || isMissingGoogleCalendarColumnError(error))) {
-    const fallbackPayload = mapAppointmentToInsert(clinicId, appointment)
-    if (isMissingBranchColumnError(error)) {
-      delete (fallbackPayload as any).branch_id
-    }
-    if (isMissingGoogleCalendarColumnError(error)) {
-      delete (fallbackPayload as any).google_calendar_id
-      delete (fallbackPayload as any).google_event_id
-    }
-    const retry = await supabase.from("appointments").insert(fallbackPayload).select("*").single()
-    data = retry.data
-    error = retry.error
-  }
 
   if (error || !data) throw error ?? new Error("No se pudo crear cita")
   return mapAppointmentRow(data as AppointmentRow)
@@ -223,25 +183,7 @@ export async function updateAppointmentInSupabase(id: string, data: Partial<Appo
 
   if (Object.keys(payload).length === 0) return
 
-  let { error } = await supabase.from("appointments").update(payload).eq("id", id)
-  if (
-    error &&
-    (
-      (isMissingBranchColumnError(error) && ("branch_id" in payload || "professional_name" in payload)) ||
-      (isMissingGoogleCalendarColumnError(error) && ("google_calendar_id" in payload || "google_event_id" in payload))
-    )
-  ) {
-    if (isMissingBranchColumnError(error)) {
-      delete payload.branch_id
-      delete payload.professional_name
-    }
-    if (isMissingGoogleCalendarColumnError(error)) {
-      delete payload.google_calendar_id
-      delete payload.google_event_id
-    }
-    const retry = await supabase.from("appointments").update(payload).eq("id", id)
-    error = retry.error
-  }
+  const { error } = await supabase.from("appointments").update(payload).eq("id", id)
   if (error) throw error
 }
 
