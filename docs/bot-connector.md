@@ -51,8 +51,12 @@ El secreto es compartido por el servidor: permite consultar las clínicas habili
 
 Las tablas actuales `clinics` y `clinic_branches` no persisten dirección/teléfono; por eso la tabla nueva admite `address`, `phone` y `branch_contacts`. Este último es un mapa `{ "UUID_SUCURSAL": { "address": "Dirección", "phone": "Teléfono" } }`. Los campos sin completar devuelven `null`, no valores de demostración ni datos del navegador. Los nombres y horarios provienen de las tablas existentes.
 
-No se modifica la configuración QR ni se habilitan formularios al consultar el conector. Solo GET: no hay altas, reservas, cambios de turnos, aprobación de pagos ni envíos de WhatsApp.
+No se modifica la configuración QR ni se habilitan formularios al consultar el conector. El GET no modifica nada. Las operaciones de agenda usan POST (ver abajo); no hay aprobación de pagos ni envíos de WhatsApp.
 
 ## Verificación local
 
 `node --test tests/bot-connector.test.cjs` usa datos ficticios y una base simulada que solo admite SELECT. Cubre autenticación, interruptor, aislamiento, campos de salida, enlaces, teléfonos ambiguos, zona horaria y paginación. La migración se inspecciona como texto, no se ejecuta. Complementar con TypeScript y ESLint antes de integrar la rama.
+
+## Agenda (POST)
+
+`POST /api/integrations/bot/{clinicId}` con el mismo header. Requiere `enabled` y `allow_booking` en `true` (migración `20261229_bot_booking.sql`); si no, `403 booking_disabled`. Cuerpo: `{ "operation", "phone", "args", "key" }`, con `operation` igual a `availability`, `my_appointments`, `book`, `move`, `cancel` o `waitlist`. Activación: `docs/activar-bot-agenda.sql`.
