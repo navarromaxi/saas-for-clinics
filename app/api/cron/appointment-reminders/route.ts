@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getServiceRoleSupabaseClient } from "@/lib/supabase/server"
+import { purgeVoiceAudio } from "@/lib/clinic-voice-notes"
 
 export const dynamic = "force-dynamic"
 
@@ -17,6 +18,8 @@ function formatAppointment(appointment: Appointment) {
 
 export async function GET(request: NextRequest) {
   if (!process.env.CRON_SECRET || request.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  // Limpieza diaria: borra los audios de notas de voz con más de 30 días (el texto de la nota se conserva).
+  try { await purgeVoiceAudio(getServiceRoleSupabaseClient() as any) } catch (e) { console.error("voice_purge_failure") }
   const apiKey = process.env.RESEND_API_KEY
   const from = process.env.EMAIL_FROM
   if (!apiKey || !from) return NextResponse.json({ error: "Email is not configured" }, { status: 500 })

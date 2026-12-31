@@ -21,7 +21,8 @@ export async function GET(request: NextRequest, context: Context) {
   try {
     const { clinicId } = await context.params
     const { db } = await requireClinicAdmin(request, clinicId)
-    return json(200, { enabled: (await settings(db, clinicId)).enabled })
+    const s = await settings(db, clinicId)
+    return json(200, { enabled: s.enabled, voice: s.enabled && s.clinical })
   } catch (error) { return adminFailure(error) }
 }
 

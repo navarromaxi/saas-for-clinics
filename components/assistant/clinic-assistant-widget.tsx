@@ -8,6 +8,18 @@ type Turn = { role: "user" | "assistant"; text: string }
 type Row = { id: number; kind: "user" | "assistant" | "err" | "hint"; text: string; token?: string; done?: boolean }
 const INTRO = "Preguntame lo que necesites del sistema. Por ejemplo: «¿qué turnos hay mañana?», «¿quién debe plata?», «¿cuánto cobramos este mes?» o «resumen de Ana Pérez». También puedo cargar: crear y editar pacientes, agendar y mover turnos, registrar pagos, sesiones y gastos, y manejar reservas online y lista de espera (siempre te muestro un resumen y guardo solo si apretás Confirmar). No veo datos clínicos."
 
+const MAX_SECONDS = 180
+async function voiceCall(clinicId: string, body: FormData | { save: { id: string; patientId: string; transcript: string } }) {
+  const { data } = await getSupabaseClient().auth.getSession()
+  if (!data.session) throw new Error("Iniciá sesión para usar el asistente.")
+  const form = body instanceof FormData
+  const response = await fetch(`/api/clinic-assistant/${clinicId}/voice`, { method: "POST", headers: { Authorization: `Bearer ${data.session.access_token}`, ...(form ? {} : { "Content-Type": "application/json" }) }, body: form ? body : JSON.stringify(body) })
+  const out = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(out.error || "No se pudo completar la operación.")
+  return out
+}
+type Draft = { id: string; text: string; audioUrl: string; patientId: string; query: string }
+
 async function call(clinicId: string, init?: { messages: Turn[] } | { confirm: string }) {
   const { data } = await getSupabaseClient().auth.getSession()
   if (!data.session) throw new Error("Iniciá sesión para usar el asistente.")
@@ -23,11 +35,15 @@ async function call(clinicId: string, init?: { messages: Turn[] } | { confirm: s
 
 /** Botón flotante (movible) con el chat del asistente virtual. Solo aparece si el equipo lo activó para esta clínica. */
 export function ClinicAssistantWidget() {
-  const { clinic, refreshClinicData } = useClinic()
+  const { clinic, patients, refreshClinicData } = useClinic()
   const clinicId = clinic.id
   // Se guarda para qué clínica está activado: al cambiar de clínica queda oculto hasta consultar de nuevo.
   const [enabledFor, setEnabledFor] = useState<string | null>(null)
   const enabled = enabledFor === clinicId
+  const [voiceOn, setVoiceOn] = useState(false)
+  const [rec, setRec] = useState<{ seconds: number } | null>(null)
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const recorder = useRef<{ mr: MediaRecorder; chunks: Blob[]; stream: MediaStream; timer: ReturnType<typeof setInterval>; seconds: number; cancelled: boolean } | null>(null)
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState<{ r: number; b: number }>(() => {
     try { const saved = JSON.parse(localStorage.getItem("clinicAssistantFabPos") || "null"); if (saved) return saved } catch { /* posición por defecto */ }
@@ -44,7 +60,7 @@ export function ClinicAssistantWidget() {
 
   useEffect(() => {
     let live = true
-    call(clinicId).then((d) => { if (live) setEnabledFor(d.enabled === true ? clinicId : null) }).catch(() => { /* sin sesión o apagado: queda oculto */ })
+    call(clinicId).then((d) => { if (live) { setEnabledFor(d.enabled === true ? clinicId : null); setVoiceOn(d.voice === true) } }).catch(() => { /* sin sesión o apagado: queda oculto */ })
     return () => { live = false }
   }, [clinicId])
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }) }, [rows, open])
@@ -66,6 +82,57 @@ export function ClinicAssistantWidget() {
     } catch (e: any) { add("err", e.message) }
     setBusy(false)
   }
+
+  const stopRecording = (cancel = false) => {
+    const r = recorder.current
+    if (!r) return
+    r.cancelled = cancel; clearInterval(r.timer)
+    if (r.mr.state !== "inactive") r.mr.stop()
+  }
+  const startRecording = async () => {
+    if (busy || rec || draft) return
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") { add("err", "Este navegador no permite grabar audio. Probá con Chrome o Edge actualizado."); return }
+    let stream: MediaStream
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }) } catch { add("err", "No pude usar el micrófono. Permitilo en el candado de la barra de direcciones y probá de nuevo."); return }
+    const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"].find((m) => MediaRecorder.isTypeSupported(m))
+    const mr = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 32000 })
+    const state = { mr, chunks: [] as Blob[], stream, seconds: 0, cancelled: false, timer: setInterval(() => {
+      state.seconds += 1; setRec({ seconds: state.seconds })
+      if (state.seconds >= MAX_SECONDS) stopRecording()
+    }, 1000) }
+    recorder.current = state
+    mr.ondataavailable = (e) => { if (e.data.size) state.chunks.push(e.data) }
+    mr.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop()); recorder.current = null; setRec(null)
+      if (state.cancelled) return
+      const blob = new Blob(state.chunks, { type: mr.mimeType || "audio/webm" })
+      void (async () => {
+        setBusy(true); add("hint", "Transcribiendo el audio…")
+        try {
+          const form = new FormData(); form.append("audio", blob, "nota"); form.append("seconds", String(Math.max(1, state.seconds)))
+          const r = await voiceCall(clinicId, form)
+          setDraft({ id: r.id, text: r.transcript, audioUrl: URL.createObjectURL(blob), patientId: "", query: "" })
+        } catch (e: any) { add("err", e.message) }
+        setBusy(false)
+      })()
+    }
+    mr.start(); setRec({ seconds: 0 })
+  }
+  const closeDraft = () => { if (draft) URL.revokeObjectURL(draft.audioUrl); setDraft(null) }
+  const saveDraft = async () => {
+    if (!draft || busy) return
+    if (!draft.patientId) { add("err", "Elegí el paciente antes de guardar."); return }
+    setBusy(true)
+    try {
+      await voiceCall(clinicId, { save: { id: draft.id, patientId: draft.patientId, transcript: draft.text } })
+      const p = patients.find((x) => x.id === draft.patientId)
+      add("assistant", `Listo: la nota quedó guardada en la historia de ${p ? `${p.firstName} ${p.lastName}` : "el paciente"}. El audio se conserva 30 días y después se borra; el texto queda.`)
+      closeDraft()
+    } catch (e: any) { add("err", e.message) }
+    setBusy(false)
+  }
+  const matches = draft && draft.query.trim().length >= 2 && !draft.patientId
+    ? patients.filter((p) => `${p.firstName} ${p.lastName} ${p.cedula ?? ""}`.toLowerCase().includes(draft.query.trim().toLowerCase())).slice(0, 6) : []
 
   const confirm = async (row: Row, yes: boolean) => {
     if (!row.token || row.done || busy) return
@@ -116,10 +183,35 @@ export function ClinicAssistantWidget() {
             {busy && <div className="self-center text-xs text-slate-500">Pensando…</div>}
             <div ref={end} />
           </div>
+          {draft && (
+            <div className="space-y-2 border-t border-slate-200 bg-amber-50 p-3 text-sm">
+              <strong className="block text-slate-900">Nota de voz transcripta: revisala antes de guardar</strong>
+              <audio controls src={draft.audioUrl} className="w-full" />
+              <textarea value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} rows={6} maxLength={20000} className="w-full resize-y rounded-lg border border-slate-300 bg-white p-2 text-sm text-slate-900 caret-slate-900" />
+              <div>
+                <input value={draft.query} onChange={(e) => setDraft({ ...draft, query: e.target.value, patientId: "" })} placeholder="Buscar paciente (nombre o cédula)…" className="w-full rounded-lg border border-slate-300 bg-white p-2 text-sm text-slate-900 placeholder:text-slate-400 caret-slate-900" />
+                {matches.map((p) => <button key={p.id} type="button" onClick={() => setDraft({ ...draft, patientId: p.id, query: `${p.firstName} ${p.lastName}` })} className="mt-1 block w-full rounded border border-slate-200 bg-white px-2 py-1 text-left text-slate-900 hover:bg-teal-50">{p.firstName} {p.lastName}{p.cedula ? ` · ${p.cedula}` : ""}</button>)}
+                {draft.patientId && <p className="mt-1 text-xs text-teal-700">✓ Paciente elegido</p>}
+              </div>
+              <p className="text-xs text-slate-600">Si algo del texto no te convence, escuchá el audio y corregilo. El audio se conserva 30 días desde que guardás y después se borra; el texto queda en la historia.</p>
+              <div className="flex gap-2">
+                <button type="button" disabled={busy || !draft.patientId || !draft.text.trim()} onClick={() => void saveDraft()} className="rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50">Confirmar y guardar en la historia</button>
+                <button type="button" disabled={busy} onClick={closeDraft} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Descartar</button>
+              </div>
+            </div>
+          )}
+          {voiceOn && rec && (
+            <div className="flex items-center gap-2 border-t border-slate-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-red-600" /> Grabando {Math.floor(rec.seconds / 60)}:{String(rec.seconds % 60).padStart(2, "0")} (máximo 3:00)
+              <button type="button" onClick={() => stopRecording()} className="ml-auto rounded-lg bg-red-600 px-3 py-1 text-xs font-semibold text-white">Terminar</button>
+              <button type="button" onClick={() => stopRecording(true)} className="rounded-lg border border-red-300 bg-white px-3 py-1 text-xs font-semibold text-red-700">Cancelar</button>
+            </div>
+          )}
           <form className="flex gap-2 border-t border-slate-200 p-3" onSubmit={(e) => { e.preventDefault(); void send() }}>
             <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={3000} placeholder="Ej: ¿qué turnos hay mañana?"
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send() } }}
               className="flex-1 resize-none rounded-lg border border-slate-300 bg-white p-2 text-sm text-slate-900 placeholder:text-slate-400 caret-slate-900" />
+            {voiceOn && <button type="button" aria-label="Grabar una nota de voz" title="Grabar nota de voz (máx. 3 min). El audio se envía a OpenAI para transcribirlo." disabled={busy || !!rec || !!draft} onClick={() => void startRecording()} className="rounded-lg border border-teal-600 bg-white px-3 text-lg hover:bg-teal-50 disabled:opacity-50">🎙️</button>}
             <button type="submit" disabled={busy} className="rounded-lg bg-teal-600 px-4 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50">Enviar</button>
           </form>
         </aside>
