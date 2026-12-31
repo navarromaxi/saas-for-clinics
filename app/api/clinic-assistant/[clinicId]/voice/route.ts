@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { AdminError, adminFailure, requireClinicAdmin } from "@/lib/clinic-administration-server"
-import { MAX_AUDIO_BYTES, MAX_SECONDS, audioKind, createDraft, listVoiceNotes, purgeVoiceAudio, saveVoiceNote, transcribeAudio } from "@/lib/clinic-voice-notes"
+import { MAX_AUDIO_BYTES, MAX_SECONDS, audioKind, createDraft, createSessionFromNote, listVoiceNotes, purgeVoiceAudio, saveVoiceNote, transcribeAudio } from "@/lib/clinic-voice-notes"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -37,6 +37,10 @@ export async function POST(request: NextRequest, context: Context) {
       const r = await saveVoiceNote(db, clinicId, userId, { id: body?.save?.id, patientId: body?.save?.patientId, transcript: body?.save?.transcript })
       if (!r.ok) throw new AdminError(r.error)
       void purgeVoiceAudio(db).catch(() => {})
+      if (body?.save?.asSession === true) {
+        const made = await createSessionFromNote(db, clinicId, body.save.patientId, body.save.transcript)
+        return json(200, { ok: true, session: made })
+      }
       return json(200, { ok: true })
     }
     const length = Number(request.headers.get("content-length"))

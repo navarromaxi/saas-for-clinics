@@ -69,6 +69,16 @@ export async function listVoiceNotes(db: Db, clinicId: string, patientId: string
   }))
 }
 
+// Cada nota de voz confirmada también queda como SESIÓN del paciente (fecha de hoy, 60 min): el texto va en "notas".
+// Si la clínica tiene una sola sucursal se usa esa; si tiene varias queda sin sucursal para completarla desde la ficha.
+export async function createSessionFromNote(db: Db, clinicId: string, patientId: string, transcript: string, now = Date.now()) {
+  const today = new Date(now).toLocaleDateString("en-CA", { timeZone: "America/Montevideo" })
+  const { data: branches } = await db.from("branches").select("id").eq("clinic_id", clinicId).limit(2)
+  const branchId = (branches ?? []).length === 1 ? branches[0].id : null
+  const { error } = await db.from("sessions").insert({ id: randomUUID(), clinic_id: clinicId, branch_id: branchId, patient_id: patientId, professional_name: null, date: today, duration: 60, type: "Sesión (nota de voz)", notes: transcript.trim().slice(0, 20000), template_used: null, objectives: "", techniques: "", evolution: "", measurements: [] })
+  return !error
+}
+
 // Borra los audios vencidos (los textos guardados se conservan) y los borradores sin confirmar.
 export async function purgeVoiceAudio(db: Db, now = Date.now()) {
   const { data } = await db.from("clinic_voice_notes").select("id, status, audio_path").lt("audio_expires_at", new Date(now).toISOString()).is("audio_deleted_at", null).limit(200)

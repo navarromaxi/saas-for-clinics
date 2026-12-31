@@ -87,3 +87,14 @@ test('limpieza: borra audios vencidos conservando el texto, y borra los borrador
   const s = db.rows.find((r) => r.id === 's'); assert.equal(s.transcript, 'queda'); assert.equal(s.audio_path, null); assert.ok(s.audio_deleted_at)
   assert.equal(await v.purgeVoiceAudio(db, NOW), 0)
 })
+test('nota como sesión: crea la sesión de hoy con el texto en notas; usa la sucursal si hay una sola', async () => {
+  const made = []
+  const mk = (branches, fail = false) => ({ from: (t) => t === 'branches'
+    ? { select: () => ({ eq: () => ({ limit: async () => ({ data: branches, error: null }) }) }) }
+    : { insert: async (r) => { if (fail) return { error: { code: 'x' } }; made.push(r); return { error: null } } } })
+  assert.equal(await v.createSessionFromNote(mk([{ id: 'b1' }]), C, P, '  Lumbalgia, masaje.  ', NOW), true)
+  assert.deepEqual([made[0].branch_id, made[0].patient_id, made[0].date, made[0].duration, made[0].notes, made[0].clinic_id], ['b1', P, '2026-12-31', 60, 'Lumbalgia, masaje.', C])
+  await v.createSessionFromNote(mk([{ id: 'b1' }, { id: 'b2' }]), C, P, 'x', NOW)
+  assert.equal(made[1].branch_id, null)
+  assert.equal(await v.createSessionFromNote(mk([], true), C, P, 'x', NOW), false)
+})
