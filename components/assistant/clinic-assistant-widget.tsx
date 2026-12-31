@@ -208,7 +208,7 @@ export function ClinicAssistantWidget() {
           {draft && (
             <div className="space-y-2 border-t border-slate-200 bg-amber-50 p-3 text-sm">
               <strong className="block text-slate-900">Audio transcripto: revisalo antes de usarlo</strong>
-              <p className="text-xs text-slate-600">Si es una <b>nota sobre un paciente</b>, elegí el paciente y guardala. Si es un <b>pedido</b> (por ejemplo, agendar un turno), tocá «Es un pedido».</p>
+              <p className="text-xs text-slate-600">Corregí el texto si hace falta y tocá <b>Enviar al asistente</b>: igual que si lo escribieras, entiende si es un pedido (agendar un turno, un pago…) o lo que hiciste en una sesión, y te lo muestra para confirmar. Para guardarlo tal cual con el audio, elegí el paciente.</p>
               <audio controls src={draft.audioUrl} className="w-full" />
               <textarea value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} rows={6} maxLength={20000} className="w-full resize-y rounded-lg border border-slate-300 bg-white p-2 text-sm text-slate-900 caret-slate-900" />
               <div>
@@ -218,9 +218,9 @@ export function ClinicAssistantWidget() {
               </div>
               <p className="text-xs text-slate-600">Si algo del texto no te convence, escuchá el audio y corregilo. El audio se conserva 30 días desde que guardás y después se borra; el texto queda en la historia.</p>
               <div className="flex flex-wrap gap-2">
-                <button type="button" disabled={busy || !draft.patientId || !draft.text.trim()} onClick={() => void saveDraft(true)} className="rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50">Confirmar y guardar como sesión</button>
-                <button type="button" disabled={busy || !draft.patientId || !draft.text.trim()} onClick={() => void saveDraft(false)} className="rounded-lg border border-teal-600 bg-white px-3 py-1.5 text-xs font-semibold text-teal-700 hover:bg-teal-50 disabled:opacity-50">Solo como nota</button>
-                <button type="button" disabled={busy || !draft.text.trim()} onClick={() => void sendAsOrder()} title="Si lo que dictaste es un pedido para el asistente (agendar un turno, registrar un pago...), mandáselo como si lo hubieras escrito" className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Es un pedido: enviarlo al asistente</button>
+                <button type="button" disabled={busy || !draft.text.trim()} onClick={() => void sendAsOrder()} className="rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50">Enviar al asistente</button>
+                <button type="button" disabled={busy || !draft.patientId || !draft.text.trim()} onClick={() => void saveDraft(true)} title="Guarda el texto tal cual como sesión de hoy del paciente elegido, junto con el audio" className="rounded-lg border border-teal-600 bg-white px-3 py-1.5 text-xs font-semibold text-teal-700 hover:bg-teal-50 disabled:opacity-50">Guardar tal cual como sesión (con audio)</button>
+                <button type="button" disabled={busy || !draft.patientId || !draft.text.trim()} onClick={() => void saveDraft(false)} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Solo nota</button>
                 <button type="button" disabled={busy} onClick={closeDraft} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Descartar</button>
               </div>
             </div>
