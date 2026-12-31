@@ -5,7 +5,7 @@ import { getSupabaseClient } from "@/lib/supabase/client"
 import { useClinic } from "@/lib/store"
 
 type Turn = { role: "user" | "assistant"; text: string }
-type Row = { id: number; kind: "user" | "assistant" | "err" | "hint"; text: string; token?: string; done?: boolean }
+type Row = { id: number; kind: "user" | "assistant" | "err" | "hint"; text: string; token?: string; done?: boolean; next?: boolean }
 const intro = (clinical: boolean) => "Preguntame lo que necesites del sistema. Por ejemplo: «¿qué turnos hay mañana?», «¿quién debe plata?», «¿cuánto cobramos este mes?» o «resumen de Ana Pérez». También puedo cargar: crear y editar pacientes, agendar y mover turnos, registrar pagos, sesiones y gastos, y manejar reservas online y lista de espera (siempre te muestro un resumen y guardo solo si apretás Confirmar). " + (clinical ? "También puedo consultar datos clínicos, actualizarlos y registrar sesiones ya realizadas." : "No veo datos clínicos.")
 
 const MAX_SECONDS = 180
@@ -163,7 +163,7 @@ export function ClinicAssistantWidget() {
     setBusy(true)
     try {
       const r = await call(clinicId, { confirm: row.token })
-      add(r.ok ? "assistant" : "err", r.message)
+      setRows((prev) => [...prev, { id: seq.current++, kind: r.ok ? "assistant" : "err", text: r.message, next: r.ok === true }])
       if (r.ok && r.refresh) void refreshClinicData().catch(() => add("hint", "Se guardó, pero no pude actualizar la pantalla: recargá la página (F5)."))
       setTurns((p) => [...p, { role: "user", text: "Confirmé la propuesta." }, { role: "assistant", text: r.message }])
     } catch (e: any) { add("err", e.message) }
@@ -194,6 +194,9 @@ export function ClinicAssistantWidget() {
                 r.kind === "user" ? "self-end bg-teal-600 text-white" : r.kind === "err" ? "self-start bg-red-50 text-red-800"
                 : r.kind === "hint" ? "self-center bg-transparent text-xs text-slate-500" : "self-start bg-slate-100 text-slate-900"}`}>
                 {r.text}
+                {r.next && !busy && r.id === rows[rows.length - 1].id && (
+                  <div className="mt-2"><button type="button" onClick={() => void send("Confirmé. Si de mi pedido anterior quedaba algo por hacer, seguí con lo siguiente; si no queda nada, decímelo en una frase.")} className="rounded-lg border border-teal-600 bg-white px-3 py-1 text-xs font-semibold text-teal-700 hover:bg-teal-50">Seguir con lo que falta de mi pedido</button></div>
+                )}
                 {r.token && !r.done && (
                   <div className="mt-2 flex gap-2">
                     <button type="button" disabled={busy} onClick={() => void confirm(r, true)} className="rounded-lg bg-teal-600 px-3 py-1 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50">Confirmar</button>
