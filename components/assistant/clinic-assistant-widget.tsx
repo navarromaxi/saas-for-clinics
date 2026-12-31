@@ -18,6 +18,16 @@ async function voiceCall(clinicId: string, body: FormData | { save: { id: string
   if (!response.ok) throw new Error(out.error || "No se pudo completar la operación.")
   return out
 }
+const plain = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+/** Si el dictado nombra a un único paciente (apellido completo y el comienzo del nombre), lo sugiere; si hay duda, no elige. */
+function guessPatient(transcript: string, patients: { id: string; firstName: string; lastName: string }[]) {
+  const words = plain(transcript).split(/[^a-z0-9ñ]+/).filter(Boolean)
+  const hits = patients.filter((p) => {
+    const last = plain(p.lastName).split(/\s+/).filter((w) => w.length >= 3), first = plain(p.firstName).split(/\s+/).filter((w) => w.length >= 3)
+    return last.length > 0 && first.length > 0 && last.every((w) => words.includes(w)) && words.some((w) => w.length >= 3 && first.some((f) => f.startsWith(w.slice(0, 3)) && (f.startsWith(w) || w.startsWith(f.slice(0, 4)))))
+  })
+  return hits.length === 1 ? hits[0] : null
+}
 type Draft = { id: string; text: string; audioUrl: string; patientId: string; query: string }
 
 async function call(clinicId: string, init?: { messages: Turn[] } | { confirm: string }) {
@@ -70,10 +80,11 @@ export function ClinicAssistantWidget() {
   const settle = (id: number) => setRows((prev) => prev.map((r) => (r.id === id ? { ...r, done: true } : r)))
   const clamp = (r: number, b: number) => ({ r: Math.max(4, Math.min(window.innerWidth - 190, r)), b: Math.max(4, Math.min(window.innerHeight - 56, b)) })
 
-  const send = async () => {
-    const t = text.trim()
+  const send = async (override?: string) => {
+    const t = (override ?? text).trim()
     if (!t || busy) return
-    setText(""); setBusy(true)
+    if (override === undefined) setText("")
+    setBusy(true)
     const next = [...turns, { role: "user" as const, text: t }]
     setTurns(next); add("user", t)
     try {
@@ -111,7 +122,8 @@ export function ClinicAssistantWidget() {
         try {
           const form = new FormData(); form.append("audio", blob, "nota"); form.append("seconds", String(Math.max(1, state.seconds)))
           const r = await voiceCall(clinicId, form)
-          setDraft({ id: r.id, text: r.transcript, audioUrl: URL.createObjectURL(blob), patientId: "", query: "" })
+          const guess = guessPatient(r.transcript, patients)
+          setDraft({ id: r.id, text: r.transcript, audioUrl: URL.createObjectURL(blob), patientId: guess?.id ?? "", query: guess ? `${guess.firstName} ${guess.lastName}` : "" })
         } catch (e: any) { add("err", e.message) }
         setBusy(false)
       })()
@@ -130,6 +142,15 @@ export function ClinicAssistantWidget() {
       closeDraft()
     } catch (e: any) { add("err", e.message) }
     setBusy(false)
+  }
+  const saveAndSession = async () => {
+    if (!draft || busy || !draft.patientId) return
+    const p = patients.find((x) => x.id === draft.patientId); const note = draft.text.trim()
+    setBusy(true)
+    try { await voiceCall(clinicId, { save: { id: draft.id, patientId: draft.patientId, transcript: draft.text } }) } catch (e: any) { add("err", e.message); setBusy(false); return }
+    setBusy(false); closeDraft()
+    add("hint", `La nota quedó guardada en la historia de ${p ? `${p.firstName} ${p.lastName}` : "el paciente"}. Ahora el asistente prepara la sesión para que la confirmes.`)
+    await send(`Registrá una sesión realizada hoy de ${p ? `${p.firstName} ${p.lastName}` : "el paciente"} (id ${draft.patientId}) con esta nota de voz del profesional: «${note}». Completá objetivos, técnicas, evolución y notas solo con lo que dice la nota, sin inventar nada; si falta un dato importante, preguntame.`)
   }
   const matches = draft && draft.query.trim().length >= 2 && !draft.patientId
     ? patients.filter((p) => `${p.firstName} ${p.lastName} ${p.cedula ?? ""}`.toLowerCase().includes(draft.query.trim().toLowerCase())).slice(0, 6) : []
@@ -194,8 +215,9 @@ export function ClinicAssistantWidget() {
                 {draft.patientId && <p className="mt-1 text-xs text-teal-700">✓ Paciente elegido</p>}
               </div>
               <p className="text-xs text-slate-600">Si algo del texto no te convence, escuchá el audio y corregilo. El audio se conserva 30 días desde que guardás y después se borra; el texto queda en la historia.</p>
-              <div className="flex gap-2">
-                <button type="button" disabled={busy || !draft.patientId || !draft.text.trim()} onClick={() => void saveDraft()} className="rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50">Confirmar y guardar en la historia</button>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={busy || !draft.patientId || !draft.text.trim()} onClick={() => void saveDraft()} className="rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50">Guardar solo como nota</button>
+                <button type="button" disabled={busy || !draft.patientId || !draft.text.trim() || draft.text.length > 3500} onClick={() => void saveAndSession()} title="Guarda la nota y el asistente arma la sesión (objetivos, técnicas, evolución) para que la confirmes" className="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50">Guardar y cargar como sesión</button>
                 <button type="button" disabled={busy} onClick={closeDraft} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Descartar</button>
               </div>
             </div>
