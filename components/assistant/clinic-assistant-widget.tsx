@@ -146,6 +146,13 @@ export function ClinicAssistantWidget() {
     } catch (e: any) { add("err", e.message) }
     setBusy(false)
   }
+  // El dictado también sirve para dar órdenes ("agendá un turno para Pedro mañana a las 10"): se manda al chat como si se hubiera escrito.
+  const sendAsOrder = async () => {
+    if (!draft || busy || !draft.text.trim()) return
+    const order = draft.text.trim().slice(0, 3000)
+    closeDraft()
+    await send(order)
+  }
   const matches = draft && draft.query.trim().length >= 2 && !draft.patientId
     ? patients.filter((p) => `${p.firstName} ${p.lastName} ${p.cedula ?? ""}`.toLowerCase().includes(draft.query.trim().toLowerCase())).slice(0, 6) : []
 
@@ -200,7 +207,8 @@ export function ClinicAssistantWidget() {
           </div>
           {draft && (
             <div className="space-y-2 border-t border-slate-200 bg-amber-50 p-3 text-sm">
-              <strong className="block text-slate-900">Nota de voz transcripta: revisala antes de guardar</strong>
+              <strong className="block text-slate-900">Audio transcripto: revisalo antes de usarlo</strong>
+              <p className="text-xs text-slate-600">Si es una <b>nota sobre un paciente</b>, elegí el paciente y guardala. Si es un <b>pedido</b> (por ejemplo, agendar un turno), tocá «Es un pedido».</p>
               <audio controls src={draft.audioUrl} className="w-full" />
               <textarea value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} rows={6} maxLength={20000} className="w-full resize-y rounded-lg border border-slate-300 bg-white p-2 text-sm text-slate-900 caret-slate-900" />
               <div>
@@ -212,6 +220,7 @@ export function ClinicAssistantWidget() {
               <div className="flex flex-wrap gap-2">
                 <button type="button" disabled={busy || !draft.patientId || !draft.text.trim()} onClick={() => void saveDraft(true)} className="rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50">Confirmar y guardar como sesión</button>
                 <button type="button" disabled={busy || !draft.patientId || !draft.text.trim()} onClick={() => void saveDraft(false)} className="rounded-lg border border-teal-600 bg-white px-3 py-1.5 text-xs font-semibold text-teal-700 hover:bg-teal-50 disabled:opacity-50">Solo como nota</button>
+                <button type="button" disabled={busy || !draft.text.trim()} onClick={() => void sendAsOrder()} title="Si lo que dictaste es un pedido para el asistente (agendar un turno, registrar un pago...), mandáselo como si lo hubieras escrito" className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Es un pedido: enviarlo al asistente</button>
                 <button type="button" disabled={busy} onClick={closeDraft} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Descartar</button>
               </div>
             </div>
