@@ -6,7 +6,7 @@ import { useClinic } from "@/lib/store"
 
 type Turn = { role: "user" | "assistant"; text: string }
 type Row = { id: number; kind: "user" | "assistant" | "err" | "hint"; text: string; token?: string; done?: boolean }
-const INTRO = "Preguntame lo que necesites del sistema. Por ejemplo: «¿qué turnos hay mañana?», «¿quién debe plata?», «¿cuánto cobramos este mes?» o «resumen de Ana Pérez». También puedo cargar: crear y editar pacientes, agendar y mover turnos, registrar pagos, sesiones y gastos, y manejar reservas online y lista de espera (siempre te muestro un resumen y guardo solo si apretás Confirmar). No veo datos clínicos."
+const intro = (clinical: boolean) => "Preguntame lo que necesites del sistema. Por ejemplo: «¿qué turnos hay mañana?», «¿quién debe plata?», «¿cuánto cobramos este mes?» o «resumen de Ana Pérez». También puedo cargar: crear y editar pacientes, agendar y mover turnos, registrar pagos, sesiones y gastos, y manejar reservas online y lista de espera (siempre te muestro un resumen y guardo solo si apretás Confirmar). " + (clinical ? "También puedo consultar datos clínicos, actualizarlos y registrar sesiones ya realizadas." : "No veo datos clínicos.")
 
 const MAX_SECONDS = 180
 async function voiceCall(clinicId: string, body: FormData | { save: { id: string; patientId: string; transcript: string } }) {
@@ -60,7 +60,7 @@ export function ClinicAssistantWidget() {
     return { r: 20, b: 20 }
   })
   const [dragging, setDragging] = useState(false)
-  const [rows, setRows] = useState<Row[]>([{ id: 0, kind: "hint", text: INTRO }])
+  const [rows, setRows] = useState<Row[]>([{ id: 0, kind: "hint", text: intro(false) }])
   const [turns, setTurns] = useState<Turn[]>([])
   const [text, setText] = useState("")
   const [busy, setBusy] = useState(false)
@@ -70,7 +70,7 @@ export function ClinicAssistantWidget() {
 
   useEffect(() => {
     let live = true
-    call(clinicId).then((d) => { if (live) { setEnabledFor(d.enabled === true ? clinicId : null); setVoiceOn(d.voice === true) } }).catch(() => { /* sin sesión o apagado: queda oculto */ })
+    call(clinicId).then((d) => { if (live) { setEnabledFor(d.enabled === true ? clinicId : null); setVoiceOn(d.voice === true); setRows((prev) => prev.map((r) => (r.id === 0 ? { ...r, text: intro(d.voice === true) } : r))) } }).catch(() => { /* sin sesión o apagado: queda oculto */ })
     return () => { live = false }
   }, [clinicId])
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }) }, [rows, open])
