@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Card, CardContent } from "@/components/ui/card"
 import { StatusBadge } from "@/components/shared/status-badge"
 import { ClinicalHistory } from "./clinical-history"
+import { VoiceNotes } from "./voice-notes"
 import { PatientForm } from "./patient-form"
 import type { PatientFormData } from "./patient-form"
 import { useClinic } from "@/lib/store"
@@ -716,6 +717,7 @@ export function PatientProfile({ patient, initialTab = "historia" }: PatientProf
           ) : (
             <ClinicalHistory patientId={patient.id} />
           )}
+          <VoiceNotes patientId={patient.id} />
         </TabsContent>
 
         {isDentalClinic ? (
