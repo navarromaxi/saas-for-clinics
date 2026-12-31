@@ -18,7 +18,7 @@ const day = (v: unknown) => (typeof v === "string" && DATE.test(v) && !Number.is
 const addDays = (d: string, n: number) => new Date(Date.parse(d + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10)
 
 export function validInput(messages: unknown): messages is AgentTurn[] {
-  return Array.isArray(messages) && messages.length > 0 && messages.length <= 30 && messages.every((m: any) => m && ["user", "assistant"].includes(m.role) && typeof m.text === "string" && m.text.trim() && m.text.length <= 3000) && (messages.at(-1) as any).role === "user"
+  return Array.isArray(messages) && messages.length > 0 && messages.length <= 30 && messages.every((m: any) => m && ["user", "assistant"].includes(m.role) && typeof m.text === "string" && m.text.trim() && m.text.length <= 4500) && (messages.at(-1) as any).role === "user"
 }
 
 async function fetchAll(make: () => any): Promise<any[]> {
