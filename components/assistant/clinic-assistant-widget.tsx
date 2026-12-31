@@ -89,7 +89,13 @@ export function ClinicAssistantWidget() {
     setTurns(next); add("user", t)
     try {
       const r = await call(clinicId, { messages: next.slice(-20) })
-      setTurns([...next, { role: "assistant", text: r.message }]); add("assistant", r.message, r.pending?.token)
+      if (r.pendings?.length) {
+        // Varias acciones en un mismo pedido: cada una con su resumen y su Confirmar.
+        const lines = r.pendings.map((x: { message: string }) => x.message).join("\n\n")
+        setTurns([...next, { role: "assistant", text: `${r.lead ? `${r.message}\n\n` : ""}${lines}` }])
+        if (r.lead) add("assistant", r.message)
+        for (const x of r.pendings as { message: string; token: string }[]) add("assistant", x.message, x.token)
+      } else { setTurns([...next, { role: "assistant", text: r.message }]); add("assistant", r.message, r.pending?.token) }
     } catch (e: any) { add("err", e.message) }
     setBusy(false)
   }

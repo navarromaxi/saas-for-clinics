@@ -211,7 +211,8 @@ export async function proposeAction(db: SupabaseClient, clinicId: string, userId
       const p = await getPatient(db, clinicId, a?.patientId)
       if (!p) return fail("No encontré a ese paciente. Buscalo primero con find_patient.")
       const date = validDay(a?.date) ? a.date : t
-      if (date > t) return fail("La sesión no puede ser de una fecha futura.")
+      // Si la persona dice que es una sesión, se anota como sesión aunque el turno estuviera para otro día: solo se frena un error evidente de fecha.
+      if (date > new Date(Date.parse(t + "T00:00:00Z") + 60 * 86400000).toISOString().slice(0, 10)) return fail("Esa fecha está a más de 60 días: revisá si es correcta.")
       const duration = Math.trunc(Number(a?.duration)) || 60
       if (duration < 5 || duration > 480) return fail("La duración tiene que ser entre 5 y 480 minutos.")
       const pro = await resolveProfessional(db, clinicId, a?.professional); if ("error" in pro) return fail(pro.error as string)
